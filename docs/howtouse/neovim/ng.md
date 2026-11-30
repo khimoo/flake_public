@@ -19,3 +19,13 @@ Meltype はローマ字を打つだけで英語と日本語を見分け、Mozc �
 設定と学習データは `~/.local/share/Meltype` にある。fcitx5 の入力メソッドの一覧（`~/.config/fcitx5/profile`）は [japanese_input.star](../../../config/elements/japanese_input.star) で宣言している。Home Manager が `~/.config/fcitx5` を丸ごと読み取り専用のリンクにするので、`fcitx5-configtool` で変えた設定は保存されない。変えるときは japanese_input.star を直して switch する。
 
 ng の `y` / `p` は OS クリップボード（Wayland は wl-clipboard、X11 は xclip）につながる。外部から貼り付けるときは Ctrl+Shift+V も使える。
+
+## 常駐フローティング下書き
+
+Niri 上では `Mod+N`（`niri-ng-draft`、[niri_ng_draft.star](../../../config/elements/niri_ng_draft.star)）で、右下寄せ・小さめサイズのフローティング `ng` を出し入れできる。
+
+- **トグル動作**: 未起動なら `${XDG_STATE_HOME:-$HOME/.local/state}/ng-draft/draft.md` を開き、表示中（フォーカス中）なら同じ出力の一番下の空ワークスペースへ退避する。別ワークスペースや別モニターにあるときは現在のワークスペースへ呼び戻してフォーカスする。
+- **背後の資料を見やすくする**: `Mod+Alt+V` 等でフォーカスを外すとウィンドウが半透明（`opacity 0.45`）になり、フォーカスを戻すと不透明（`1.0`）に戻る。資料と重ならずに並べて書きたいときは `Mod+V` でタイル化し、そのまま `Mod+N` で隠すと自動でフローティングに戻して退避する。
+- **保存とクリア**: トグルで隠している間はプロセスが常駐するため、保存しなくても内容は残る。自動保存は入れていないので、再ログイン後も残したいときだけ `:w` で保存する。白紙から書き直したいときは `ggdG` か `:q!` で閉じ直す。
+
+設定（キー、サイズ、透過率）は [niri_ng_draft.star](../../../config/elements/niri_ng_draft.star)、トグル処理は [ng-draft.py](../../../modules/home-manager/gui/niri/ng-draft.py) にある。通常の `ng .` とは環境変数 `SDL_APP_ID=ng-draft` と Neovim の `titlestring=ng-draft` で区別する。

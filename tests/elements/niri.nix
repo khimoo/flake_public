@@ -207,6 +207,14 @@ in
           desktopUser.xdg.configFile."niri/generated.kdl".text;
         assert lib.hasInfix ''F24 { spawn "qs-hub-toggle"; }''
           spin713User.xdg.configFile."niri/generated.kdl".text;
+        assert lib.hasInfix ''Mod+N { spawn "niri-ng-draft"; }''
+          desktopUser.xdg.configFile."niri/generated.kdl".text;
+        assert lib.hasInfix ''Mod+N { spawn "niri-ng-draft"; }''
+          spin713User.xdg.configFile."niri/generated.kdl".text;
+        assert lib.hasInfix ''match app-id=r#"^ng-draft$"# is-focused=false''
+          desktopUser.xdg.configFile."niri/generated.kdl".text;
+        assert hasLauncher desktopUser "niri-ng-draft";
+        assert hasLauncher spin713User "niri-ng-draft";
         assert !(lib.hasInfix "/home/" desktopUser.xdg.configFile."niri/generated.kdl".text);
         assert desktopUser.xdg.configFile ? "autostart/sticky-notes.desktop";
         assert desktopUser.xdg.configFile ? "autostart/thunderbird.desktop";
@@ -309,11 +317,11 @@ in
               "test-niri"
               "test-niri-convertible"
             ];
-            validate =
-              host:
+            validateUser =
+              userName: host:
               let
                 generated = pkgs.writeText "generated.kdl"
-                  host.home-manager.users.alice.xdg.configFile."niri/generated.kdl".text;
+                  host.home-manager.users.${userName}.xdg.configFile."niri/generated.kdl".text;
                 personalConfig = pkgs.writeText "personal.kdl" (
                   builtins.replaceStrings [ ''include "generated.kdl"'' ] [ ''include "${generated}"'' ] (
                     builtins.readFile ../../modules/home-manager/gui/niri/config.kdl
@@ -325,7 +333,8 @@ in
               '';
           in
           pkgs.runCommand "niri-config-syntax" { } ''
-            ${lib.concatMapStrings validate hosts}
+            ${lib.concatMapStrings (validateUser "alice") hosts}
+            ${validateUser "pomu" desktop}
             touch "$out"
           '';
     })
@@ -333,6 +342,7 @@ in
       elements = [
         "niri"
         "niri_config"
+        "niri_ng_draft"
         "desktop"
         "iio_niri"
         "keyd"
@@ -383,6 +393,22 @@ in
     })
     // {
       elements = [ "niri_floating_toggle" ];
+    };
+
+  niri-ng-draft =
+    (lib.lazyDerivation {
+      derivation =
+        pkgs.runCommand "niri-ng-draft"
+          {
+            nativeBuildInputs = [ pkgs.python3 ];
+          }
+          ''
+            NG_DRAFT_SCRIPT=${../../modules/home-manager/gui/niri/ng-draft.py} python ${../niri-ng-draft.py}
+            touch "$out"
+          '';
+    })
+    // {
+      elements = [ "niri_ng_draft" ];
     };
 
   niri-rotate =
@@ -476,25 +502,25 @@ in
             fi
           }
           # spin713 と同じ最大値。境界と、スライダーで中間値にした場合を確かめる。
-          check 0 1500 up 45
-          check 45 1500 up 75
+          check 0 1500 up 15
+          check 15 1500 up 75
           check 75 1500 up 150
           check 150 1500 up 225
           check 225 1500 down 150
           check 150 1500 down 75
-          check 75 1500 down 45
-          check 45 1500 down 0
-          check 44 1500 up 45
-          check 46 1500 down 45
+          check 75 1500 down 15
+          check 15 1500 down 0
+          check 14 1500 up 15
+          check 16 1500 down 15
           check 0 1500 down ""
           check 1500 1500 up ""
           # 複数の % が同じ実輝度に丸められても、次の実輝度へ進める。
           check 0 10 up 1
           check 1 10 down 0
 
-          # 上げるキーを連打しても、3% から 5% を経て 10% まで進む。
-          export test_state="$PWD/brightness" current=45 maximum=1500
-          printf '%s\n' 45 > "$test_state"
+          # 上げるキーを連打しても、1% から 5% を経て 10% まで進む。
+          export test_state="$PWD/brightness" current=15 maximum=1500
+          printf '%s\n' 15 > "$test_state"
           ${helper}/bin/niri-brightness-step up &
           first=$!
           ${helper}/bin/niri-brightness-step up &
