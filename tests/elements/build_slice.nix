@@ -19,7 +19,8 @@ lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         assert slice.CPUWeight == 10;
         assert slice.MemoryHigh == "70%";
         assert baselineConfig == "[build]\njobs = 8\n";
-        assert buildConfig.jobs == 8;
+        # slice に入るユーザーは並列数を絞らない（slice のないユーザーだけ 8）。
+        assert !(buildConfig ? jobs);
         assert buildConfig ? rustc-wrapper;
         assert sliceHome.home.sessionVariables.CARGO_CACHE_RUSTC_INFO == "0";
         pkgs.runCommandCC "cargo-build-slice"

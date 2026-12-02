@@ -10,7 +10,8 @@
 
 Rust 向けの devShell には `RUST_SRC_PATH` があらかじめ設定されているため、rust-analyzer を使って標準ライブラリ（std）の定義へスムーズにジャンプできます。
 
-cargo のビルドは、作業中のほかの処理を重くしないよう、[rust.star](../../config/elements/rust.star) が書く `~/.cargo/config.toml` の `[build] jobs = 8` で 8 並列に抑えています。全スレッドを使ってよいときは、`cargo build -j 32` のように `-j` で上書きします。利用目的 `programming` を選んだホストでは、cargo の優先度もデスクトップより下がります（[cargo のビルドの優先度](./cargo-build-slice.md)）。
+利用目的 `programming` を選んだホストでは、cargo のビルドはデスクトップより低い優先度で動き、並列数は絞りません（[cargo のビルドの優先度](./cargo-build-slice.md)）。ほかに負荷がなければ全スレッドを使い、デスクトップのアプリが CPU やメモリを必要とするときはビルドが遅れます。
+そうでないホスト（例: `programming_without_ai` の WSL）では、作業中のほかの処理を重くしないよう、[rust.star](../../config/elements/rust.star) が書く `~/.cargo/config.toml` の `[build] jobs = 8` で 8 並列に抑えています。全スレッドを使ってよいときは、`cargo build -j 32` のように `-j` で上書きします。
 
 設計：[共通 devShell の設計](../architecture/devshells.md)
 
