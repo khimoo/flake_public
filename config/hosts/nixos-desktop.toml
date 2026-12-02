@@ -39,6 +39,7 @@ purposes = [
   "restore_desktop_session",
   "use_aiboard",
   "use_xsaved",
+  "gh_oneshot_token",
   # 生活管理
   "web_procedures",
   "write_documents",

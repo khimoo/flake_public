@@ -18,3 +18,6 @@ flake_repo = "github:khimoo/flake_public"
 flake_cache_bucket = "gs://flake-public-cache-502932703254"
 flake_cache_public_key = "flake-public-cache-1:vdwPGbDG20nWQQeEeXrL9c0nmtqWsd2o1xbHRTDp6mE="
 flake_cache_reader_sa = "flake-cache-reader@project-85232922-22ed-4703-9d7.iam.gserviceaccount.com"
+# gh-oneshot-token（gh_oneshot_token）が使う GitHub App（khimoo-gh-oneshot、全リポジトリにインストール）。
+gh_oneshot_app_id = 6017717
+gh_oneshot_installation_id = 188073367
