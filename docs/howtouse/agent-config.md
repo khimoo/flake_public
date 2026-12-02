@@ -24,7 +24,9 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
     ├── <name>.config.toml    # codex-<name> で上書き適用するプロファイル
     ├── launch.py             # codex-<name> から呼び出される起動スクリプト
     └── rules/base.rules      # ~/.codex/rules/base.rules。手動で記述する実行ポリシー
-└── hermes-skills/            # ~/.hermes/skills に反映。Hermes が生成するスキル（shared/skills と分離）
+├── hermes-skills/            # ~/.hermes/skills に反映。Hermes が生成するスキル（shared/skills と分離）
+├── gemini/GEMINI.md          # ~/.gemini/GEMINI.md。Antigravity CLI（agy）が全プロジェクトで読む指示
+└── pstack-t3/                # ~/.config/pstack-t3 に反映。pstack-t3 の役割ごとのモデルの表（t3code.md）
 ```
 
 - **共通指示と個別指示**: 両エージェント共通の指示は `shared/AGENTS.md` に、Claude Code 固有の指示は `claude/CLAUDE.md` の import 文より下に記述します。

@@ -18,6 +18,8 @@ def user_config(agent_links):
         ".codex/agents": "codex/agents",
         ".codex/hooks.json": "codex/hooks.json",
         ".hermes/skills": "hermes-skills",
+        # Antigravity CLI（agy）が全プロジェクトで読む指示。
+        ".gemini/GEMINI.md": "gemini/GEMINI.md",
     }
     for directory in ["agents", "commands", "output-styles", "hooks"]:
         links[".claude/" + directory] = "claude/" + directory

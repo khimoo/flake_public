@@ -36,6 +36,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     llm-agents.url = "github:numtide/llm-agents.nix";
+    # T3 Code 上で動かす pstack（poteto の作業手順スキル集）の移植版。revision を固定し、
+    # config/elements/t3code.star が ~/.local/share/pstack-t3 にリンクする。
+    pstack-t3 = {
+      url = "github:creedants/pstack-t3";
+      flake = false;
+    };
     # memex(Obsidian vault)同期の mechanism(vault のバイナリを git-annex で Drive に置く同期 + secret 暗号文の
     # 実行時復号)。flake_public は modules/home-manager/memex.nix で clone 位置だけ注入する。
     # mechanism は public repo に切り出したので github:(https 取得)で引く。ノート本文は別の

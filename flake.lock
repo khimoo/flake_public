@@ -416,6 +416,22 @@
         "url": "https://flakehub.com/f/AshleyYakeley/NixVirt/0.6.0.tar.gz"
       }
     },
+    "pstack-t3": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796073902,
+        "narHash": "sha256-43gkz0BlNzP4i2IvthqKZPN0nuyeBlAGIjqyQARRE4g=",
+        "owner": "creedants",
+        "repo": "pstack-t3",
+        "rev": "f024128f1542ad6877e64977214c32e3972f2c96",
+        "type": "github"
+      },
+      "original": {
+        "owner": "creedants",
+        "repo": "pstack-t3",
+        "type": "github"
+      }
+    },
     "rnote": {
       "inputs": {
         "nixpkgs": "nixpkgs_4"
@@ -446,6 +462,7 @@
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvirt": "nixvirt",
+        "pstack-t3": "pstack-t3",
         "rnote": "rnote",
         "rustowl": "rustowl",
         "skk-jisyo": "skk-jisyo",

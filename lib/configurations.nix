@@ -11,6 +11,7 @@ let
     ++ [ (import ../overlays/neovim-tools.nix inputs) ]
     ++ [ (import ../overlays/zen-browser-mods.nix inputs) ]
     ++ [ (import ../overlays/llm-agents.nix inputs) ]
+    ++ [ (import ../overlays/pstack-t3.nix inputs) ]
     ++ [ (import ../overlays/claude-code-node.nix) ];
   hosts =
     lib.mapAttrs'

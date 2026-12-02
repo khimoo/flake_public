@@ -5,5 +5,6 @@ inputs: final: prev: {
     antigravity-cli
     hermes-agent
     hermes-desktop
+    t3code
     ;
 }
