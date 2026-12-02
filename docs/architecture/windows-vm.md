@@ -110,6 +110,17 @@ FreeRDP のウィンドウだけを閉じると VM は動いたまま残るの�
 アプリ一覧から起動すると端末がなく、エラーの出力が見えない。
 想定した失敗（VM の状態、起動待ちの間の停止とタイムアウト、二重起動）は内容を通知し、それ以外の失敗も終了時に通知する。
 
+## Windows 側から切断されたら FreeRDP を終わらせる
+
+FreeRDP 3.33.0 の SDL のクライアントは、切断理由を終了コードに変換する表（`client/SDL/SDL3/sdl_utils.cpp` の `sdl_exitCode_map`）が誤っている。
+Windows をシャットダウンしたときに届く `ERRINFO_RPC_INITIATED_DISCONNECT` が正常な切断に対応せず、接続失敗として扱われる。
+接続失敗のとき、クライアントはエラーのダイアログ（「Terminate with (null) due to ERROR_INFO ERRINFO_RPC_INITIATED_DISCONNECT」）を出し、それが閉じられるまで終わらない（`sdl_context.cpp` の `sdl_client_cleanup` と `shallAbort`）。
+そのためウィンドウが残り、ランチャーも FreeRDP の終了を待ったまま進まなかった（2026-12-02）。
+
+上流の修正（FreeRDP PR #14168、commit 8e2a9000。3.34.0 で取り込み済み）を [packages/freerdp-grab-once](../../packages/freerdp-grab-once/default.nix) に `disconnect-exit-code.patch` として当てる。
+修正後は、Windows 側からの切断・ログオフで、xfreerdp と同じくダイアログを出さずに終わる。
+nixpkgs の `freerdp` が 3.34.0 以上になったら、このパッチを外す。
+
 ## キーボードを掴むのは右 Alt の直後だけにする
 
 FreeRDP がキーボードを掴んでいる間は、Wayland の keyboard-shortcuts-inhibit でホストのショートカットを Windows に渡すよう求める。普段はホストで Niri の操作を使い、右 Alt を押した直後のショートカット一回だけを Windows に渡す方針にする。キー入力を渡すパッチと AltGr の配列は維持するが、Niri 上での抑止と解除は実機未確認。
