@@ -17,6 +17,7 @@ def user_config(agent_links):
         ".codex/rules/base.rules": "codex/rules/base.rules",
         ".codex/agents": "codex/agents",
         ".codex/hooks.json": "codex/hooks.json",
+        ".hermes/skills": "hermes-skills",
     }
     for directory in ["agents", "commands", "output-styles", "hooks"]:
         links[".claude/" + directory] = "claude/" + directory

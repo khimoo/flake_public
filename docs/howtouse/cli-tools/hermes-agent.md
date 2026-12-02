@@ -13,7 +13,7 @@ hermes setup
 ```
 
 「ChatGPT or Codex Subscription」を選ぶと、ChatGPT か Codex のサブスクリプションで使える。後から選び直すときは `hermes model` を使う。
-設定、認証情報、記憶、スキルは `~/.hermes/` に保存される。Nix store や Git には入れない。
+設定、認証情報、記憶は `~/.hermes/` に保存される（Nix store や Git には入れない）。スキル（`~/.hermes/skills/`）は [agent_links.star](../../../config/elements/agent_links.star) により設定リポジトリ（`agents-private`）配下の `hermes-skills/` へシンボリックリンクされる。
 
 ## 使う
 
@@ -43,12 +43,11 @@ nix flake update llm-agents
 
 ## 設計
 
-### スキルと記憶を Nix で管理しない
+### スキルだけ `agents-private/hermes-skills/` に隔離してリンクする
 
-試用の段階なので、Hermes の既定どおり `~/.hermes/` に書かせ、agents-private とは共有しない。
-agents-private のスキルは live symlink で Claude Code と Codex から読まれているので、Hermes に書かせると、書いた時点で両者の挙動が変わる。
-共有するかどうかは、Hermes が書くスキルの質を見てから決める。共有する場合は `skills.create_dir`（新しいスキルの書き込み先）と `skills.external_dirs`（読み込むだけの追加ディレクトリ）を使う。
-上の設定項目とコマンドは v0.23.0 のソースで確かめた。
+設定・認証情報・記憶は `~/.hermes/` に留め、スキル（`~/.hermes/skills/`）だけを [agent_links.star](../../../config/elements/agent_links.star) で `agents-private/hermes-skills/` へリンクする。
+Claude Code と Codex が live symlink で読んでいる `shared/skills/` とはディレクトリを分けているため、Hermes が自動でスキルを書き足しても Claude Code や Codex の挙動には即座に影響せず、かつ他環境（Web 版 Gemini の Tasks VM 等）から `agents-private` 経由で Hermes のスキルを参照できる。
+他のエージェントへ正式に展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
 
 ### 共通 input で版を固定する
 

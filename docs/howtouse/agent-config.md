@@ -1,7 +1,7 @@
 # エージェント設定（Claude Code / Codex）
 
 Claude Code と Codex のユーザー設定（共通の指示、スキル、Claude の settings / output style、Codex の実行ポリシーなど）は、専用の設定リポジトリ（`agents-private`）で一元管理しています。
-`~/.claude/`、`~/.codex/`、`~/.agents/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。
+`~/.claude/`、`~/.codex/`、`~/.agents/`、`~/.hermes/skills/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。
 
 設計: [エージェント設定の設計](../architecture/agent-config.md)
 
@@ -24,6 +24,7 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
     ├── <name>.config.toml    # codex-<name> で上書き適用するプロファイル
     ├── launch.py             # codex-<name> から呼び出される起動スクリプト
     └── rules/base.rules      # ~/.codex/rules/base.rules。手動で記述する実行ポリシー
+└── hermes-skills/            # ~/.hermes/skills に反映。Hermes が生成するスキル（shared/skills と分離）
 ```
 
 - **共通指示と個別指示**: 両エージェント共通の指示は `shared/AGENTS.md` に、Claude Code 固有の指示は `claude/CLAUDE.md` の import 文より下に記述します。
