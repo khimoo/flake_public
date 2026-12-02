@@ -6,12 +6,22 @@ return {
   ft = 'rust',
   opts = {
     client = { cmd = { rustowl.command } },
-    auto_attach = true,
+    -- rustowl starts a full `cargo check --workspace` (nightly, target/owl) as soon
+    -- as the server starts, so only start it on demand via <leader>lo.
+    auto_attach = false,
     auto_enable = false,
     idle_time = 500,
   },
   keys = {
-    { '<leader>lo', '<cmd>Rustowl toggle<cr>', desc = 'RustOwl toggle' },
+    {
+      '<leader>lo',
+      function()
+        -- Start the server, or attach this buffer to the running one, then toggle.
+        require('rustowl.lsp').start()
+        require('rustowl').toggle()
+      end,
+      desc = 'RustOwl toggle (starts the server on first use)',
+    },
   },
   config = function(_, opts)
     require('rustowl').setup(opts)
