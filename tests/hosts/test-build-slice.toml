@@ -1,0 +1,7 @@
+kind = "home"
+system = "x86_64-linux"
+state_version = "25.11"
+
+[[users]]
+name = "test"
+purposes = ["linux", "build_slice"]
