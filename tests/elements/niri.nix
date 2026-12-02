@@ -18,6 +18,7 @@ let
   desktopUser = desktop.home-manager.users.pomu;
   spin713 = inputs.self.nixosConfigurations.nixos-spin713.config;
   spin713User = spin713.home-manager.users.pomu;
+  hubReleaseBind = ''Mod pass-through=false { release { spawn "qs-hub-toggle"; }; }'';
 in
 {
   # Niri のデスクトップ一式。Niri の設定は Home Manager 側へ集約し、XKB と keyd の正本を揃えることを確かめる。
@@ -37,8 +38,8 @@ in
         assert host.services.xserver.xkb.layout == "us";
         assert host.services.xserver.xkb.variant == "altgr-intl";
         assert host.services.keyd.enable;
-        assert host.services.keyd.keyboards.default.settings.main.leftmeta == "overload(meta, f24)";
-        assert host.services.keyd.keyboards.default.settings.main.rightmeta == "overload(meta, f24)";
+        assert !(host.services.keyd.keyboards.default.settings.main or { } ? leftmeta);
+        assert !(host.services.keyd.keyboards.default.settings.main or { } ? rightmeta);
         assert !host.services.desktopManager.gnome.enable;
         assert !(host.home-manager.users ? bob);
         assert !(host.environment.etc ? "niri/config.kdl");
@@ -54,7 +55,7 @@ in
         assert lib.hasInfix ''NIXOS_OZONE_WL "1"'' generated;
         assert lib.hasInfix "Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }"
           personal;
-        assert lib.hasInfix ''F24 { spawn "qs-hub-toggle"; }'' generated;
+        assert lib.hasInfix hubReleaseBind generated;
         assert lib.hasInfix ''Mod+D { spawn "qs-hub-toggle"; }'' generated;
         assert builtins.any (p: (p.name or "") == "qs-hub-toggle") host.environment.systemPackages;
         # 端末は terminal_exec が決め、Mod+Return とハブは xdg-terminal-exec を通して開く。
@@ -155,45 +156,20 @@ in
       ];
     };
 
-  # 実機の構成で、GNOME の画面の仕組みが残っていないことと、遠隔配信のポートの範囲を確かめる。
   niri-hosts =
     (lib.lazyDerivation {
       derivation = (
-        let
-          sunshine = desktop.services.sunshine;
-          tailnet = desktop.networking.firewall.interfaces.tailscale0;
-        in
         assert !desktop.services.desktopManager.gnome.enable;
         assert !spin713.services.desktopManager.gnome.enable;
         assert !(desktop.systemd.services ? gnome-remote-desktop);
         assert !(builtins.any (r: r.from == 1714) desktop.networking.firewall.allowedTCPPortRanges);
         assert !(builtins.any (r: r.from == 1714) spin713.networking.firewall.allowedUDPPortRanges);
         assert !(builtins.any (r: r.from == 3389) desktop.networking.firewall.allowedTCPPortRanges);
-        # Sunshine のポートは tailnet のインターフェースにだけ開ける。NixOS のモジュールの全体への許可と自動起動は使わない。
-        assert sunshine.enable && !sunshine.openFirewall && !sunshine.autoStart && !sunshine.capSysAdmin;
-        assert desktop.systemd.user.services.sunshine.wantedBy == [ ];
-        assert sunshine.settings.capture == "wlr";
-        assert sunshine.settings.output_name == "sunshine-extend";
-        assert builtins.all (p: builtins.elem p tailnet.allowedTCPPorts) [
-          47984
-          47989
-          48010
-        ];
-        assert builtins.all (p: builtins.elem p tailnet.allowedUDPPorts) [
-          47998
-          47999
-          48000
-          48002
-          48010
-        ];
-        assert !(builtins.elem 47984 desktop.networking.firewall.allowedTCPPorts);
-        assert !(builtins.elem 47990 tailnet.allowedTCPPorts);
-        assert (builtins.head sunshine.applications.apps).name == "Extend (Virtual Display)";
-        assert desktop.systemd.user.services.niri-headless.environment.NIRI_BACKEND == "headless";
-        # 配信を始めるのは serve_remote_desktop を選んだアカウントだけ。
-        assert desktopUser.xdg.configFile ? "systemd/user/graphical-session.target.wants/sunshine.service";
-        assert
-          !(spin713User.xdg.configFile ? "systemd/user/graphical-session.target.wants/sunshine.service");
+        assert !desktop.services.sunshine.enable;
+        assert !spin713.services.sunshine.enable;
+        assert builtins.any (p: (p.pname or "") == "waypipe") desktopUser.home.packages;
+        assert builtins.any (p: (p.pname or "") == "xwayland-satellite") desktopUser.home.packages;
+        assert !(builtins.any (p: (p.pname or "") == "waypipe") desktop.environment.systemPackages);
         assert hasLauncher spin713User "remote-desktop";
         assert !(hasLauncher desktopUser "remote-desktop");
         assert !(desktop.home-manager.users ? mase);
@@ -203,9 +179,9 @@ in
         assert desktop.environment.etc ? "kanshi/config";
         assert desktopUser.xdg.configFile ? "kanshi";
         assert spin713User.xdg.configFile ? "kanshi";
-        assert lib.hasInfix ''F24 { spawn "qs-hub-toggle"; }''
+        assert lib.hasInfix hubReleaseBind
           desktopUser.xdg.configFile."niri/generated.kdl".text;
-        assert lib.hasInfix ''F24 { spawn "qs-hub-toggle"; }''
+        assert lib.hasInfix hubReleaseBind
           spin713User.xdg.configFile."niri/generated.kdl".text;
         assert lib.hasInfix ''Mod+N { spawn "niri-ng-draft"; }''
           desktopUser.xdg.configFile."niri/generated.kdl".text;
@@ -221,7 +197,6 @@ in
         assert lib.hasInfix " --startup\n" desktopUser.xdg.configFile."autostart/slack.desktop".text;
         assert desktop.services.xserver.xkb.layout == "us" && desktop.services.xserver.xkb.variant == "altgr-intl";
         assert spin713.services.xserver.xkb.layout == "us" && spin713.services.xserver.xkb.variant == "altgr-intl";
-        assert spin713.services.keyd.keyboards.default.settings.main.rightmeta == "overload(meta, f24)";
         # desktop は眠らない。spin713 は放置すると suspend する。
         assert
           !(lib.hasInfix "systemctl suspend" desktop.systemd.user.services.swayidle.serviceConfig.ExecStart);
@@ -270,41 +245,6 @@ in
       ];
     };
 
-  niri-remote-contracts =
-    (lib.lazyDerivation {
-      derivation = (
-        let
-          host = nixosHost "test-niri-remote";
-          sunshine = host.services.sunshine;
-          apps = sunshine.applications.apps;
-        in
-        assert systemAssertionsHold host;
-        assert builtins.length apps == 1;
-        assert (builtins.head apps).name == "Extend (Virtual Display)";
-        assert lib.hasInfix "sunshine-extend" (builtins.head (builtins.head apps).prep-cmd).do;
-        assert sunshine.settings.capture == "wlr";
-        assert sunshine.settings.output_name == "sunshine-extend";
-        assert !sunshine.openFirewall && !sunshine.autoStart;
-        assert host.systemd.user.services.niri-headless.environment.NIRI_BACKEND == "headless";
-        assert !host.systemd.user.services.niri-headless.enableDefaultPath;
-        assert builtins.elem "xdg-desktop-autostart.target" host.systemd.user.services.niri-headless.wants;
-        assert lib.hasInfix "niri-shutdown.target" host.systemd.user.services.niri-headless.postStop;
-        # ポートを開けるのは serve_remote_desktop。部品だけのホストは何も開けない。
-        assert !(host.networking.firewall.interfaces ? tailscale0);
-        pkgs.runCommand "niri-remote-contracts" { } ''
-          echo "niri remote contracts passed" > "$out"
-        ''
-      );
-    })
-    // {
-      elements = [
-        "niri"
-        "niri_remote_session"
-        "sunshine"
-        "sunshine_virtual_output"
-      ];
-    };
-
   niri-config-syntax =
     (lib.lazyDerivation {
       derivation =
@@ -335,6 +275,7 @@ in
           pkgs.runCommand "niri-config-syntax" { } ''
             ${lib.concatMapStrings (validateUser "alice") hosts}
             ${validateUser "pomu" desktop}
+            ${validateUser "pomu" spin713}
             touch "$out"
           '';
     })
@@ -343,40 +284,12 @@ in
         "niri"
         "niri_config"
         "niri_ng_draft"
+        "quickshell_hub"
         "desktop"
         "iio_niri"
         "keyd"
         "xkb"
       ];
-    };
-
-  niri-remote-lifecycle =
-    (lib.lazyDerivation {
-      derivation =
-        if system != "x86_64-linux" then
-          pkgs.runCommand "niri-remote-lifecycle-skipped" { } "touch $out"
-        else
-          let
-            host = nixosHost "test-niri-remote";
-            helper = lib.findFirst (
-              p: (p.name or "") == "remote-niri"
-            ) (throw "remote-niri is not installed") host.environment.systemPackages;
-            source = pkgs.writeText "remote-niri.sh" helper.text;
-          in
-          pkgs.runCommand "niri-remote-lifecycle"
-            {
-              nativeBuildInputs = [
-                pkgs.python3
-                pkgs.bash
-              ];
-            }
-            ''
-              python ${../niri-remote.py} ${source}
-              touch "$out"
-            '';
-    })
-    // {
-      elements = [ "niri_remote_session" ];
     };
 
   niri-floating-toggle =

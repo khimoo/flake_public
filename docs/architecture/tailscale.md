@@ -1,7 +1,7 @@
 # Tailscale の設計
 
 使い方: [Tailscale](../howtouse/tailscale.md)
-実装: [tailscale.star](../../config/elements/tailscale.star)、[connect_ssh.star](../../config/elements/connect_ssh.star)（`-ts` の接続名）、自分用サーバの [expose_services.star](../../config/elements/expose_services.star)（linger）、[stay_awake.star](../../config/elements/stay_awake.star)（サスペンド）、[serve_remote_desktop.star](../../config/elements/serve_remote_desktop.star)（画面配信のポート）
+実装: [tailscale.star](../../config/elements/tailscale.star)、[connect_ssh.star](../../config/elements/connect_ssh.star)（`-ts` の接続名）、自分用サーバの [expose_services.star](../../config/elements/expose_services.star)（linger）、[stay_awake.star](../../config/elements/stay_awake.star)（サスペンド）、[serve_remote_desktop.star](../../config/elements/serve_remote_desktop.star) と [use_remote_desktop.star](../../config/elements/use_remote_desktop.star)（waypipe）
 
 自宅 LAN の外にいるラップトップから、デスクトップへの SSH とリモートビルドを通すための構成。
 
@@ -102,17 +102,30 @@ nixos-rebuild-ng（nixpkgs `b6018f8`）は、`--use-substitutes` を `nix-copy-c
 ビルド結果をデスクトップから取り込む `nix-copy-closure --from` で `-s` を付けると、binary cache にあるパスは手元のラップトップが cache.nixos.org から直接取る。tailnet を通るのは、デスクトップでしか作れなかったパスだけになる。
 自宅回線の上りや DERP 経由の経路は、cache.nixos.org への経路より遅いことが多い。
 
-## GUI の確認は Sunshine と Moonlight で行う
+## GUI アプリは waypipe で手元に表示する
 
-GUI アプリはデスクトップの Niri セッションで動かし、Sunshine から Moonlight へ画面を配信する。仮想出力を使うため、モニターを接続しない headless セッションも SSH から起動できる構造にする。GPU のキャプチャ・エンコード・入力が実際に動くかは未検証。fork とセッションの判断は [Niri](niri.md) にまとめる。
+外出先からは、サーバ（`serve_remote_desktop` を選んだアカウント）で GUI アプリを動かし、waypipe でそのウィンドウを手元の Niri に表示する。
+通信は既存の SSH（`desktop-ts` と `id_lan`）を使う。サーバに画面、ログイン中の Niri のセッション、常駐サービス、追加のポートは要らない。
 
-[固定 nixpkgs の Sunshine モジュール](https://github.com/NixOS/nixpkgs/blob/e21fec321d73511849707a7585e4ea155ee4bf40/nixos/modules/services/networking/sunshine.nix) は全ユーザーにユーザーユニットを提供する。このため `autoStart = false` とし、`serve_remote_desktop` を選んだユーザーの Home Manager にだけ `graphical-session.target.wants/sunshine.service` を置く。Home Manager を使わない `mase` のセッションでは自動起動しない。
+固定中の nixpkgs `e21fec321d73` の waypipe は 0.11.0 で、`waypipe --version` は lz4、zstd、dmabuf、video をすべて `true` と表示する。
 
-`openFirewall = false` として、配信のポートだけを `tailscale.interface` に開ける。Web UI は SSH のポート転送で使い、認証情報とペアリング状態はユーザーの mutable な状態として保持する。アプリ定義と設定は Nix が生成するため、Web UI からの設定変更を正本にしない。接続手順は [使い方](../howtouse/tailscale.md) を参照。
+- **X11 アプリ**: `remote-desktop` は常に `--xwls` を付ける。waypipe は最初の X11 接続時に、サーバ側の `PATH` から `xwayland-satellite`（0.8.3）を起動する。このため、`serve_remote_desktop` は waypipe と `xwayland-satellite` をアカウントのパッケージに入れる。
+- **動画圧縮**: `--video h264` は、`remote-desktop --video` を指定したときだけ付ける。非可逆圧縮なので、文字を読むアプリの既定にはしない。GPU が H.264 のハードウェア処理に対応しなければ、waypipe はソフトウェア処理に切り替える（[0.11.0 の video.rs](https://gitlab.freedesktop.org/mstoeckl/waypipe/-/blob/v0.11.0/src/video.rs)）。
+- **引数**: ssh はコマンドの引数を空白で連結し、サーバのシェルがもう一度解釈する。`remote-desktop` は `printf %q` でクォートし、空白を含む引数を保つ。
 
-headless は `niri --session` を `Type=notify` で起動し、セッション環境の import 後に Sunshine を開始する。XDG Autostart も同じセッションに含め、Niri の終了後は graphical-session を止めて環境を片付ける。同じユーザーの systemd マネージャーをローカルセッションと共有するため、`remote-niri start` と `stop` はローカル Niri が稼働中または起動・停止中なら断る。headless を止めてから GDM にログインする。
+退けた案と理由:
 
-仮想出力の `prep-cmd` と出力選択、再接続時の回復、画面ロック中、再起動後の初回接続は実機で確かめる。Windows VM の FreeRDP は別の経路であり、その RDP 設定は維持する。
+- **Sunshine と Moonlight**: デスクトップ全体を操作でき、音声も送れる。代わりに、仮想出力と headless を備えた Niri の fork（PR #3800）、画面のないセッションの起動と停止、ファイアウォールの許可、ペアリングの管理が必要になる。必要なのは画面のないサーバの GUI アプリを個別に使うことなので、見合わない。
+
+waypipe には次の制約がある。
+
+- waypipe は映像（GUI）のみで音声は転送しない。アプリの音はサーバ側で鳴る。
+- アプリの表示は SSH の接続に依存する。接続が切れるとウィンドウは消え、多くのアプリは終了する。
+- 既に動いているアプリのウィンドウは移せない。サーバのローカルセッションで同じアプリが動いていると、単一インスタンスのアプリはそちらにウィンドウを開くことがある。
+
+隔離した headless の Weston から `desktop-ts` へ接続し、Wayland と X11 のクライアント（`wayland-info`、`xdpyinfo`）の応答と、空白を含む引数の受け渡しを確かめた（2026-12-02）。デスクトップから自分自身への接続で、サーバ側の waypipe は store のパスで指定した。
+構成を適用した spin713 から tailnet 越しに使うこと、実際のアプリの描画と入力、`--video` でのフレームの転送、ハードウェア処理の可否は未確認である。
+Windows VM の FreeRDP は、この経路とは別である。
 
 ## ノード鍵の期限はデスクトップで切っておく
 
@@ -131,4 +144,6 @@ tailnet に参加したホストの sshd は、tailnet 内の全ノードから�
 
 - resolv.conf の書き換えが問題になったら、前述の `--accept-dns=false` と FQDN の組み合わせに移る
 - DNS を systemd-resolved に移したら、tailscaled は resolved 方式を選ぶ。`getent hosts nixos-desktop` で短縮名が引けるかを確かめ直す
-- tailnet に自分以外の端末を入れるなら、ACL を先に設計する。Sunshine の配信先も、tailnet 内の端末すべてから届く状態のままにしない
+- tailnet に自分以外の端末を入れるなら、ACL を先に設計する
+- waypipe は映像（GUI）のみで音声は転送しない。外出先から音声転送が必要になったら PipeWire のネットワーク転送（SSH トンネル等）や別手段を検討する
+- 切断してもアプリを残す必要や、デスクトップ全体を操作する必要が出たら、画面配信の方式を検討し直す

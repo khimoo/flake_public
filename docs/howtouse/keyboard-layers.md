@@ -57,12 +57,12 @@ f1=f1                検索キー + F1 で本来のファンクションキー�
 backspace=delete     Alt+Backspace で Delete
 ```
 
-設定の生成元は以下のとおりです。共通の既定キーボード（`default.conf`、左右 Super 単押し→`F24`）は [keyd.star](../../config/elements/keyd.star) が持ち、ホスト固有の差分だけを各マシン定義から寄与します。
+設定の生成元は以下のとおりです。[keyd.star](../../config/elements/keyd.star) が、各コンポーネントとマシン定義の割り当てを `default.conf`（内蔵キーボードなど除外 ID 以外のすべてのキーボード）と追加のキーボードにまとめます。Super の単押しは keyd では変換せず、Niri のリリースバインドがハブを開きます（[設計](../architecture/niri.md#super-単押しは-niri-のリリースバインドで受ける)）。
 
 | 対象 | 設定ファイル | 内容 |
 |--------|---------|------|
-| 全ホスト共通（既定） | [keyd.star](../../config/elements/keyd.star) | `default.conf`（`leftmeta` / `rightmeta` 単押し→`F24`、`quickshell_hub` が `super_tap_key` を参照） |
-| nixos-spin713 | [machine_nixos_spin713.star](../../config/elements/machine_nixos_spin713.star) / [nixos-spin713.toml](../../config/hosts/nixos-spin713.toml) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現＋Super 単押し→`F24`）を寄与し、`default.conf` から内蔵 ID を除外 |
+| `ime_toggle_key` を使うホスト | [ime_toggle_key.star](../../config/elements/ime_toggle_key.star) | `default.conf` へ左 Alt+Space の IME 切り替えを寄与 |
+| nixos-spin713 | [machine_nixos_spin713.star](../../config/elements/machine_nixos_spin713.star) / [nixos-spin713.toml](../../config/hosts/nixos-spin713.toml) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現、左 Ctrl の位置を Super にする `layer(meta)`）を寄与し、`default.conf` から内蔵 ID を除外 |
 | nixos-desktop | [machine_nixos_desktop.star](../../config/elements/machine_nixos_desktop.star) | `default.conf` へ右 Alt による右クリック連打レイヤー（`◇ + 右 Alt` でオン/オフ切替、起動時はオフ）を寄与 |
 
 ## 設定に書かれていないキーの挙動
@@ -82,7 +82,7 @@ keyd は `main` レイヤーで各キーを自分自身にバインドしてい�
 `[main]` に書かれた `f1=back` は、Meta キーの押下中には参照されず、`[meta]` の `f1=f1` が優先されます。ここで `[meta]` の `f1` が指しているのは物理的な F1 キーであり、`main` で変換された後の `back` ではありません。
 
 **`[ids]` に記載のないデバイスは keyd を通過しない**
-spin713 では内蔵キーボードの ChromeOS リマップ（`internal.conf`）と、それ以外の外付けキーボード向けの既定設定（`default.conf`、`*` から内蔵 ID を除外）を分けているため、外付けキーボードでは配列を崩さず Super 単押しだけが効きます。
+spin713 では内蔵キーボードの ChromeOS リマップ（`internal.conf`）と、それ以外の外付けキーボード向けの既定設定（`default.conf`、`*` から内蔵 ID を除外）を分けているため、外付けキーボードには ChromeOS の配列が適用されません。
 
 ## 実際のイベントを確認する
 

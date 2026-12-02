@@ -210,7 +210,7 @@ confgen のビルドプロセス内で自動テスト（[confgen_test.go](../../
 
 Flake check の `elements-alone`（[tests/elements/confgen.nix](../../tests/elements/confgen.nix)）は `confgen alone` を実行し、全コンポーネントについて「ホストの先頭ユーザーがそのコンポーネント1つのみを選択した状態でも正しく設定を生成できるか」を単体検証します（ホストおよびホスト固有値には、既存の対象ホストの設定が流用されます）。必要な依存の記述漏れがあるコンポーネントは、この検証で検出されます（※複数コンポーネントが同一オプション値に書き込んで衝突するケースは検出対象外です）。
 
-Nix による評価とビルドはリモートで行います。`nixos-spin713` では `scripts/check.sh` を実行せず、[検証ガイド](validation.md) に従って作業ツリーを検証先へコピーしてください。Niri のテスト用ホストは配信の部品だけを選び、`serve_remote_desktop` の提供元を増やさないようにします。
+Nix による評価とビルドはリモートで行います。`nixos-spin713` では `scripts/check.sh` を実行せず、[検証ガイド](validation.md) に従って作業ツリーを検証先へコピーしてください。
 
 ## 実際に使う生成 Nix を確認する
 

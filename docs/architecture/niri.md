@@ -1,7 +1,7 @@
-# Niri のセッションと画面配信
+# Niri のセッション
 
-使い方: [Niri](../howtouse/niri.md) / [外出先からの画面配信](../howtouse/tailscale.md)
-実装: [desktop.star](../../config/elements/desktop.star) / [niri_config.star](../../config/elements/niri_config.star) / [display_layout.star](../../config/elements/display_layout.star) / [niri_remote_session.star](../../config/elements/niri_remote_session.star)
+使い方: [Niri](../howtouse/niri.md) / [キーの変換](../howtouse/keyboard-layers.md)
+実装: [desktop.star](../../config/elements/desktop.star) / [niri_config.star](../../config/elements/niri_config.star) / [display_layout.star](../../config/elements/display_layout.star) / [quickshell_hub.star](../../config/elements/quickshell_hub.star) / [パッケージ](../../packages/niri/default.nix)
 
 ## ログイン画面とアプリの共通サービスを残す
 
@@ -21,7 +21,7 @@ Quickshell ハブ（`quickshell-hub`）、`cliphist-watch`、`swayidle`、`kansh
 
 - **ディレクトリ単位の symlink と Git 管理**: Home Manager ユーザーは `~/.config/kanshi` ディレクトリを `dotfiles-mode` 経由で結び（既定は Nix store、[Dev モード](../howtouse/dotfiles-mode.md) で `kanshi` を ON にしたときだけ checkout の [modules/home-manager/gui/kanshi/](../../modules/home-manager/gui/kanshi/config) を指す）、`dconf`（`network/cycles/wdisplays/save-kanshi-config`、`resources/wdisplays.gschema.xml`）で「Save to kanshi Config」を既定で有効にする。`wdisplays 1.3.0` は `g_file_set_contents`（一時ファイル作成後に `rename`）で書き戻すため、ファイル単位ではなくディレクトリ単位の symlink にしてリンク切れを防ぐ。GUI 保存後は `git diff` とコミットで宣言的に履歴を残し、他ホストへ共有する。
 - **非 Home Manager ユーザーへのフォールバック**: `kanshi 1.8.0`（`emersion/kanshi` タグ `v1.8.0`、`main.c`）は既定で `$XDG_CONFIG_HOME/kanshi/config` のみを探し、無ければ終了する。`kanshi.service` はラッパ（`kanshi-session`）経由で起動し、ユーザーの `kanshi/config` が読めるならそれを、読めない場合（`mase` や checkout 未配置時）はリポジトリの同じ内容から生成した `/etc/kanshi/config` を渡す。
-- **`output *` の汎用プロファイルを置かない**: `wdisplays 1.3.0`（`src/store.c` の `match_profile`）は接続出力数とプロファイル内の `output` 数が一致するとき `output *` に一致し、そのプロファイルを上書きする。1 画面構成を保存した際に `output *` が特定ディスプレイの解像度・倍率へ書き換わるのを防ぐため、既定ファイルには `output *` を置かない。`kanshi 1.8.0`（`config.c`・`main.c`）はプロファイル 0 件の設定を受け入れ、一致しない構成では出力を変更しないため、未知の単体接続や Sunshine の仮想出力（`sunshine-extend`）にも干渉しない。
+- **`output *` の汎用プロファイルを置かない**: `wdisplays 1.3.0`（`src/store.c` の `match_profile`）は接続出力数とプロファイル内の `output` 数が一致するとき `output *` に一致し、そのプロファイルを上書きする。1 画面構成を保存した際に `output *` が特定ディスプレイの解像度・倍率へ書き換わるのを防ぐため、既定ファイルには `output *` を置かない。`kanshi 1.8.0`（`config.c`・`main.c`）はプロファイル 0 件の設定を受け入れ、一致しない構成では出力を変更しないため、未知の単体接続にも干渉しない。
 - **ホスト分岐を避ける**: `wdisplays 1.3.0`（`src/store.c` の `append_criteria`）は新規プロファイルの識別子に `Make Model Serial` を使うため、1 つの `kanshi/config` を `nixos-desktop` と `nixos-spin713` でそのまま共有できる（[構成の境界](configuration.md#ホストによる違いを受け持つ場所)）。
 - **名前付きプロファイル切替・管理（`kanshi-switch`＋Quickshell ハブ連携）**: `wdisplays 1.3.0` には名前付きプロファイルの切替・起動時既定の変更・2 つ目以降の個別編集・削除の UI が無いため、[kanshi-switch.py](../../modules/home-manager/gui/kanshi-switch.py) が `fuzzel 1.14.1` と一時ファイル経由の `wdisplays --kanshi` 呼び出しを組み合わせてこれらを完結させる。起動時の既定は別状態ファイルを持たず `kanshi/config` 先頭へのブロック移動で宣言的に表す。編集中に `wdisplays 1.3.0`（`src/store.c`）が `kanshictl reload` を呼んで既存の先頭プロファイルへ巻き戻すのを防ぐため、`wdisplays` 実行中だけ `PATH` 先頭に no-op の `kanshictl` を置き、ウィンドウ終了後に本体 `config` を原子的差し替えして実 `kanshictl reload` / `switch` を実行する。日々の切替は [RightColumn.qml](../../modules/home-manager/gui/quickshell/hub/RightColumn.qml) が `kanshi-switch --status-json` を読んでピルボタン（既定に `★` 付き）として表示し、`quickshell_hub` の `requires` に `display_layout` を明示する。
 
@@ -31,12 +31,20 @@ Quickshell ハブ（`quickshell-hub`）、`cliphist-watch`、`swayidle`、`kansh
 
 寄与同士の同一キーや、値が異なる環境変数は confgen で拒否する。生成成功だけでは KDL の正しさを保証できないため、[構文の check](../../tests/elements/niri.nix) は、寄与なし・デスクトップ一式・センサー付きの設定を Niri 自身で読む。
 
-XDG Autostart は `xdg-desktop-autostart.target` に統一する。通常の `niri.service` と headless のユニットがこれを要求する。dex を追加すると二重起動になる。アプリを直接 systemd サービスにしない理由と背景ワークスペースは [既定アプリ](default-apps.md) を参照。
+XDG Autostart は `xdg-desktop-autostart.target` に統一する。`niri.service` がこれを要求する。dex を追加すると二重起動になる。アプリを直接 systemd サービスにしない理由と背景ワークスペースは [既定アプリ](default-apps.md) を参照。
 
-## 仮想出力のために fork を固定する
+## Niri の main を固定する
 
-[パッケージ](../../packages/niri-virtual-outputs/default.nix) は PR [#3800](https://github.com/niri-wm/niri/pull/3800) の `willybarret/niri@7fd585dd44ed67644977dd9561bb6e8b3837f8f7` を固定する。nixpkgs の Niri 26.04 にそのまま当たらない差分であり、仮想出力と `NIRI_BACKEND=headless` を使うために必要となる。上流へ取り込まれ、利用中の nixpkgs が同じ機能を提供したら標準パッケージへ戻す。
+[パッケージ](../../packages/niri/default.nix) は、nixpkgs の Niri 26.04 のレシピを引き継ぎ、ソースを `niri-wm/niri@0e0d706c3bb7efec978ae4d16190a1c85755dbea`（2026-11-28 の main）に差し替える。ハブを Super 単押しで開くのに、修飾キー単独のバインドとリリース時のバインド（[PR #3621](https://github.com/niri-wm/niri/pull/3621)、`75db0a3c` で 2026-10-25 にマージ）が必要で、26.04 にはどちらもないため。
 
-`src.hash` と `cargoHash` はリモートで確定するまで `lib.fakeHash` のままで、ビルド完了とは扱わない。既存の Niri 26.04 による構文検証と、固定 fork のビルド・構文検証を区別する。全画面透過の見た目も未確認で、固定版にない `fullscreen-backdrop-color` は出力しない。
+PR #3621 を含むタグ付きリリース（26.04 の次のリリース）が、`flake.lock` で固定した nixpkgs の `pkgs.niri` に入ったら標準パッケージへ戻す。そのときは `packages/niri` を削除し、[niri.star](../../config/elements/niri.star) の参照を `pkg("niri")` に変え、`niri-config-syntax` で生成 KDL を読めることを確かめる。リリースまでに構文が変わる可能性がある。
 
-Sunshine の起動ユーザーと通信経路の制限は [Tailscale の設計](tailscale.md#gui-の確認は-sunshine-と-moonlight-で行う) を参照。`output_name` で仮想出力を選ぶ。Sunshine のアプリの `output` はログの保存先なので画面選択には使えない（[Sunshine 2026.914.233613 の process.cpp](https://github.com/LizardByte/Sunshine/blob/v2026.914.233613/src/process.cpp)、[wlgrab.cpp](https://github.com/LizardByte/Sunshine/blob/v2026.914.233613/src/platform/linux/wlgrab.cpp)）。接続直前の出力生成と、配信アプリ終了時の削除が実際のキャプチャに反映されるかは実機で確かめる。
+## Super 単押しは Niri のリリースバインドで受ける
+
+ハブは `Mod pass-through=false { release { spawn "qs-hub-toggle"; }; }` で開閉する。リリースだけのバインドは、Mod を押している間にほかのキーかマウスボタンを押すと実行されないので、`Mod+H` などと共存できる。リリースだけのバインドは既定でアプリにも Mod のキーイベントを渡す。`pass-through=false` で止め、ハブを開く操作をフォーカス中のアプリに渡さない（固定した commit の [Key Bindings](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/docs/wiki/Configuration:-Key-Bindings.md)）。
+
+keyd の `overload(meta, f24)` で Super 単押しを F24 に変える案は退けた。keyd が Super の押下・解放の間に Ctrl（修飾キーのガード）と F24 を挟むので、Windows VM（`sdl-freerdp`）で右 Alt の直後に Super を単押ししても、Windows には Super の単押しとして伝わらない。
+
+アプリがショートカットを抑止している間は、Niri はこのバインドを実行せず、Mod をアプリへ渡す（同じ commit の [`should_intercept_key`](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/src/input/mod.rs)）。FreeRDP は右 Alt の直後だけ抑止を求めるので、右 Alt → Super は Windows のスタートメニューを開くはずである。ソースと keyd のイベント列までの確認で、Niri と Windows VM を使った実機の確認はしていない。
+
+keyd 2.6.0 では、`layer(meta)` の単押しにガードの Ctrl は付かない。デスクトップの ◇ + 右 Alt（ターボの切り替え）では、Super を離すときに Ctrl が挟まる。この Ctrl で Niri のリリースバインドが取り消され、ハブは開かない（[keyboard.c](https://github.com/rvaiya/keyd/blob/v2.6.0/src/keyboard.c) の `OP_LAYER` と `update_mods`、`keyd` の `test-io` で確認）。

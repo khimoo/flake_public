@@ -1,28 +1,25 @@
-# 目的: 自分用サーバの Niri の画面を Moonlight で受け取る。remote-desktop start で、ssh でサーバのセッションを起動してから Moonlight を開く。
-# 初回のペアリングは remote-desktop pair で Sunshine の Web UI（ssh のポート転送）を開いて行う。
+# 目的: 自分用サーバの GUI アプリを、waypipe と ssh で手元の画面に出す（docs/howtouse/tailscale.md）。
 requires = ["find_home_server"]
 needs = ["linux"]
 
 def user_config(find_home_server):
-    server = find_home_server.services["serve_remote_desktop"]
-    ssh = server["tailnet"]
-    helper = shellApp("remote-desktop", [pkg("openssh"), pkg("moonlight-qt")], concat(
-        'case "${1:-start}" in\n',
-        "  start)\n",
-        "    ssh ", ssh, " /run/current-system/sw/bin/remote-niri start\n",
-        '    moonlight stream ', server["host"], ' "Extend (Virtual Display)"\n',
-        "    ;;\n",
-        "  stop)\n",
-        "    ssh ", ssh, " /run/current-system/sw/bin/remote-niri stop\n",
-        "    ;;\n",
-        "  pair)\n",
-        "    echo 'Sunshine Web UI: https://localhost:47990 (Ctrl-C to close the tunnel)'\n",
-        "    ssh -N -L 47990:localhost:47990 ", ssh, "\n",
-        "    ;;\n",
-        "  *)\n",
-        "    echo 'usage: remote-desktop start|stop|pair' >&2\n",
-        "    exit 2\n",
-        "    ;;\n",
-        "esac\n",
+    server = find_home_server.services["serve_remote_desktop"]["tailnet"]
+    helper = shellApp("remote-desktop", [pkg("openssh"), pkg("waypipe")], concat(
+        """options=(--xwls)
+if [[ "${1:-}" == --video ]]; then
+    options+=(--video h264)
+    shift
+fi
+
+case "${1:-}" in
+    ""|-*)
+        echo 'usage: remote-desktop [--video] <command> [args...]' >&2
+        exit 2
+        ;;
+esac
+
+# ssh はコマンドと引数を連結してリモートのシェルへ渡す。
+printf -v remote_command '%q ' "$@"
+exec waypipe "${options[@]}" ssh """, server, ' "$remote_command"\n',
     ))
-    return {"home": {"home.packages": [helper, pkg("moonlight-qt")]}}
+    return {"home": {"home.packages": [helper]}}

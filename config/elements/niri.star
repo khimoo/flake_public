@@ -1,15 +1,15 @@
-# 道具: スクロール型タイル式の Wayland コンポジタ Niri。仮想出力（Sunshine の拡張ディスプレイ）に要る PR #3800 を取り込んだ版を使う。
+# Super の単押しをリリースバインドで扱える版を固定する。
 needs = ["nixos_system"]
 
 def public():
-    return {"package": repoPkg("packages/niri-virtual-outputs")}
+    return {"package": repoPkg("packages/niri")}
 
 # XDG Autostart（gui_apps と twindesk の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
 # systemd が実行する。dex を足すと同じアプリが二重に起動するので入れない。
 def config():
     return {"nixos": {
         "programs.niri.enable": True,
-        "programs.niri.package": repoPkg("packages/niri-virtual-outputs"),
+        "programs.niri.package": repoPkg("packages/niri"),
         # X11 のアプリを動かす。programs.niri は Xwayland を用意しない。
         "environment.systemPackages": [pkg("xwayland-satellite")],
         # 画面共有の portal（xdg-desktop-portal-gnome）が使う Secret Service と、Windows VM の認証情報の保管先。

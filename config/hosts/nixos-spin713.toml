@@ -47,7 +47,7 @@ purposes = [
 admin = true
 
 [keyd_settings.main]
-leftcontrol = "overload(meta, f24)"
+leftcontrol = "layer(meta)"
 leftmeta = "layer(control)"
 f1 = "back"
 f2 = "forward"

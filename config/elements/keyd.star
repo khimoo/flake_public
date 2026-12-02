@@ -1,11 +1,5 @@
 # 手段: evdev レベルのキーコード変換（keyd）。
-# 全ホスト共通の既定キーボード（Super 単押し → F24）を持ち、ホスト固有の差分（内蔵キーボード定義やターボ連打）は writes で受け取る。
 needs = ["nixos_system"]
-
-_SUPER_TAP_KEY = "F24"
-
-def public():
-    return {"super_tap_key": _SUPER_TAP_KEY}
 
 def accept(extra_keyboards = {}, exclude_default_ids = [], default_layers = {}):
     return struct(
@@ -16,12 +10,7 @@ def accept(extra_keyboards = {}, exclude_default_ids = [], default_layers = {}):
 
 def config(incoming):
     excluded = []
-    default_settings = {
-        "main": {
-            "leftmeta": "overload(meta, f24)",
-            "rightmeta": "overload(meta, f24)",
-        },
-    }
+    default_settings = {}
     keyboards = {}
     for w in incoming:
         v = w.value

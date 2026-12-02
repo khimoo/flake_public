@@ -1,5 +1,5 @@
 # 道具: Quickshell 製の統合スタートメニュー兼通知ハブ（常駐バー無し）。
-# 普段は作業ウィンドウのみを表示し、Super 単押し（F24）または Mod+D で
+# 普段は作業ウィンドウのみを表示し、Super 単押しまたは Mod+D で
 # 左: 6 タブ検索（All / Windows / Files / Clipboard / Vault / Notify + 電卓・Web 検索）
 # 右: 時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ・電源ボタン
 # を 1 枚のフローティング画面にまとめて開く。通知ポップアップも同じ Quickshell が右上に控えめに出す。
@@ -156,13 +156,12 @@ def user_config(user, dotfiles_mode):
         ),
     }}
 
-def writes(niri_config, keyd, dotfiles_mode):
+def writes(niri_config, dotfiles_mode):
     return [
         write(
             niri_config,
             binds = [
-                # keyd が Super 単押しを keyd.super_tap_key（F24）に変換する。Mod+D も同じハブを開閉する。
-                keyd.super_tap_key + ' { spawn "qs-hub-toggle"; }',
+                'Mod pass-through=false { release { spawn "qs-hub-toggle"; }; }',
                 'Mod+D { spawn "qs-hub-toggle"; }',
             ],
             # 画面共有（Zoom / Discord / OBS）中にスタートメニュー（Vault・クリップボード履歴含む）と通知ポップアップが映り込むのを防ぐ。

@@ -1,9 +1,9 @@
 # Niri を使う
 
-設計: [セッションと画面配信](../architecture/niri.md)
-関連: [GUI アプリ](gui-apps.md) / [キーの変換](keyboard-layers.md) / [外出先からの画面配信](tailscale.md)
+設計: [Niri のセッション](../architecture/niri.md)
+関連: [GUI アプリ](gui-apps.md) / [キーの変換](keyboard-layers.md) / [外出先からの GUI 利用](tailscale.md)
 
-固定 fork のハッシュ確定と Nix 評価・ビルド、実機適用は未確認です。以下は適用後の操作と確認手順です。
+パッケージのビルドと生成 KDL の構文は確認済みです。固定した Niri の実機での動作は未確認です。
 
 ## ログインと操作
 
@@ -31,7 +31,7 @@ GDM で Niri を選んでログインします。`Mod` は Super キーです。
 | `Mod+Escape` | アプリによるショートカットの抑止を切り替える |
 | `Mod+Shift+Slash` | キー操作の一覧を開く |
 
-常駐バーは置かず、普段は作業ウィンドウだけを表示します。`Super` 単押し（`keyd` が `F24` へ変換）または `Mod+D` で 2 カラムのスタートメニューが開き、`Tab` / `Shift+Tab` で画面上の全ボタン・スライダーへフォーカス移動できます（タブバーにフォーカスがある状態で `←` / `→` により `All` / `Windows` / `Files` / `Clipboard` / `Vault` / `Notify` を切替）。左カラムではプレフィックス（`@` Vault / `/` Files / `:` Clipboard / `?` Zen Browser Web 検索 / `=` 電卓）、右カラムでは時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ（`nm-applet` / `blueman-applet` / TwinDesk 等）・電源ボタン（ロック以外は 2 回クリック確認）を操作します。Bitwarden（`Vault`）の `~/.config/rbw/config.json` は `secrets/secrets.yaml` の `rbw_config` から `switch` 時に復号配置されるため、新しいマシンでは初回のみ `rbw register`（Bitwarden Web Vault の API キー登録）と `rbw sync` を実行してください。`Files` は `~/.config/user-dirs.dirs` に登録されたホーム配下のフォルダ（デスクトップ・ダウンロード・ドキュメント・画像など）だけを検索し、ホーム直下やその他のフォルダは対象にしません。`.desktop` に `Terminal=true` と書かれたアプリ（yazi・btop など）は、`xdg-terminal-exec` が開く端末（kitty）の中で起動します。
+常駐バーは置かず、普段は作業ウィンドウだけを表示します。`Super` 単押し（Niri のリリースバインド）または `Mod+D` で 2 カラムのスタートメニューが開き、`Tab` / `Shift+Tab` で画面上の全ボタン・スライダーへフォーカス移動できます（タブバーにフォーカスがある状態で `←` / `→` により `All` / `Windows` / `Files` / `Clipboard` / `Vault` / `Notify` を切替）。左カラムではプレフィックス（`@` Vault / `/` Files / `:` Clipboard / `?` Zen Browser Web 検索 / `=` 電卓）、右カラムでは時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ（`nm-applet` / `blueman-applet` / TwinDesk 等）・電源ボタン（ロック以外は 2 回クリック確認）を操作します。Bitwarden（`Vault`）の `~/.config/rbw/config.json` は `secrets/secrets.yaml` の `rbw_config` から `switch` 時に復号配置されるため、新しいマシンでは初回のみ `rbw register`（Bitwarden Web Vault の API キー登録）と `rbw sync` を実行してください。`Files` は `~/.config/user-dirs.dirs` に登録されたホーム配下のフォルダ（デスクトップ・ダウンロード・ドキュメント・画像など）だけを検索し、ホーム直下やその他のフォルダは対象にしません。`.desktop` に `Terminal=true` と書かれたアプリ（yazi・btop など）は、`xdg-terminal-exec` が開く端末（kitty）の中で起動します。
 
 ハブのショートカットは、`qs-hub-toggle` から常駐ハブのユーザー専用ソケットへ開閉指示を送ります。ソケットがない旧設定では従来の `qs -c hub ipc call hub toggle` を使います。検索欄へフォーカスを移すタイミングは変わりません。
 
@@ -41,7 +41,7 @@ GDM で Niri を選んでログインします。`Mod` は Super キーです。
 
 `nixos-desktop` で [restore_desktop_session](../../config/elements/restore_desktop_session.star) を選んだユーザーには、ローカルの Niri ログインで `nirinit` が動きます。ウィンドウのワークスペースとサイズを30秒おきに保存し、次のログインで開き直します。ログアウト直前に強制保存はしないので、最後の保存以降の変更は戻りません。ブラウザーのタブや端末で実行中のコマンドは `nirinit` の保存対象ではありません。復元時は設定またはインストール済みの `.desktop` から起動コマンドを探します。
 
-ログイン時は、標準版の `nirinit` を起動する前に `session.json` を読みます。付箋と Thunderbird のうち、保存にないアプリだけ通常どおり開き、保存にあるアプリの起動と配置は `nirinit` に任せます。保存にあるアプリの復元が失敗しても自動では起動し直しません。Discord・Slack などのトレイ／最小化用自動起動は従来どおりです。headless セッションでは `nirinit` を起動せず、付箋と Thunderbird も従来の自動起動を使います。
+ログイン時は、標準版の `nirinit` を起動する前に `session.json` を読みます。付箋と Thunderbird のうち、保存にないアプリだけ通常どおり開き、保存にあるアプリの起動と配置は `nirinit` に任せます。保存にあるアプリの復元が失敗しても自動では起動し直しません。Discord・Slack などのトレイ／最小化用自動起動は従来どおりです。
 
 `journalctl --user -b -u nirinit.service` で復元と起動のログを確認できます。前回の配置を破棄するときは、ログイン中の定期保存でファイルが作り直されないよう `systemctl --user stop nirinit.service` を実行してから `${XDG_DATA_HOME:-$HOME/.local/share}/nirinit/session.json` を削除します。
 
@@ -86,6 +86,11 @@ journalctl --user -b -u niri.service -u quickshell-hub.service -u cliphist-watch
 
 ログイン・ログアウトし、端末、スタートメニュー（`Super` 単押し・`Mod+D`・各タブ・`@` Bitwarden・`=` 電卓・`?` Web 検索）、通知ポップアップとクリック移動、トレイ、画面ロックと解錠、polkit 認証、Xwayland アプリを確認します。
 
-spin713 ではタッチとペンの座標、回転、タブレットモード、ふた、明るさ・音量キー、サスペンドと復帰を確認します。`internal_output` の接続名は `niri msg outputs` と照合してください。自動回転のオン・オフはスタートメニューの「自動回転の切替」、自動回転をオフにしつつ時計回りに 90° 回転する操作は `Alt+更新キー`（`niri-rotate cw`）を使います。kitty の全画面透過、ブラウザの認証リダイレクト、画面共有、Windows VM の資格情報と右 Alt の操作も実機未確認です。
+spin713 ではタッチとペンの座標、回転、タブレットモード、ふた、明るさ・音量キー、サスペンドと復帰を確認します。`internal_output` の接続名は `niri msg outputs` と照合してください。自動回転のオン・オフはスタートメニューの「自動回転の切替」、自動回転をオフにしつつ時計回りに 90° 回転する操作は `Alt+更新キー`（`niri-rotate cw`）を使います。kitty の全画面透過、ブラウザの認証リダイレクト、画面共有、Windows VM の資格情報も実機未確認です。
 
-遠隔セッションの起動・停止とペアリングは [Tailscale](tailscale.md#外出先からデスクトップの画面を使うsunshine--moonlight) を参照してください。ローカルと headless を同じユーザーで同時に使わず、headless を止めてから GDM にログインします。
+Super の操作は次の順に確認します。
+
+1. `Super` を単押しし、ハブが開くことを確かめます。もう一度押し、閉じることを確かめます。
+2. `Super` を押したまま `H` を押して離し、ハブが開かないことを確かめます。
+3. Windows VM にフォーカスして `Super` を単押しし、ホストのハブが開くことを確かめます。
+4. Windows VM で右 Alt を単押ししてから `Super` を単押しし、Windows のスタートメニューが開くことを確かめます。

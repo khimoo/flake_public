@@ -21,36 +21,25 @@ LAN 内であれば `ssh desktop`（mDNS）も使用可能です。tailnet に�
 
 ラップトップでのビルドは、外出先からでも tailnet 経由で自動的にデスクトップへ分散されます（[remote-build.md](./remote-build.md)）。`--build-host` で個別に指定する場合は、[remote-build.md の「LAN の外からビルドする」](./remote-build.md#lan-の外からビルドする) を参照してください。
 
-## 外出先からデスクトップの画面を使う（Sunshine + Moonlight）
+## 外出先からデスクトップの GUI アプリを使う（waypipe）
 
-配信先では `serve_remote_desktop`、クライアントでは `use_remote_desktop` をユーザーの利用目的で選びます。接続先は `find_home_server` が解決します。固定 Niri fork のハッシュ確定・ビルドと、配信の実機確認はまだ必要です。[Niri の確認](niri.md) も行ってください。
+サーバでは `serve_remote_desktop`、クライアントでは `use_remote_desktop` をユーザーの利用目的で選び、両方のホストに構成を適用します。接続先は `find_home_server` が解決します。サーバで GUI にログインしておく必要はありません。
 
-### 初回の設定とペアリング
-
-1. 配信アカウントで Niri を開始します。デスクトップでログイン済みならそのセッションを使います。誰もそのユーザーで GUI にログインしていなければ、クライアントから `ssh desktop-ts remote-niri start` で headless を起動します。
-2. クライアントで `remote-desktop pair` を実行します。これは Sunshine Web UI への SSH トンネルを開くだけで、自動ペアリングは行いません。コマンドを動かしたままブラウザで `https://localhost:47990` を開き、初回の管理アカウントを設定します。
-3. Moonlight を起動し、MagicDNS の配信ホスト名（現在は `nixos-desktop`）を手動追加します。Moonlight に表示された PIN を Sunshine Web UI へ入力します。認証情報をリポジトリへ保存しません。
-4. `Extend (Virtual Display)` を選び、映像と入力を確認します。終わったらトンネルを `Ctrl+C` で閉じます。
-
-### 日常の開始と終了
-
-ローカルセッションがない状態では、次で headless を起動して Moonlight へ接続します。
+クライアントの Niri の端末で、サーバで動かすコマンドを指定します。
 
 ```sh
-remote-desktop start
+remote-desktop kitty
+remote-desktop --video mpv ~/movie.mkv   # 動画や 3D など、画面全体が動き続けるアプリ
 ```
 
-ローカル Niri が動いているとヘルパーは開始を断ります。そのセッションを使う場合は Moonlight の GUI から直接接続してください。同じユーザーで headless とローカルを同時に起動しません。
+アプリのウィンドウが手元に開きます。X11 アプリも同じコマンドで使えます。終わるときは、アプリのウィンドウを閉じます。
+引数の中の `~` や `*` は手元のシェルが展開します。サーバ側で展開するときは、`remote-desktop sh -c 'mpv ~/*.mkv'` のように引用符で囲みます。
 
-配信アプリの準備処理がクライアントの解像度で仮想出力を作り、終了処理が削除します。Moonlight 側で配信アプリを終了してから、headless セッションを止めます。
+- 接続が切れるとウィンドウは消え、多くのアプリは終了します。作業はこまめに保存してください。残したい端末の作業は、`ssh desktop-ts` の中の tmux などで動かします。
+- 音声は転送しません。アプリの音はサーバ側で鳴ります。
+- サーバのローカルセッションで同じアプリが動いていると、ウィンドウがサーバの画面に開くことがあります。そのときは、サーバ側のアプリを終了してから開き直します。
 
-```sh
-remote-desktop stop
-```
-
-headless 内のアプリも終了するので、先に作業を保存してください。ローカル Niri が動いている場合、stop も拒否してそのセッションの Sunshine を保護します。単なる切断・異常切断後の出力削除と再接続、ロック中の動作は実機未確認です。
-
-配信ポートは tailnet のインターフェースに限って開けます。Web UI のポートは直接開けず、上の SSH トンネルを使います。Windows VM の FreeRDP/RDP は、この画面配信とは別です。
+tailnet 越しの実機での動作は未確認です。確認した範囲は [設計](../architecture/tailscale.md#gui-アプリは-waypipe-で手元に表示する) にあります。
 
 ## 出かける前の確認事項
 
@@ -66,7 +55,7 @@ headless 内のアプリも終了するので、先に作業を保存してく�
    tailscale ping nixos-desktop
    ```
    `tailscale ping` の応答に `via DERP` と表示される場合は中継サーバー経由です。接続は可能ですが低速になります。
-4. 画面配信を使う場合は、外部回線から Moonlight の接続・入力・配信アプリの終了を試す。画面ロック中と、再起動後の SSH による headless 起動も別々に試す。
+4. GUI アプリを使う場合は、外部回線から `remote-desktop kitty` を実行し、表示と入力を試す。デスクトップの再起動後、GUI にログインする前の状態でも試す。
 
 外出中にデスクトップの NixOS 世代（generation）を切り替えると、ネットワークや sshd、tailscaled を破損する変更が含まれていた場合、帰宅するまで復旧できなくなります。
 **外出中はデスクトップ上で `switch` を実行しないでください。**
@@ -119,18 +108,19 @@ cat /etc/resolv.conf         # nameserver 100.100.100.100 および search <tail
 同じホスト名の古い端末が tailnet 上に残っており、新規端末に連番が付与されています。
 Admin Console の Machines ページから古い端末を削除し、新しい端末のホスト名を `nixos-desktop` に修正してください。接続用ホスト名 `desktop-ts` は `nixos-desktop` を名前解決するため、不一致があると接続できません。
 
-### Moonlight に接続できない、または画面が違う
+### `remote-desktop` でウィンドウが開かない
 
-まず `ssh desktop-ts` が通るかを確認します。SSH が通る場合は配信アカウントで次を実行します。
-
-```sh
-ssh desktop-ts 'remote-niri status'
-ssh desktop-ts 'journalctl --user -b -u sunshine.service -u niri-headless.service -u niri.service --no-pager -n 100'
-```
-
-Sunshine のログでキャプチャ方式、選択された出力、エンコーダーのエラーを調べます。`output_name` で指定した仮想出力を実際にキャプチャしているかは、配信開始後のログと画面の両方で確認します。Niri の端末では `niri msg outputs` で出力を確認できます。ペアリングのやり直しには `remote-desktop pair` で Web UI を開いてください。
-
-`remote-niri` がローカルセッションを検出した場合は、ログアウトして headless を使うか、既存の Niri に Moonlight から接続します。別のユーザーに切り替えて回避せず、配信を選んだアカウントで操作してください。
+1. `ssh desktop-ts 'echo ok'` が通るかを確認します。
+2. サーバ側のコマンドが見つかるかを確認します。パスが表示されない場合は、サーバに `serve_remote_desktop` を含む構成が適用されていません。
+   ```sh
+   ssh desktop-ts 'command -v waypipe xwayland-satellite'
+   ```
+3. 手元の Niri の端末で実行しているかを確認します。`echo $WAYLAND_DISPLAY` が空なら、表示先がありません。
+4. `--video` を付けたときだけ失敗する場合は、外して実行します。
+5. waypipe のログを見るには、直接実行します。
+   ```sh
+   nix shell nixpkgs#waypipe -c waypipe --debug --xwls ssh desktop-ts kitty
+   ```
 
 ### `ssh desktop-ts` がタイムアウトする
 

@@ -19,7 +19,7 @@ def config(host):
     }}
 
 def writes(keyd, host, ime_toggle_key):
-    # 内蔵キーボードに ChromeOS 配列再現と Super 単押しを適用し、既定キーボード（外付け向け）から内蔵 ID を除外する。
+    # 外付け向けの既定設定と競合しないよう、内蔵キーボードの ID を既定設定から除外する。
     # IME の切り替えキーは内蔵でも外付けと揃える。
     alt = dict(host.keyd_settings["alt"], **ime_toggle_key.alt_bindings)
     return [write(

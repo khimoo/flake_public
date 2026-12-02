@@ -59,7 +59,7 @@ bash scripts/check.sh --full   # toplevel の評価、nix flake check、全シ�
 
 軽量評価では、選択した NixOS ホストの assertions と `system.path` の drvPath、および選択した `homeConfigurations` の activation の drvPath を評価します。`--all` と `--full` は全ホストを選びます。`--full` は各ホストの `system.build.toplevel` も評価し、`nix flake check --no-build --no-update-lock-file` と全システムの check の評価を行います。軽量評価の成功は、toplevel のビルドや実機の動作確認を意味しません。
 
-Niri の [check](../../tests/elements/niri.nix) は、寄与なし・UI 一式・センサー付きの KDL を固定パッケージで読み、headless 操作がローカルセッションを止めないことを調べます。固定 fork のハッシュ確定前はビルドを完了できません。既存 Niri 26.04 で構文を確認した結果とは分けて報告してください。
+Niri の [check](../../tests/elements/niri.nix) は、寄与なし・UI 一式・センサー付きの構成と、desktop・spin713 の KDL を [固定した Niri](../../packages/niri/default.nix) で読みます。nixpkgs の Niri 26.04 は Super 単押しのバインドを読めないので、構文の確認には使えません。
 
 Git flake は未追跡（untracked）ファイルを認識しません。新規ファイルは必ず `git add <path>`（差分をステージングしたくない場合は `git add -N <path>`）を実行してから検証してください。また、lock ファイルの更新作業は検証作業と切り離して扱います。
 

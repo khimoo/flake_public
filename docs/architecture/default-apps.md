@@ -24,4 +24,4 @@ Slack・Discord・Spotify・Zoom の URL スキームも、各エントリの `m
 
 - **却下した案（`systemd.user.services`）**: `WantedBy = ["graphical-session.target"]` のユーザーサービスにすると、Home Manager（`release-26.05` / `sd-switch` 0.6.3）の activation が `nixos-rebuild switch` のたびに介入し、手動で閉じていたアプリの再起動やパッケージ更新時の再起動で作業画面にウィンドウが割り込みます。
 - **ウィンドウを出すアプリとトレイ常駐の分離**: Slack は `--startup` で起動時非表示の設定を使い、Discord（`--start-minimized`）と TwinDesk（`--hidden`）もトレイに常駐します。Thunderbird と付箋は専用ワークスペースを設けず、ログイン直後に表示されている先頭のワークスペースにウィンドウを開きます。
-- **起動の持ち主**: Niri の `niri.service` と `niri-headless.service` が要求する `xdg-desktop-autostart.target` で起動します。dex を併用すると同じ desktop entry が二重に実行されるため追加しません。
+- **起動の持ち主**: Niri の `niri.service` が要求する `xdg-desktop-autostart.target` で起動します。dex を併用すると同じ desktop entry が二重に実行されるため追加しません。

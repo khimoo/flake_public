@@ -9,6 +9,7 @@ let
   inherit (helpers)
     inputs
     configurations
+    nixosHost
     activationDepsExist
     hasLauncher
     systemAssertionsHold
@@ -24,7 +25,9 @@ let
     inputs.self.nixosConfigurations.nixos-desktop.config.services.keyd.keyboards.default.settings;
   spin713Keyd = inputs.self.nixosConfigurations.nixos-spin713.config.services.keyd.keyboards;
   imeToggleOnAltSpace =
-    settings: (settings.alt.space or null) == "katakanahiragana" && !(settings.main ? capslock);
+    settings: (settings.alt.space or null) == "katakanahiragana" && !(settings.main or { } ? capslock);
+  metaKeysUseDefault =
+    settings: !(settings.main or { } ? leftmeta) && !(settings.main or { } ? rightmeta);
   desktopPkgs = inputs.self.nixosConfigurations.nixos-desktop.pkgs;
   desktopWindowsVm = lib.findFirst (
     p: (p.name or "") == "windows-vm"
@@ -113,6 +116,8 @@ let
     assert lib.hasInfix "layout \"us\"; variant \"altgr-intl\""
       desktopUser.xdg.configFile."niri/generated.kdl".text;
     assert !(desktopKeyd.main or { } ? rightalt);
+    assert metaKeysUseDefault desktopKeyd;
+    assert desktopKeyd.meta.rightalt == "toggle(turbo)";
     "nixos-desktop contracts passed";
   gceContracts =
     assert systemAssertionsHold gce;
@@ -232,6 +237,8 @@ in
         if system != "x86_64-linux" then
           pkgs.runCommand "keyd-config-skipped" { } "touch $out"
         else
+          assert metaKeysUseDefault spin713Keyd.default.settings;
+          assert spin713Keyd.internal.settings.main.leftcontrol == "layer(meta)";
           assert lib.assertMsg
             (lib.all imeToggleOnAltSpace [
               desktopKeyd
@@ -240,6 +247,7 @@ in
             ])
             "左 Alt+Space で IME を切り替え、Caps Lock は書き換えない";
           pkgs.runCommand "keyd-config" { nativeBuildInputs = [ pkgs.keyd ]; } ''
+            keyd check ${pkgs.writeText "keyd-without-layers.conf" (nixosHost "test-niri").environment.etc."keyd/default.conf".text}
             keyd check ${
               pkgs.writeText "default.conf"
                 inputs.self.nixosConfigurations.nixos-desktop.config.environment.etc."keyd/default.conf".text
@@ -257,6 +265,7 @@ in
       );
     })
     // {
+      elements = [ "keyd" ];
       hosts = [
         "nixos-desktop"
         "nixos-spin713"
