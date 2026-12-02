@@ -19,7 +19,15 @@ adopt_build_processes() {
         org.freedesktop.systemd1 /org/freedesktop/systemd1 \
         org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' \
         "cargo-$$.scope" fail 3 PIDs au "${#pids[@]}" "${pids[@]}" \
-        Slice s build.slice CollectMode s inactive-or-failed 0 </dev/null >/dev/null 2>&1 || :
+        Slice s build.slice CollectMode s inactive-or-failed 0 </dev/null >/dev/null 2>&1 || return 0
+
+    # 呼び出しは移動の完了を待たずに返る。待たないと、すぐ次に起動した子が slice の外に残りうる。
+    local tries
+    for (( tries = 0; tries < 50; tries++ )); do
+        IFS= read -r cgroup </proc/self/cgroup
+        [[ $cgroup != */build.slice/* ]] || return 0
+        "$cargo_build_slice_sleep" 0.01
+    done
 }
 
 adopt_build_processes

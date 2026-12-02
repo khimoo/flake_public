@@ -34,6 +34,7 @@
 | Neovim | Neovim のプラグインとキー操作 | [neovim/README.md](./neovim/README.md) |
 | キーボードのレイヤー | キーの割り当てを調べる手順 | [keyboard-layers.md](./keyboard-layers.md) |
 | 共通 devShell | 共通 devShell をプロジェクトから使う方法 | [devshells.md](./devshells.md) |
+| cargo のビルドの優先度 | cargo が低い優先度で動いているかの確認と設計 | [cargo-build-slice.md](./cargo-build-slice.md) |
 | Inkscape | 新規文書の既定の色の管理 | [inkscape.md](./inkscape.md) |
 | Graphify | コードと文書の探索 | [graphify.md](./graphify.md) |
 | エージェント設定（Claude Code / Codex） | エージェントの設定の管理と変更 | [agent-config.md](./agent-config.md) |
