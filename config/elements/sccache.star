@@ -15,7 +15,7 @@ set_sccache_socket() {
 
 def writes(rust):
     tools = {
-        "coreutils": ["cp", "mkdir", "mktemp", "mv", "rm", "sha256sum"],
+        "coreutils": ["cp", "mkdir", "mktemp", "mv", "rm", "sha256sum", "touch"],
         "findutils": ["find"],
         "gnutar": ["tar"],
     }

@@ -79,7 +79,10 @@ lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             vendor_crate fixture_macro <<'EOF'
             use proc_macro::TokenStream;
             #[proc_macro]
-            pub fn number(_: TokenStream) -> TokenStream { "4".parse().unwrap() }
+            pub fn number(_: TokenStream) -> TokenStream {
+                let path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+                std::fs::read_to_string(path.join("number.txt")).unwrap_or("4".into()).parse().unwrap()
+            }
             EOF
             cat >> "$TMPDIR/vendor/fixture_macro/Cargo.toml" <<'EOF'
             [lib]
@@ -139,6 +142,15 @@ lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
 
             echo "The first workspace compiles and runs"
             CARGO_CACHE_RUSTC_INFO=0 build_workspace first
+
+            echo "An unchanged workspace does not recompile"
+            (cd "$TMPDIR/workspace first" && cargo build --offline) 2> second-build.log
+            if grep -q Compiling second-build.log; then
+              cat second-build.log
+              echo "the second build of an unchanged workspace must not compile anything" >&2
+              exit 1
+            fi
+
             ${sccache} --zero-stats > /dev/null
 
             echo "The second workspace compiles and runs using the same registry libraries"
@@ -152,6 +164,49 @@ lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
 
             echo "Cargo still compiles and runs with CARGO_INCREMENTAL=1"
             CARGO_INCREMENTAL=1 build_workspace incremental
+
+            echo "A release build of a workspace crate follows a file its proc-macro reads"
+            mkdir -p "$TMPDIR/release/src"
+            cat > "$TMPDIR/release/Cargo.toml" <<'EOF'
+            [package]
+            name = "release_fixture"
+            version = "0.1.0"
+            edition = "2021"
+
+            [dependencies]
+            fixture_macro = "1"
+            EOF
+            cat > "$TMPDIR/release/build.rs" <<'EOF'
+            fn main() { println!("cargo:rerun-if-changed=number.txt"); }
+            EOF
+            cat > "$TMPDIR/release/src/lib.rs" <<'EOF'
+            pub fn value() -> u32 { fixture_macro::number!() }
+            EOF
+            cat > "$TMPDIR/release/src/main.rs" <<'EOF'
+            fn main() { println!("{}", release_fixture::value()); }
+            EOF
+            for number in 5 6; do
+              printf '%s' "$number" > "$TMPDIR/release/number.txt"
+              actual=$(cd "$TMPDIR/release" && cargo run --offline --quiet --release)
+              if [[ $actual != "$number" ]]; then
+                echo "a release build must use the current number.txt ($number), got $actual" >&2
+                exit 1
+              fi
+            done
+
+            echo "Rustc flags that the Nix rustc wrapper adds take effect"
+            cat > "$TMPDIR/vendor/plain/src/lib.rs" <<'EOF'
+            pub fn value() -> u32 { if cfg!(nix_flag) { 2 } else { 1 } }
+            EOF
+            build_workspace flags
+            (
+              cd "$TMPDIR/workspace flags"
+              NIX_RUSTFLAGS="--cfg nix_flag" cargo run --offline --quiet --target-dir flagged > flagged.out
+              if [[ $(cat flagged.out) != 8 ]]; then
+                echo "NIX_RUSTFLAGS must reach the compiled crate, got $(cat flagged.out)" >&2
+                exit 1
+              fi
+            )
 
             echo "Cargo still compiles and runs with an unusable generated-source cache"
             XDG_CACHE_HOME=/dev/null build_workspace fallback

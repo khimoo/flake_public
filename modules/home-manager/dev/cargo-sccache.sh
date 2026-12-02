@@ -27,6 +27,8 @@ share_out_dir() (
         "$out_dir_cp" -R -- . "$staging" || return 1
         cd -- "$staging" || return 1
         [[ $(out_dir_hash) == "$hash" ]] || return 1
+        # cargo は、依存クレートの記録より新しいソースを変更とみなして再コンパイルする。
+        "$out_dir_find" . -type f -exec "$out_dir_touch" -d @1 -- {} + || return 1
         "$out_dir_mv" -T --update=none -- "$staging" "$destination" || return 1
         [[ -d $destination ]] || return 1
     fi
@@ -36,6 +38,7 @@ share_out_dir() (
 
 crate_types=()
 incremental=
+external=
 previous=
 for arg in "${@:2}"; do
     case $previous in
@@ -43,6 +46,7 @@ for arg in "${@:2}"; do
         -C|--codegen) [[ $arg != incremental=* && $arg != incremental ]] || incremental=1 ;;
     esac
     case $arg in
+        --cap-lints|--cap-lints=*) external=1 ;;
         --crate-type=*) crate_types+=("${arg#*=}") ;;
         -Cincremental|-Cincremental=*|--codegen=incremental|--codegen=incremental=*) incremental=1 ;;
     esac
@@ -60,7 +64,11 @@ if [[ ${#crate_types[@]} == 1 && ${crate_types[0]} == proc-macro && -n ${out-} &
 fi
 
 [[ ${1##*/} == rustc ]] || exec "$@"
+# cargo が --cap-lints を付けるのは、パス以外から取得したクレートだけ。手元のクレートでは、proc-macro が読むファイルの変更が sccache の鍵に入らない。
+[[ -n $external ]] || exec "$@"
 [[ ${#crate_types[@]} == 1 && ${crate_types[0]} =~ ^(lib|rlib)$ && -z $incremental ]] || exec "$@"
+# nixpkgs の rustc ラッパーが NIX_RUSTFLAGS から足す引数は、sccache の鍵に入らない。
+[[ -z ${NIX_RUSTFLAGS-} ]] || exec "$@"
 set_sccache_socket && [[ -S $sccache_socket ]] || exec "$@"
 
 if [[ -n ${OUT_DIR-} ]] && shared_out_dir=$(share_out_dir 2>/dev/null); then
