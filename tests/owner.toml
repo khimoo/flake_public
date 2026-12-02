@@ -10,3 +10,5 @@ secrets = [{ secret = "gemini_api_key", path = ".config/gemini/api-key" }]
 flake_cache_bucket = "gs://flake-public-cache-1234"
 flake_cache_public_key = "flake-public-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 flake_cache_reader_sa = "flake-cache-reader@test-project.iam.gserviceaccount.com"
+gh_oneshot_app_id = 1
+gh_oneshot_installation_id = 1
