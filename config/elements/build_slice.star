@@ -8,7 +8,7 @@ def writes(rust):
         'cargo_build_slice_sleep="', exe("coreutils", "sleep"), '"\n',
         repoText("modules/home-manager/dev/cargo-build-slice.sh"),
     ))
-    return [write(rust, build_line = concat('rustc-wrapper = "', wrapper, '"\n'))]
+    return [write(rust, rustc_launcher = wrapper)]
 
 def user_config():
     return {"home": {
