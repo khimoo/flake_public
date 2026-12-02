@@ -2,14 +2,14 @@
 
 実装: [build_slice.star](../../config/elements/build_slice.star) / [cargo-build-slice.sh](../../modules/home-manager/dev/cargo-build-slice.sh)
 
-利用目的 `programming` を選んだユーザーの cargo は、子プロセス（rustc、リンカ、build script、テストバイナリ）ごと systemd のユーザー slice `build.slice` に入る。
+利用目的 `programming` を選んだユーザーの cargo と、その子プロセスは、systemd のユーザー slice `build.slice` に入る。[sccache](cargo-sccache.md) が引き受けたコンパイルは、同じ slice の `sccache.service` で動く。
 CPU やメモリが足りないときは、デスクトップのアプリを優先し、ビルドを遅らせる。ほかに負荷がなければ、ビルドは CPU を使い切れる。
 
 cargo の使い方は変わらない。ターミナル、direnv、`nix develop`、Neovim（rust-analyzer、RustOwl）、AI エージェントのどこから起動しても入る。
 
 ## 確かめる
 
-ビルド中に次を実行すると、`cargo-<番号>.scope` の下に cargo と rustc が表示される。
+ビルド中に次を実行すると、`cargo-<番号>.scope` の下に cargo が表示される。rustc は cargo から直接起動された場合はこの scope に、sccache から起動された場合は `sccache.service` に表示される。
 
 ```sh
 systemctl --user status build.slice
@@ -34,7 +34,7 @@ systemctl --user status build.slice
 cargo のラッパーを PATH に置かず、`~/.cargo/config.toml` の `rustc-wrapper` を使う。
 devShell の cargo は PATH の先頭に来て、RustOwl は自分の sysroot の cargo を絶対パスで起動するので、PATH のラッパーでは両方とも対象にならない。`config.toml` は、どの cargo も読む。
 
-ラッパーは自分と親の cargo を slice に移すようユーザーの systemd に頼み、移ったあとで rustc に `exec` する。cargo を起動し直さないので、終了コード、標準入出力、Ctrl-C は変わらない。
+ラッパーは自分と親の cargo を slice に移すようユーザーの systemd に頼み、移ったあとでコンパイルを実行する。cargo の標準入出力と終了コードはそのまま使える。
 
 cargo は `rustc` の情報を `target/` に保存し、コンパイルするものがなければラッパーを一度も呼ばない。テストバイナリだけを実行する cargo も slice に入れるため、`CARGO_CACHE_RUSTC_INFO=0` で保存をやめる。代わりに cargo の起動ごとに rustc への問い合わせが増える（nixos-desktop で約 0.15 秒）。
 
