@@ -108,6 +108,7 @@ let
     assert lib.hasInfix (builtins.unsafeDiscardStringContext "${
       desktopPkgs.callPackage ../packages/freerdp-grab-once { }
     }/bin") desktopWindowsVm.text;
+    assert lib.hasInfix "SDL_VIDEO_DRIVER=wayland,x11" desktopWindowsVm.text;
     assert
       builtins.fromJSON desktopUser.xdg.configFile."freerdp/sdl-freerdp.json".text == {
         SDL_KeyModMask = [ "KMOD_MODE" ];

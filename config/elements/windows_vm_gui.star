@@ -9,7 +9,13 @@ def user_config(windows_vm):
     launcher = shellAppEnv("windows-vm", [
         pkg("coreutils"), repoPkg("packages/freerdp-grab-once"), pkg("libnotify"), pkg("libsecret"),
         pkg("libvirt"), pkg("util-linux"), pkg("virt-manager"),
-    ], {"WINDOWS_VM_DOMAIN": windows_vm.domain, "WINDOWS_VM_BOOT_TIMEOUT": str(timeout)}, repoText("modules/home-manager/windows-vm.sh"))
+    ], {
+        "WINDOWS_VM_DOMAIN": windows_vm.domain,
+        "WINDOWS_VM_BOOT_TIMEOUT": str(timeout),
+        # SDL3 はコンポジタが fifo-v1 等を出さないと XWayland (xwayland-satellite) 側を選び、
+        # Wayland の keyboard-shortcuts-inhibit が Niri へ届かないため Wayland を優先する。
+        "SDL_VIDEO_DRIVER": "wayland,x11",
+    }, repoText("modules/home-manager/windows-vm.sh"))
     executable = concat(launcher, "/bin/windows-vm")
     return {"home": {
         "home.packages": [launcher],

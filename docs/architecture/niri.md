@@ -45,6 +45,6 @@ PR #3621 を含むタグ付きリリース（26.04 の次のリリース）が�
 
 keyd の `overload(meta, f24)` で Super 単押しを F24 に変える案は退けた。keyd が Super の押下・解放の間に Ctrl（修飾キーのガード）と F24 を挟むので、Windows VM（`sdl-freerdp`）で右 Alt の直後に Super を単押ししても、Windows には Super の単押しとして伝わらない。
 
-アプリがショートカットを抑止している間は、Niri はこのバインドを実行せず、Mod をアプリへ渡す（同じ commit の [`should_intercept_key`](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/src/input/mod.rs)）。FreeRDP は右 Alt の直後だけ抑止を求めるので、右 Alt → Super は Windows のスタートメニューを開くはずである。ソースと keyd のイベント列までの確認で、Niri と Windows VM を使った実機の確認はしていない。
+アプリがショートカットを抑止している間は、Niri はこのバインドを実行せず、Mod をアプリへ渡す（同じ commit の [`should_intercept_key`](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/src/input/mod.rs)）。FreeRDP は右 Alt の直後だけ抑止を求めるため、Niri 上で `sdl-freerdp` が XWayland（`xwayland-satellite`）へ落ちて `keyboard-shortcuts-inhibit` が届かなくなるのを防ぐ目的で [windows_vm_gui.star](../../config/elements/windows_vm_gui.star) に `SDL_VIDEO_DRIVER=wayland,x11` を設定している。2026-12-03 に Niri（`0e0d706`）と Windows VM（`SDL_VIDEO_DRIVER=wayland`）で右 Alt → Super の動作を実機で確認した。
 
 keyd 2.6.0 では、`layer(meta)` の単押しにガードの Ctrl は付かない。デスクトップの ◇ + 右 Alt（ターボの切り替え）では、Super を離すときに Ctrl が挟まる。この Ctrl で Niri のリリースバインドが取り消され、ハブは開かない（[keyboard.c](https://github.com/rvaiya/keyd/blob/v2.6.0/src/keyboard.c) の `OP_LAYER` と `update_mods`、`keyd` の `test-io` で確認）。
