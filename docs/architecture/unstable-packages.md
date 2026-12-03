@@ -1,11 +1,11 @@
 # nixos-unstable からの部分的な差し替えの設計
 
-実装: [overlays/unstable-packages.nix](../../overlays/unstable-packages.nix)、input は `flake.nix` の `nixpkgs-unstable`
+input: `flake.nix` の `nixpkgs-unstable`（今の利用者は [twindesk](../howtouse/twindesk.md) だけ）
 
 ## 対象を絞った overlay で差し替える
 
-この flake は nixpkgs を `nixos-26.05` に固定している。安定チャンネルは分岐した後の新機能を取り込まないので、更新の速いパッケージほど上流との差が開く。
-そこで `nixpkgs-unstable` を input に足し、overlay で対象のパッケージだけを差し替える。
+この flake は nixpkgs を `nixos-26.11` に固定している。安定チャンネルは分岐した後の新機能を取り込まないので、更新の速いパッケージほど上流との差が開く。
+差し替えが要るときは、`nixpkgs-unstable` の対象のパッケージだけを overlay で差し替える。
 
 対象にする基準は、「安定チャンネルの版のままだと機能が動かず、unstable では直っている」こと。単に新しいほうがよいという理由では足さない。
 外部のサービスのクライアントがサーバーの変更に追いつけない場合と、安定チャンネルの版に既知のバグがあって上流で直っている場合がこれに当たる。
@@ -20,8 +20,8 @@
 
 ## 今の対象
 
-- tinymist: 0.14.2 はプレビューの表示範囲の計算を誤り、partial rendering を有効にすると範囲外のページを SVG ではなく canvas で描く。canvas には span の情報がないので、プレビューをクリックしてもエディタへ飛べない（既定の倍率では、おおむね 3 ページ目から）。上流の [issue #2267](https://github.com/Myriad-Dreamin/tinymist/issues/2267) で報告され、PR #2269（2025-11-23）で直った。修正を含む 0.15 以降が安定チャンネルに入ったら外す（nixos-26.05 は 0.14.18）
-- graphify: 安定チャンネルにない（[graphify.md](../howtouse/graphify.md#設計)）
+nixos-26.11 には無い。対象ができたら `overlays/unstable-packages.nix` を作り、`lib/configurations.nix` の `overlays` に加える。
+素の `legacyPackages` には `nixpkgs.config`（`allowUnfree` など）が反映されないので、`import inputs.nixpkgs-unstable` に `prev.config` を渡して読む。
 
 ## AI エージェントは llm-agents.nix から取る
 
@@ -37,13 +37,15 @@ Codex は上流でソースからビルドされる。対応するキャッシ�
 
 ## 以前の対象から分かっていること
 
-nixos-25.11 の間は neovim と tree-sitter も差し替えていた。26.05 は neovim 0.12.4 と tree-sitter 0.26.8 を持つので外した。安定チャンネルの版を下げるときに、次が効く。
+nixos-25.11 の間は neovim と tree-sitter を、nixos-26.05 の間は tinymist と graphify を差し替えていた。26.05 は neovim 0.12.4 と tree-sitter 0.26.8 を、26.11 は tinymist 0.15.12 と graphify 0.9.91 を持つので外した。安定チャンネルの版を下げるときは、次の制約がある。
 
 - kitty の `scrollback_pager` を Neovim に向ける設定（[kitty.md](./kitty.md#スクロールバック)）は 0.12 以降でしか動かない。0.11 の `nvim_open_term` は、stdin から読み込んだ行を端末へ転送しないので、画面が空になる（[neovim#33720](https://github.com/neovim/neovim/pull/33720) で転送するように変わった）
+- tinymist は 0.15 以降が要る。0.14 は partial rendering を有効にすると範囲外のページを SVG ではなく canvas で描き、プレビューをクリックしてもエディタへ飛べない（[issue #2267](https://github.com/Myriad-Dreamin/tinymist/issues/2267)、PR #2269 で修正）
+- graphify は 26.05 以前の安定チャンネルに無い（[graphify.md](../howtouse/graphify.md#設計)）
 - Neovim 0.12 では nvim-treesitter の master ブランチが使えず（0.11 で directive に渡る `match` が `table<integer, TSNode[]>` に変わったのに追随していない）、後継の main ブランチはパーサーの導入に tree-sitter の CLI 0.26.1 以上を要る（main の `lua/nvim-treesitter/health.lua` の `TREE_SITTER_MIN_VER`）
 
 ## 見直す条件
 
 - NixOS のリリースを上げたら、差が縮んだ対象を外して安定チャンネルに戻す
-- 全体を unstable に移したら、この overlay と input ごと要らなくなる
+- twindesk が `nixpkgs-unstable` を使わなくなり、差し替える対象も無ければ、input を消す
 - 対象を増やすときは、上の基準に照らす

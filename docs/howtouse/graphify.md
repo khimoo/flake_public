@@ -21,7 +21,7 @@ API SDK、MCP サーバー、グローバル Git hook は今回追加しない�
 
 ## 更新・除去
 
-flake.lock の nixpkgs-unstable 更新時に package version とスキルの呼出しを照合する。
+flake.lock の nixpkgs 更新時に package version とスキルの呼出しを照合する。
 [検証ガイドの単体 build](validation.md#対象別の確認手順) と一括検証に加え、Graphify の smoke check を実行する。
 
 ```sh
@@ -29,14 +29,12 @@ nix build .#checks.x86_64-linux.graphify-smoke
 ```
 
 除去するときは [graphify.star](../../config/elements/graphify.star) と、`claude_code.star` と `codex.star` の `requires` の `graphify` と、
-[overlay](../../overlays/unstable-packages.nix)、
 [smoke check](../../tests/default.nix) の対応を戻し、ユーザーが通常の環境適用を行う。
 個人認証や既存のエージェント設定は削除しない。
 
 ## 設計
 
-安定チャンネルには Graphify が存在しないため、既存 flake.lock の nixpkgs-unstable にある
-0.9.53 を利用する。package と Python・tree-sitter grammar の組合せを Nix に任せ、
+nixpkgs の Graphify（nixos-26.11 では 0.9.91）を利用する。package と Python・tree-sitter grammar の組合せを Nix に任せ、
 独自の package 定義や起動時 download は増やさない。パッケージ更新は lock 更新で行う。
 
 上流: [Graphify v0.9.53](https://github.com/Graphify-Labs/graphify/tree/33362d969292b57eda82f3fbd9eb5f3f5bc9bbc2)。

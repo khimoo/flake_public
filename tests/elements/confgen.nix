@@ -178,7 +178,7 @@ in
           {
             nativeBuildInputs = [
               pkgs.python3
-              inputs.nixpkgs-unstable.legacyPackages.${system}.graphify
+              pkgs.graphify
             ];
           }
           ''
