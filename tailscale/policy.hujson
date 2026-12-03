@@ -28,7 +28,6 @@
       "deny": [
         "tag:remote-agent-host:8780",
         "tag:remote-agent-host:3773",
-        "100.64.0.1:22",
       ],
     },
   ],
