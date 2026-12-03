@@ -62,6 +62,7 @@ purposes = [
   "serve_builds",
   "serve_kvm_builds",
   "serve_workspace",
+  "emulate_aarch64",
   "etc_nixos_link",
   # ユーザーの個人のファイルと秘密
   "personal_files",
