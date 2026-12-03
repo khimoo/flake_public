@@ -1,33 +1,34 @@
 // Tailscale ACL policy managed via GitOps (.github/workflows/tailscale-acl.yml).
-// Keep personal emails and raw IP addresses out of this public file; use autogroups, tags, and hostnames.
+// Keep personal emails and raw IP addresses out of this public file; use autogroups and tags.
 {
   "tagOwners": {
     "tag:gemini-vm": ["autogroup:admin"],
+    "tag:remote-agent-host": ["autogroup:admin"],
   },
 
   "acls": [
-    // Allow owner devices in this personal tailnet to communicate normally.
+    // Allow owner devices and tagged desktop host to communicate normally.
     {
       "action": "accept",
-      "src": ["autogroup:admin"],
+      "src": ["autogroup:admin", "tag:remote-agent-host"],
       "dst": ["*:*"],
     },
-    // Allow ephemeral external Gemini VMs only to reach nixos-desktop SSH (protected by ForceCommand).
+    // Allow ephemeral external Gemini VMs only to reach tagged remote-agent hosts over SSH (protected by ForceCommand).
     {
       "action": "accept",
       "src": ["tag:gemini-vm"],
-      "dst": ["nixos-desktop:22"],
+      "dst": ["tag:remote-agent-host:22"],
     },
   ],
 
   "tests": [
     {
       "src": "tag:gemini-vm",
-      "accept": ["nixos-desktop:22"],
+      "accept": ["tag:remote-agent-host:22"],
       "deny": [
-        "nixos-desktop:8780",
-        "nixos-desktop:3773",
-        "nixos-spin713:22",
+        "tag:remote-agent-host:8780",
+        "tag:remote-agent-host:3773",
+        "100.64.0.1:22",
       ],
     },
   ],
