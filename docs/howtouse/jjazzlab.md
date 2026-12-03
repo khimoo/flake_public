@@ -26,7 +26,8 @@ grep -E 'FluidSynthNativeLoader|audio.driver|SoundFont' ~/.jjazzlab/5.2.1/var/lo
 
 ドライバは内蔵シンセの設定で変えられる。
 nixpkgs の FluidSynth で選べるのは `alsa`、`jack`、`pulseaudio`、`oss`、`file` で、PipeWire に直接出すドライバは入っていない。
-`jack` を選ぶと PipeWire の JACK 互換に出る（desktop では `services.pipewire.jack.enable` で有効）。
+`jack` を選ぶと PipeWire の JACK 互換に出る（[music_production.star](../../config/elements/music_production.star) が、音楽アプリに PipeWire の `libjack` を読ませる）。
+そこに無いアプリを JACK につなぐときは `pw-jack <コマンド>` で起動する。
 
 ## バージョンを上げる
 
