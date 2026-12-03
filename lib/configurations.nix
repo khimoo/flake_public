@@ -106,7 +106,7 @@ rec {
       modules = [
         ({ lib, pkgs, ... }: {
           home.username = username;
-          home.homeDirectory = if pkgs.stdenv.isDarwin then "/Users/${username}" else "/home/${username}";
+          home.homeDirectory = if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
           home.stateVersion = lib.mkDefault host.state_version;
         })
         (import ../modules/home-manager/confgen.nix {

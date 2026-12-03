@@ -18,14 +18,14 @@ buildNpmPackage {
   dontNpmBuild = true;
   npmRebuildFlags = [ "--ignore-scripts" ];
 
-  nativeBuildInputs = [ makeWrapper ] ++ lib.optionals stdenv.isLinux [ autoPatchelfHook ];
-  buildInputs = lib.optionals stdenv.isLinux [ stdenv.cc.cc.lib openssl zlib ];
+  nativeBuildInputs = [ makeWrapper ] ++ lib.optionals stdenv.hostPlatform.isLinux [ autoPatchelfHook ];
+  buildInputs = lib.optionals stdenv.hostPlatform.isLinux [ stdenv.cc.cc.lib openssl zlib ];
 
   # patchelf 0.15.2 はこの libvips の .init/.plt を実行権のない LOAD に移し、
   # sharp の import で SIGSEGV を起こす。libvips は未加工のままで Node の
   # ライブラリでロードできるので、他の ELF だけを修正する。
   dontAutoPatchelf = true;
-  postFixup = lib.optionalString stdenv.isLinux ''
+  postFixup = lib.optionalString stdenv.hostPlatform.isLinux ''
     addAutoPatchelfSearchPath "$out/lib"
     mapfile -d $'\0' happyElfCandidates < <(
       find "$out" -type f ! -name 'libvips-cpp.so.*' \
@@ -43,7 +43,7 @@ buildNpmPackage {
                      'console.log(`happy version: ''${packageJson.version}`); return;'
     # 上流 postinstall は同梱アーカイブの展開のみ。ネットワーク不要。
     node node_modules/happy/scripts/unpack-tools.cjs
-    ${lib.optionalString stdenv.isLinux ''
+    ${lib.optionalString stdenv.hostPlatform.isLinux ''
       # npm は glibc / musl の両方を展開する。glibc 向けのパッケージだけを残す。
       find node_modules -type d \( -name '*-musl' -o -name '*-linuxmusl-*' \) \
         -prune -exec rm -rf {} +

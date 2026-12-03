@@ -4,5 +4,5 @@ role = True
 def config():
     return {"nixos": {
         "services.openssh": {"enable": True, "openFirewall": True, "settings": {"PasswordAuthentication": False, "KbdInteractiveAuthentication": False, "PermitRootLogin": "no"}},
-        "services.avahi.publish": {"enable": True, "addresses": True, "domain": True, "workstation": True},
+        "services.avahi.settings.publish": {"disable-publishing": False, "publish-addresses": True, "publish-domain": True, "publish-workstation": True},
     }}

@@ -85,6 +85,10 @@ smart-splits.nvim の kitty backend が `kitty @` を使うので remote control
 
 ## smart-splits の kitty backend
 
+[overlay](../../overlays/default.nix) で v2 に固定している。nixos-26.11 の v3 は kitty backend と kitten を
+[backend-kitty](https://github.com/smart-splits-nvim/backend-kitty) に分け、26.11 の nixpkgs には backend-kitty が無い。
+v3 に移すときは、backend-kitty の導入、kitten の配置、下の一時パッチが要るかをまとめて見直す。
+
 Neovim の分割と kitty のタブ内ウィンドウを `Ctrl+hjkl` で区別せず跨ぐ設定は、smart-splits.nvim が
 担う。kitty 側は `--when-focus-on var:IS_NVIM` で割当てを外し、キーをそのまま Neovim へ渡す。
 `IS_NVIM` は smart-splits が OSC 1337 で設定・解除する kitty の user var。
@@ -96,7 +100,7 @@ Antigravity CLI (`agy`) の外部エディタでは、Neovim の画面は端末�
 
 backend が呼ぶ kitten 3 つ（`neighboring_window.py` / `relative_resize.py` / `split_window.py`）は、
 plugin 同梱の `install-kittens.bash` が `~/.config/kitty/` へ命令的にコピーする作りになっている。
-nixpkgs の `vimPlugins.smart-splits-nvim` が同じファイルを同梱していて（lazy が入れる版と
+v2 の `vimPlugins.smart-splits-nvim` が同じファイルを同梱していて（lazy が入れる版と
 バイト一致を確認済み）、`xdg.configFile` で宣言的に置けるので、スクリプトは実行しない。
 
 `at_edge` は `stop` にしている。`mux/init.lua` の `at_edge ~= 'wrap' and current_pane_at_edge(...)`
@@ -110,7 +114,7 @@ nixpkgs の `vimPlugins.smart-splits-nvim` が同じファイルを同梱して�
 kitty はスクロールバックの検索も vi 風の選択も持たない。`show_scrollback` は外部ページャに渡すだけ。
 そこで `scrollback_pager` を Neovim に向け、検索と選択を Neovim の機能で埋める。
 
-この設定は Neovim 0.12 以降でしか動かない。nixos-26.05 の Neovim は 0.12.4 なので、安定版で足りる（[unstable-packages.md](./unstable-packages.md)）。
+この設定は Neovim 0.12 以降でしか動かない。nixos-26.11 の Neovim は 0.12.6 なので、安定版で足りる（[unstable-packages.md](./unstable-packages.md)）。
 
 ## 設定の置き方
 

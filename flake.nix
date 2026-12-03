@@ -1,11 +1,11 @@
 {
   description = "NixOS configuration";
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # 更新の速いツールだけをここから取る。用途は overlays/unstable-packages.nix を参照。
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # twindesk が follows する。この flake のパッケージをここから取る基準は docs/architecture/unstable-packages.md を参照。
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     zen-browser = {
@@ -56,10 +56,10 @@
       url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # WSL ホストの OS 側（wsl.conf、既定ユーザー、ブートローダーの代わり）。ブランチは nixpkgs の
-    # リリースに合わせる（docs/architecture/wsl.md）。
+    # WSL ホストの OS 側（wsl.conf、既定ユーザー、ブートローダーの代わり）。nixpkgs に対応する
+    # release-26.11 が上流にまだ無いので main を使う。release-26.11 が出たら切り替える（docs/architecture/wsl.md）。
     nixos-wsl = {
-      url = "github:nix-community/NixOS-WSL/release-26.05";
+      url = "github:nix-community/NixOS-WSL/main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     rnote.url = "github:khimoo/rnote";
