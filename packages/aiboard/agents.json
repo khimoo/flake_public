@@ -6,13 +6,34 @@
     "toolsets": "browser,code_execution,connections,file,session_search,skills,terminal,todo,vision,web",
     "reasoning": null
   },
+  "profile_defaults": {
+    "config": {
+      "agent.coding_context": "auto",
+      "skills.external_dirs": [
+        "{home}/.hermes/skills"
+      ],
+      "skills.write_approval": true,
+      "memory.memory_enabled": false,
+      "memory.user_profile_enabled": false,
+      "auxiliary.background_review.enabled": false,
+      "terminal.env_passthrough": [
+        "WIKI_PATH"
+      ]
+    },
+    "env": {
+      "WIKI_PATH": "{home}/sagyo/llm-wiki"
+    }
+  },
   "agents": {
     "opus": {
       "kind": "hermes",
       "profile": "aiboard-opus",
       "model": "opus",
       "label": "Claude Opus 5.5",
-      "provider": "claude-subscription-directsdk-experimental"
+      "provider": "claude-subscription-directsdk-experimental",
+      "plugins": [
+        "claude-subscription-directsdk-experimental"
+      ]
     },
     "sol": {
       "kind": "hermes",
@@ -54,20 +75,6 @@
       "profile": "aiboard-gemini-hydrogen",
       "model": "gemini-4-hydrogen",
       "label": "Gemini 4 Hydrogen",
-      "provider": "gemini"
-    },
-    "gemini-argon": {
-      "kind": "hermes",
-      "profile": "aiboard-gemini-argon",
-      "model": "gemini-4-argon",
-      "label": "Gemini 4 Argon",
-      "provider": "gemini"
-    },
-    "gemini-neon": {
-      "kind": "hermes",
-      "profile": "aiboard-gemini-neon",
-      "model": "gemini-4-neon",
-      "label": "Gemini 4 Neon",
       "provider": "gemini"
     }
   }

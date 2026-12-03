@@ -6,6 +6,18 @@ lib.optionalAttrs (system == "x86_64-linux") {
     };
   }) // { elements = [ "serve_aiboard" "use_aiboard" ]; };
 
+  # 住人のプロファイルを agents.json に合わせるスクリプト（偽の hermes で動かす）。
+  aiboard-sync-profiles = (lib.lazyDerivation {
+    derivation = pkgs.runCommand "aiboard-sync-profiles" {
+      nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ];
+    } ''
+      cp ${../../modules/home-manager/aiboard/sync-profiles.py} sync-profiles.py
+      cp ${../../modules/home-manager/aiboard/test_sync_profiles.py} test_sync_profiles.py
+      python3 -m unittest test_sync_profiles
+      touch $out
+    '';
+  }) // { elements = [ "serve_aiboard" ]; };
+
   # 掲示板は 127.0.0.1 で待ち、門番が use_aiboard を選んだホストだけを aiboard.home.arpa で通す。
   aiboard-access = (lib.lazyDerivation {
     derivation =
