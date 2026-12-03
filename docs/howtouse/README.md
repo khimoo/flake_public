@@ -12,6 +12,7 @@
 | ユーザー管理 | ユーザーの追加と権限、利用目的別の利用ユーザー | [users.md](./users.md) |
 | SSH 鍵と private repo | 鍵の配布と更新、private repo の clone と更新 | [private-repo-clone.md](./private-repo-clone.md) |
 | 短命 GitHub トークン発行 | GitHub App から 1 時間失効トークンを発行する手順 | [gh-oneshot-token.md](./gh-oneshot-token.md) |
+| 外部からのエージェント呼び出し | Tailscale 使い捨て接続と限定 SSH 窓口で t3 / hermes を呼ぶ手順 | [remote-agent-dispatch.md](./remote-agent-dispatch.md) |
 | マシン間 SSH | マシン間の接続とマシンの追加・廃棄 | [machine-ssh.md](./machine-ssh.md) |
 | リモートビルド | ビルドをデスクトップに回す方法 | [remote-build.md](./remote-build.md) |
 | GCE オフロード | Google Cloud 上の NixOS VM へビルドや xsaved を移し、ローカルへ戻す手順 | [gce-offload.md](./gce-offload.md) |
