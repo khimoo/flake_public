@@ -99,6 +99,7 @@ in
         assert builtins.any (p: (p.pname or "") == "pinentry-qt") host.environment.systemPackages;
         assert builtins.any (p: (p.pname or "") == "fd") host.environment.systemPackages;
         assert host.systemd.user.services ? polkit-gnome-authentication-agent-1;
+        assert host.security.wrappers.pkexec.enable;
         assert host.services.gnome.gnome-keyring.enable;
         # stay_awake があるので、swayidle は自動 suspend を持たず、ロックと消灯だけを行う。
         assert

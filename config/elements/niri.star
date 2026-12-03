@@ -14,6 +14,8 @@ def config():
         "environment.systemPackages": [pkg("xwayland-satellite")],
         # 画面共有の portal（xdg-desktop-portal-gnome）が使う Secret Service と、Windows VM の認証情報の保管先。
         "services.gnome.gnome-keyring.enable": True,
+        # 端末や AI エージェントからの root 操作に pkexec を使う。既定では setuid の wrapper が作られない。
+        "security.polkit.enablePkexecWrapper": True,
         # polkit の認証画面を出すエージェント。polkit 本体は programs.niri が有効にするが、エージェントは入らない。
         "systemd.user.services.polkit-gnome-authentication-agent-1": {
             "description": "polkit authentication agent",
