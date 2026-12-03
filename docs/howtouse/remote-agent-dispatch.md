@@ -6,18 +6,11 @@ Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale の使い捨
 
 ## 前提・初回セットアップ（1 回だけ）
 
-1. **Tailscale ACL に `tag:gemini-vm` を定義する**
-   Tailscale Admin Console の Access Controls で、`tag:gemini-vm` から `nixos-desktop` の TCP 22 番だけを許可します（他端末や `tailnet_gate` の Web UI ポートは遮断）。
-   ```json
-   {
-     "tagOwners": {
-       "tag:gemini-vm": ["autogroup:admin"]
-     },
-     "acls": [
-       { "action": "accept", "src": ["tag:gemini-vm"], "dst": ["nixos-desktop:22"] }
-     ]
-   }
-   ```
+1. **Tailscale ACL を GitOps（[policy.hujson](../../tailscale/policy.hujson)）で連携する**
+   Tailscale ACL は [tailscale/policy.hujson](../../tailscale/policy.hujson) と [.github/workflows/tailscale-acl.yml](../../.github/workflows/tailscale-acl.yml) で宣言的に管理します（PR 時は `action: test`、`main` マージ時のみ `action: apply`）。
+   - Tailscale Admin Console の **Trust credentials → Credential → OpenID Connect** で、`Issuer: GitHub Actions`、`Subject: repo:khimoo/flake_public:*`、`Scope: Policy File (Write)` の Federated Identity を作成する。
+   - GitHub リポジトリの **Settings → Secrets and variables → Actions** に `TS_OAUTH_ID`（Client ID）、`TS_AUDIENCE`（Audience）、`TS_TAILNET`（Settings → General の Tailnet ID）を登録する。
+   - 既存の Access Controls に独自ルールがある場合は、事前に `tailscale/policy.hujson` へ統合しておく（マージ時に上書きされるため）。
 2. **Tailscale OAuth Client を作成する**
    - Admin Console の **Settings → OAuth clients → Generate OAuth client** で、`Devices → Auth Keys (Write)` 権限のみを付け、タグを **`tag:gemini-vm`** に限定して作成する。
    - Client Secret を `secrets/secrets.yaml` の `ts_oneshot_client_secret` に `sops` で登録し、[config/owner.toml](../../config/owner.toml) に `ts_oneshot_client_id` を追記する。
