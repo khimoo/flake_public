@@ -40,6 +40,8 @@ purposes = [
   "use_aiboard",
   "use_xsaved",
   "gh_oneshot_token",
+  "ts_oneshot_key",
+  "remote_agent_dispatch",
   "oci_agent",
   # 生活管理
   "web_procedures",

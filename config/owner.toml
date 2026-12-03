@@ -21,3 +21,6 @@ flake_cache_reader_sa = "flake-cache-reader@project-85232922-22ed-4703-9d7.iam.g
 # gh-oneshot-token（gh_oneshot_token）が使う GitHub App（khimoo-gh-oneshot、全リポジトリにインストール）。
 gh_oneshot_app_id = 6017717
 gh_oneshot_installation_id = 188073367
+# ts-oneshot-key / remote-agent-dispatch（Gemini VM からの限定接続用）。
+ts_oneshot_client_id = "kPxkGpfqi921CNTRL"
+remote_agent_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEw06NICKrLQV9A0HfV0opJYxRXy5NL60Zo0dOKQnbbO gemini-vm-remote-agent"
