@@ -10,7 +10,7 @@
 
 `web_browsing` だけを選んだ場合は、HTTP/HTTPS も直接ブラウザへ渡します。Firefox は既定ブラウザでなくなっても、Zen と並べて使えるように入れたままにします（ユーザーの選択）。両方の拡張機能と pref の管理は [ブラウザ](../howtouse/browsers.md) にまとめています。
 
-Zen の flake は、ホストと同じ `nixpkgs` 入力を参照します。別系統の GUI ライブラリを重ねずに使うためです。採用した上流リビジョン [a7cac935 のパッケージ定義](https://github.com/0xc000022070/zen-browser-flake/blob/a7cac935fd58b6f177d2412ea00c566ed4f0abab/package.nix) は、nixpkgs 26.05 にない FFmpeg 9 を FFmpeg 8 へ置き換えます。
+Zen の flake は、ホストと同じ `nixpkgs` 入力を参照します。別系統の GUI ライブラリを重ねずに使うためです。採用した上流リビジョン [a7cac935 のパッケージ定義](https://github.com/0xc000022070/zen-browser-flake/blob/a7cac935fd58b6f177d2412ea00c566ed4f0abab/package.nix) は、nixpkgs に FFmpeg 9 があればそれを使い、なければ FFmpeg 8 を使います。26.11 には FFmpeg 9 があります。
 
 ## ブラウザ以外の関連付け
 
@@ -22,6 +22,6 @@ Slack・Discord・Spotify・Zoom の URL スキームも、各エントリの `m
 
 通知を見落とさないための常駐 GUI アプリは、[gui_apps.star](../../config/elements/gui_apps.star) の `autostart = True` から `xdg.configFile` で `~/.config/autostart/<name>.desktop` を生成し、XDG Autostart でログイン時に 1 回だけ起動します。
 
-- **却下した案（`systemd.user.services`）**: `WantedBy = ["graphical-session.target"]` のユーザーサービスにすると、Home Manager（`release-26.05` / `sd-switch` 0.6.3）の activation が `nixos-rebuild switch` のたびに介入し、手動で閉じていたアプリの再起動やパッケージ更新時の再起動で作業画面にウィンドウが割り込みます。
+- **却下した案（`systemd.user.services`）**: `WantedBy = ["graphical-session.target"]` のユーザーサービスにすると、Home Manager（`release-26.11` / `sd-switch` 0.6.4）の activation が `nixos-rebuild switch` のたびに介入し、手動で閉じていたアプリの再起動やパッケージ更新時の再起動で作業画面にウィンドウが割り込みます。
 - **ウィンドウを出すアプリとトレイ常駐の分離**: Slack は `--startup` で起動時非表示の設定を使い、Discord（`--start-minimized`）と TwinDesk（`--hidden`）もトレイに常駐します。Thunderbird と付箋は専用ワークスペースを設けず、ログイン直後に表示されている先頭のワークスペースにウィンドウを開きます。
 - **起動の持ち主**: Niri の `niri.service` が要求する `xdg-desktop-autostart.target` で起動します。dex を併用すると同じ desktop entry が二重に実行されるため追加しません。

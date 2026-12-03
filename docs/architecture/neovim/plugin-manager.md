@@ -43,7 +43,7 @@ nixpkgs を使わずに、プラグインごとの Git のコミットを Nix �
 - 初回の起動で、プラグインを GitHub から clone し、パーサーを手元でコンパイルする。配った時点では揃っておらず、ネットワークにつながらないと動かない。
 - 公開版と Home Manager の Neovim を同じ定義から作るには、機能の合成とラッパーを Home Manager の外に出すか、Home Manager の評価から取り出す必要がある。
 
-公開するなら、軽い案は次の形になる。Neovim のモジュールだけを入れた最小の Home Manager の構成を評価し、`config.programs.neovim.finalPackage` を、`NVIM_APPNAME` を設定して Nix store の `init.lua` を `-u` で読ませるシェルのラッパーで包む。Home Manager は生成した Lua を `--cmd` で読み込み、`wrapRc = false` なので、ラッパーが `-u` を足しても衝突しない（Home Manager 26.05 の `modules/programs/neovim/default.nix` で確認）。lazy.nvim の `import` が Nix store の設定を見つけられるかは確かめていない。
+公開するなら、軽い案は次の形になる。Neovim のモジュールだけを入れた最小の Home Manager の構成を評価し、`config.programs.neovim.finalPackage` を、`NVIM_APPNAME` を設定して Nix store の `init.lua` を `-u` で読ませるシェルのラッパーで包む。Home Manager は生成した Lua を `--cmd` で読み込み、`wrapRc = false` なので、ラッパーが `-u` を足しても衝突しない（Home Manager 26.11 の `modules/programs/neovim/default.nix` で確認）。lazy.nvim の `import` が Nix store の設定を見つけられるかは確かめていない。
 
 ## 見直す条件
 

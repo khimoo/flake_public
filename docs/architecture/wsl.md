@@ -51,7 +51,7 @@ locale、ユーザー、Nix の設定などは `machine_base` にまとめる。
 
 `machine_base` は WSL にも networkmanager グループを指定する。NixOS はグループの側からメンバーを数えるので（`elem config.name u.extraGroups`、nixos-25.11 の `users-groups.nix`）、定義されていないグループは無視される。
 
-NixOS-WSL は既定で `wheel` のユーザーにパスワードなしの `sudo` を許す（release-26.05 の b98199a、`modules/wsl-distro.nix` の `security.sudo.wheelNeedsPassword = mkDefault false`）。変えない。Windows から `wsl -u root` でパスワードなしに root になれるので、WSL の中だけパスワードを求めても意味がない。
+NixOS-WSL は既定で `wheel` のユーザーにパスワードなしの `sudo` を許す（main の 05721a4、`modules/wsl-distro.nix` の `security.sudo.wheelNeedsPassword = mkDefault false`）。同じモジュールは、`sudo` にパスワードが要らないとき、既定のユーザーを Nix daemon の `trusted-users` にも入れる。どちらも変えない。Windows から `wsl -u root` でパスワードなしに root になれるので、WSL の中だけ権限を絞っても意味がない。
 
 ## Home Manager の個人設定を読まない
 
@@ -110,5 +110,6 @@ nix-ld 2.0.6 は、外部のバイナリのために設定した `LD_LIBRARY_PAT
 
 - 会社 PC ではなく個人の PC で使うことになったら、制限を外し、age 鍵、秘密、tailnet を入れ直す
 - 社用の Claude や Codex のアカウントがある会社に移ったら、上の手順で agents-private を戻す。その前に、自分用のプラグインやフックを会社の作業で使ってよいかを、その会社の規程で確かめる
+- `nixos-wsl` の input は、NixOS-WSL に `release-26.11` がまだ無いので `main` を使っている。`release-26.11` が出たら切り替える
 - NixOS のリリースを上げるときは、`nixos-wsl` の input も対応する `release-YY.MM` に上げる
 - Neovim の外でも日本語を打つ必要が出たら、kitty を X11 で動かして fcitx5-skk をつなぐ案を会社 PC で試す

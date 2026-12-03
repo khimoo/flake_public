@@ -17,7 +17,7 @@ Quickshell ハブ（`quickshell-hub`）、`cliphist-watch`、`swayidle`、`kansh
 
 ## ディスプレイ配置を GUI 編集と宣言的管理で両立する
 
-ディスプレイ配置の GUI には nixpkgs 標準の `wdisplays` を使う（固定済み nixpkgs 26.05 の `wdisplays 1.3.0`、`artizirk/wdisplays` タグ `1.3.0`）。外部の独自 GUI（`kanshi-gtk4`・`kanshi_gui`・`monitoradlo`）を独自パッケージとして保守するより負担が小さく、`wdisplays 1.3.0` の `src/store.c` が `kanshi` 設定の読み書きと `kanshictl reload` による再読み込みを標準で備えるため。
+ディスプレイ配置の GUI には nixpkgs 標準の `wdisplays` を使う（固定済み nixpkgs 26.11 の `wdisplays 1.3.0`、`artizirk/wdisplays` タグ `1.3.0`）。外部の独自 GUI（`kanshi-gtk4`・`kanshi_gui`・`monitoradlo`）を独自パッケージとして保守するより負担が小さく、`wdisplays 1.3.0` の `src/store.c` が `kanshi` 設定の読み書きと `kanshictl reload` による再読み込みを標準で備えるため。
 
 - **ディレクトリ単位の symlink と Git 管理**: Home Manager ユーザーは `~/.config/kanshi` ディレクトリを `dotfiles-mode` 経由で結び（既定は Nix store、[Dev モード](../howtouse/dotfiles-mode.md) で `kanshi` を ON にしたときだけ checkout の [modules/home-manager/gui/kanshi/](../../modules/home-manager/gui/kanshi/config) を指す）、`dconf`（`network/cycles/wdisplays/save-kanshi-config`、`resources/wdisplays.gschema.xml`）で「Save to kanshi Config」を既定で有効にする。`wdisplays 1.3.0` は `g_file_set_contents`（一時ファイル作成後に `rename`）で書き戻すため、ファイル単位ではなくディレクトリ単位の symlink にしてリンク切れを防ぐ。GUI 保存後は `git diff` とコミットで宣言的に履歴を残し、他ホストへ共有する。
 - **非 Home Manager ユーザーへのフォールバック**: `kanshi 1.8.0`（`emersion/kanshi` タグ `v1.8.0`、`main.c`）は既定で `$XDG_CONFIG_HOME/kanshi/config` のみを探し、無ければ終了する。`kanshi.service` はラッパ（`kanshi-session`）経由で起動し、ユーザーの `kanshi/config` が読めるならそれを、読めない場合（`mase` や checkout 未配置時）はリポジトリの同じ内容から生成した `/etc/kanshi/config` を渡す。

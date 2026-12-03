@@ -96,7 +96,7 @@ KVM のないホスト（GCE の E2 インスタンスなど）では `serve_bui
 任せる側は、`serve_builds` が有効なユーザーとして接続する（`find_home_server` の公開値）ので、接続するユーザーと trusted にするユーザーは、同じコンポーネントが入っているかどうかから決まる。
 
 任せる側でも trusted が要る。
-デスクトップでビルドした成果物には署名がなく、`--build-host` で取り戻すときも、デスクトップから `--target-host` で送るときも、`nix-copy-closure` はユーザーのまま取り込む（nixos-rebuild-ng 26.05 の `nixos_rebuild/nix.py` の `copy_closure`）。
+デスクトップでビルドした成果物には署名がなく、`--build-host` で取り戻すときも、デスクトップから `--target-host` で送るときも、`nix-copy-closure` はユーザーのまま取り込む（nixos-rebuild-ng 26.11 の `nixos_rebuild/nix.py` の `copy_closure`）。
 そこで `remote_build.star` が、そのホストのユーザーを `trusted-users` に入れる。
 
 全ホストで `@wheel` を信頼する設定を `machine_base` に置く案は退けた。

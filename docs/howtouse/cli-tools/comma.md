@@ -16,7 +16,7 @@ Home Manager を使う全環境に入る。設定は [nix_index.star](../../../c
 `-i` はパッケージを `nix profile` に入れる。Home Manager の管理の外に入るので、常用するコマンドは Nix の設定に書く。
 
 パッケージはレジストリの `nixpkgs` から取る。
-NixOS では `nixpkgs.flake.setFlakeRegistry` によってシステムの nixpkgs（この flake が固定した nixos-26.05）を指す。
+NixOS では `nixpkgs.flake.setFlakeRegistry` によってシステムの nixpkgs（この flake が固定した nixos-26.11）を指す。
 システムのレジストリに `nixpkgs` がない環境では、グローバルレジストリの nixpkgs-unstable になる。`-F` で別の flake を指定できる。
 
 ## 未知のコマンドを打ったとき
@@ -57,7 +57,7 @@ nix flake update nix-index-database
 
 nix-index-database は週に一度データベースを作り直す。`flake.lock` を上げて switch するまで、手元のデータベースは固定した版のままになる。
 
-データベースは nixos-unstable を索引している。レジストリの `nixpkgs` が nixos-26.05 を指す環境では、unstable にだけあるパッケージが見つかっても `nix shell` で失敗し、名前が変わったパッケージは見つからないことがある。
+データベースは nixos-unstable を索引している。レジストリの `nixpkgs` が nixos-26.11 を指す環境では、unstable にだけあるパッケージが見つかっても `nix shell` で失敗し、名前が変わったパッケージは見つからないことがある。
 
 ## 設計
 
@@ -110,9 +110,9 @@ nix-index の handler は `.bashrc` で定義されるので、対話シェル�
 
 ### データベースと nixpkgs の版のずれ
 
-データベースは nixos-unstable を索引しているが、この flake の nixpkgs は nixos-26.05 に固定している。
+データベースは nixos-unstable を索引しているが、この flake の nixpkgs は nixos-26.11 に固定している。
 comma はレジストリの `nixpkgs` からパッケージを取る。NixOS では `nixpkgs.flake.setFlakeRegistry` が真（spin713 で確認）なので、システムの nixpkgs を指す。
-そのため、unstable にだけあるパッケージは見つかっても `nix shell` で失敗し、26.05 と unstable で名前が違うパッケージは見つからないことがある。
+そのため、unstable にだけあるパッケージは見つかっても `nix shell` で失敗し、26.11 と unstable で名前が違うパッケージは見つからないことがある。
 
 ### 見直す条件
 
