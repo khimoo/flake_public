@@ -1,0 +1,10 @@
+system = "x86_64-linux"
+state_version = "25.11"
+timezone = "Asia/Tokyo"
+hostname = "test-deploy-from-cache"
+machine = "machine_nixos_gce"
+
+# GCE のキャッシュ配布は止めたが、deploy_from_cache はコードとして残すので、単独で生成できることだけを確かめる。
+[[users]]
+name = "test"
+purposes = ["deploy_from_cache"]

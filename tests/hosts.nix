@@ -76,13 +76,11 @@ let
       inputs.self.nixosConfigurations.nixos-desktop.config.services.caddy.virtualHosts."http://xsaved.home.arpa".extraConfig
       == "reverse_proxy nixos-gce:8780\n";
     assert !(hasLauncher desktopUser "xsaved-web");
-    assert hasLauncher desktopUser "cargo-remote-run";
-    assert hasLauncher desktopUser "flake-deploy";
+    # ビルドを引き受けるのは nixos-desktop 自身なので、ほかのホストへは任せず、キャッシュからの配備も使わない。
+    assert !(hasLauncher desktopUser "cargo-remote-run");
+    assert !(hasLauncher desktopUser "flake-deploy");
     assert !(desktopUser.systemd.user.services ? xsaved-sync);
-    # GCE オフロード中は nixos-desktop からも gce-ts へリモートビルドを送る。
-    assert builtins.any (
-      m: m.hostName == "gce-ts"
-    ) inputs.self.nixosConfigurations.nixos-desktop.config.nix.buildMachines;
+    assert inputs.self.nixosConfigurations.nixos-desktop.config.nix.buildMachines == [ ];
     # 個人フォルダの bind mount の元は、ユーザーごとのサービスがマウントの前に作る。元がないと起動が緊急モードで止まる。
     assert builtins.all
       (
@@ -133,7 +131,7 @@ let
     assert gce.system.build ? diskoScript;
     assert gce.networking.firewall.enable;
     assert !gce.security.googleOsLogin.enable;
-    # serve_xsaved と serve_builds と serve_workspace を引き受けていること。
+    # serve_xsaved を引き受けていること（ビルドは nixos-desktop に戻した）。
     assert hasLauncher gceUser "xsaved";
     assert builtins.any (p: (p.pname or "") == "rsync") gceUser.home.packages;
     assert builtins.elem "xsaved" gce.services.postgresql.ensureDatabases;
@@ -147,7 +145,6 @@ let
     # xsaved の門番は、use_xsaved を選んだデスクトップとノート PC だけを通す。
     assert lib.hasInfix "allow=nixos-desktop,nixos-spin713\n"
       gce.services.caddy.virtualHosts."http://xsaved.home.arpa:8780".extraConfig;
-    assert builtins.elem "pomu" gce.nix.settings.trusted-users;
     # リモート flake の main から毎日自動更新し、バッチやリモートビルドを止めないよう自動再起動はしない。
     assert gce.system.autoUpgrade.enable;
     assert gce.system.autoUpgrade.flake == "github:khimoo/flake_public#nixos-gce";
@@ -162,6 +159,13 @@ in
         # 目的 cargo_remote_run を選ぶ spin713 には入る（config/hosts/nixos-spin713.toml）。
         assert hasLauncher inputs.self.nixosConfigurations.nixos-spin713.config.home-manager.users.pomu
           "cargo-remote-run";
+        # spin713 のリモートビルドの任せ先は nixos-desktop（GCE をやめたため）。
+        assert builtins.all (
+          m: m.hostName != "gce-ts"
+        ) inputs.self.nixosConfigurations.nixos-spin713.config.nix.buildMachines;
+        assert inputs.self.nixosConfigurations.nixos-spin713.config.nix.buildMachines != [ ];
+        assert !(hasLauncher inputs.self.nixosConfigurations.nixos-spin713.config.home-manager.users.pomu
+          "flake-deploy");
         pkgs.runCommand "cargo-remote-run-contracts" { } ''touch "$out"''
       );
     })

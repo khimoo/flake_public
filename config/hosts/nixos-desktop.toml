@@ -52,17 +52,17 @@ purposes = [
   "work_fr",
   # 就活
   "remote_interview",
-  # このマシンが引き受けること（GCE オフロード期間中）
+  # このマシンが引き受けること
   "expose_services",
   "serve_quaderno_archive",
   "serve_alook",
   "serve_aiboard",
   "serve_remote_desktop",
   "stay_awake",
-  "remote_build",
-  "cargo_remote_run",
+  "serve_builds",
+  "serve_kvm_builds",
+  "serve_workspace",
   "etc_nixos_link",
-  "deploy_from_cache",
   # ユーザーの個人のファイルと秘密
   "personal_files",
 ]

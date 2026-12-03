@@ -9,8 +9,6 @@ machine = "machine_nixos_gce"
 name = "pomu"
 purposes = [
   "expose_services",
-  "serve_builds",
-  "serve_workspace",
   "serve_xsaved",
   "xsaved_web_resident",
   "etc_nixos_link",

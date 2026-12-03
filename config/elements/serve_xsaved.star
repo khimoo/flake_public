@@ -74,7 +74,8 @@ def user_config(user, serve_xsaved, failure_notify, tailnet_web):
     cli = xsaved.cli
     cli_exe = concat(cli, "/bin/xsaved")
     process = shellApp("xsaved-process", [cli, xsaved.systemd], repoText("modules/home-manager/xsaved/process.sh"))
-    home = {"home.packages": [xsaved.env, cli]}
+    # rsync: ほかのホストとの間でデータ（tweets/ など）を写すとき、こちら側にも rsync が要る。
+    home = {"home.packages": [xsaved.env, cli, pkg("rsync")]}
     # 動いている oneshot を switch で起動し直すと処理をやり直し、switch も完了を待ち続ける。
     for name, description, kind, start, priority in [
         ("sync", "X のいいねとブックマーク、返信先と引用元を取得して登録する", "oneshot", concat(cli_exe, " sync"), {}),
