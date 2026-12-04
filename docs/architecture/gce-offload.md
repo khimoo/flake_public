@@ -1,7 +1,7 @@
 # Google Cloud（GCE）オフロードの設計
 
 使い方: [GCE へのオフロードとローカル復帰](../howtouse/gce-offload.md)
-実装: [find_home_server.star](../../config/elements/find_home_server.star)、[expose_services.star](../../config/elements/expose_services.star)、[machine_nixos_gce.star](../../config/elements/machine_nixos_gce.star)、[auto_upgrade.star](../../config/elements/auto_upgrade.star)、[xsaved_web_socket.star](../../config/elements/xsaved_web_socket.star)、[xsaved_web_resident.star](../../config/elements/xsaved_web_resident.star)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
+実装: [find_home_server.star](../../config/elements/find_home_server.star)、[expose_services.star](../../config/elements/expose_services.star)、[machine_nixos_gce.star](../../config/elements/machine_nixos_gce.star)、[auto_upgrade.star](../../config/elements/auto_upgrade.star)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
 
 Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial 仕様](https://cloud.google.com/free/docs/free-cloud-features)）を活用して、Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved` を GCE 上の NixOS VM で動かし、期間終了後に `purposes` の変更だけで `nixos-desktop` へ戻せるようにするための判断。
 
@@ -30,14 +30,9 @@ GCE の E2 シリーズは Nested Virtualization（`/dev/kvm`）に非対応で�
 
 `serve_workspace` には、`cargo remote-run` が内部で使用する `nix copy --no-check-sigs` 用の `trusted-users` 設定と `rsync` パッケージを持たせ、`serve_builds` と別のホストへ移しても単体で動作するようにした。
 
-## `serve_xsaved` から専用ディスクマウントと Web 起動方式を分離する
+## xsaved は nixos-oci へ移した
 
-[規則 A](./rules.md) に従い、TOML のフラグや寄与値による条件分岐ではなく、コンポーネントの組み合わせで環境差を表す。
-
-- **データ置き場（`xsaved_data`）**: 専用のデータ用 Btrfs ディスク（`has_data_disk`）を持つ `nixos-desktop` では `xsaved_data` を選ぶ。単一ディスクの `nixos-gce` では `~/.local/share/xsaved` を通常のディレクトリとして使う。`data_subvolume` がある構成では `check_mount` の既定値を真にし、マウント失敗時にルートファイルシステムへ書き込む事故を防ぐ。
-- **Web サーバーの起動方式（`xsaved_web_socket` と `xsaved_web_resident`）**:
-  - `xsaved_web_socket`: ローカル PC（`nixos-desktop`）向け。ブラウザで開いたときにソケットから起動し、15 分間使われなければ `systemd-socket-proxyd` で停止して VRAM を解放する。
-  - `xsaved_web_resident`: 専用サーバ（`nixos-gce`）向け。`xsaved-web-server.service` を `default.target` で常駐させ、初回検索時のプロセス起動・モデル読み込み待ちをなくす。常駐プロセスが `/run/xsaved-gpu.lock` を握り続けると夜間の `xsaved-process` と `xsaved-backup` がデッドロックするため、`XSAVED_NO_GPU_LOCK=1` で検索サーバー側の GPU ロック取得を無効化する。
+xsaved は、取得と計算を `nixos-desktop`（`collect_xsaved`）、DB と検索とバックアップを `nixos-oci`（`serve_xsaved`）に分けた（[xsaved-oci.md](./xsaved-oci.md)）。`nixos-gce` は、`nixos-oci` での動作確認が済むまで xsaved を動かしたまま残し、その後に撤去する。
 
 ## GCE ハードウェア設定と `nixos-anywhere`
 

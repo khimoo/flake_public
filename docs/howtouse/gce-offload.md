@@ -36,10 +36,6 @@ Google Cloud のウェルカムクレジット（無料トライアル）期間�
    # nixos-desktop.toml（抜粋）
    "expose_services",
    "serve_quaderno_archive",
-   "serve_xsaved",
-   "xsaved_data",
-   "xsaved_web_socket",
-   "xsaved_backup",
    "serve_alook",
    "serve_remote_desktop",
    "stay_awake",
@@ -66,55 +62,20 @@ Google Cloud のウェルカムクレジット（無料トライアル）期間�
    sudo nixos-rebuild switch --flake .#nixos-desktop
    ```
 
-### ステップ B: `xsaved`（常駐検索サーバー）も GCE に移す場合
+### xsaved
 
-> [!CAUTION]
-> `~/.config/sops/age/keys.txt` は `secrets/secrets.yaml` 内の `lan_ssh_key`（自宅マシンへログインできる共通鍵）も復号できるため、**GCE には `keys.txt` を置かないでください**。`nixos-gce` では `xsaved_backup` を有効にせず、データ移行と復帰は `nixos-desktop` 側から SSH / rsync で行うか、GCE 専用の別 age 鍵を使う構成にします。
-
-1. **`nixos-desktop` でのタイマー停止と最新バックアップ**:
-   ```sh
-   systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-web.socket xsaved-sync xsaved-process xsaved-frames xsaved-web-server
-   systemctl --user start xsaved-backup.service
-   ```
-2. **`purposes` の切り替えと switch**:
-   - `nixos-desktop.toml` から `"serve_xsaved"`、`"xsaved_data"`、`"xsaved_web_socket"`、`"xsaved_backup"` を外す（`nixos-desktop` から GCE の Web UI を開くなら `"use_xsaved"` が `grow_notes` 等から自動で入ります）。
-   - `nixos-gce.toml` の `purposes` に `"serve_xsaved"` と `"xsaved_web_resident"`（Web UI をソケット起動ではなく常駐させるコンポーネント）を追加する。
-   - `nixos-gce`、`nixos-desktop`、`nixos-spin713` で switch を実行する（`use_xsaved` の接続先が自動的に `gce-ts` に切り替わります）。
-   - ※ [tests/hosts.nix](../../tests/hosts.nix) の `desktop-contracts` と [tests/elements/xsaved.nix](../../tests/elements/xsaved.nix) は `nixos-desktop` が `serve_xsaved` を持つ通常構成を検査しているため、移行中はこれらの契約も移行先に合わせて更新します。
-3. **`nixos-gce` へのデータとチェックアウトの転送**:
-   `nixos-desktop` から `gce-ts` へ本番用チェックアウト、データ（`tweets/`、`huggingface/`、`x-user`）、および PostgreSQL ダンプを送って投入します。
-   ```sh
-   ssh gce-ts 'systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-sync xsaved-process xsaved-frames xsaved-web-server'
-   rsync -a ~/.local/share/xsaved-app/ gce-ts:.local/share/xsaved-app/
-   rsync -a ~/.local/share/xsaved/tweets ~/.local/share/xsaved/huggingface ~/.local/share/xsaved/x-user gce-ts:.local/share/xsaved/
-   pg_dump -h /run/postgresql xsaved | ssh gce-ts 'psql -h /run/postgresql -d xsaved -c "DROP OWNED BY CURRENT_USER" && psql -h /run/postgresql -d xsaved'
-   ssh gce-ts 'systemctl --user start xsaved-sync.timer xsaved-process.timer xsaved-web-server'
-   ```
+xsaved は `nixos-oci` へ移します。`nixos-gce` から切り替える手順と GCE の撤去は [xsaved-oci.md の移行手順](../architecture/xsaved-oci.md#移行手順) にあります。
 
 ## 3. クレジット終了前のローカル（`nixos-desktop`）への復帰手順
 
 無料トライアルのまま運用する場合、クレジット残高が尽きるか 90 日が経過した時点でインスタンスが停止します。**必ず残高と期間が残っているうちに**以下の順序で `nixos-desktop` へ戻します。
 
-1. **`nixos-gce` での書き込み停止**:
-   ```sh
-   ssh gce-ts 'systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-sync xsaved-process xsaved-frames xsaved-web-server'
-   ```
-2. **`purposes` を `nixos-desktop` に戻して switch（DB とマウントの有効化）**:
-   - `config/hosts/nixos-gce.toml` の `purposes` から `serve_*` と `xsaved_web_resident` を外す。
-   - `config/hosts/nixos-desktop.toml` の `pomu` の `purposes` に `"serve_xsaved"`、`"xsaved_data"`、`"xsaved_web_socket"`、`"xsaved_backup"`、`"serve_builds"`、`"serve_kvm_builds"`、`"serve_workspace"` を戻し、`"remote_build"` や `"cargo_remote_run"` を外す。
-   - `nixos-desktop` で `sudo nixos-rebuild switch --flake .#nixos-desktop` を実行し、PostgreSQL と `@xsaved` のマウントを有効化してから、即座に `nixos-desktop` のタイマーを止めます。
-     ```sh
-     systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-backup.timer xsaved-web.socket xsaved-sync xsaved-process xsaved-frames xsaved-backup xsaved-web-server
-     ```
-3. **`nixos-gce` から `nixos-desktop` へのデータ書き戻しと再開**:
-   ```sh
-   rsync -a gce-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
-   ssh gce-ts 'pg_dump -h /run/postgresql xsaved' | (psql -h /run/postgresql -d xsaved -c 'DROP OWNED BY CURRENT_USER' && psql -h /run/postgresql -d xsaved)
-   systemctl --user start xsaved-sync.timer xsaved-process.timer xsaved-backup.timer xsaved-web.socket
-   systemctl --user start xsaved-backup.service
-   ```
-   `xsaved search` および <http://xsaved.home.arpa/> で最後のブックマーク・いいねが検索できることを確認し、`nixos-spin713` でも switch を実行します（手元の Caddy の転送先が nixos-desktop に変わります）。
-4. **GCE リソースの削除**:
+1. **`purposes` を `nixos-desktop` に戻して switch**:
+   - `config/hosts/nixos-gce.toml` の `purposes` から `serve_*` を外す。
+   - `config/hosts/nixos-desktop.toml` の `pomu` の `purposes` に `"serve_builds"`、`"serve_kvm_builds"`、`"serve_workspace"` を戻し、`"remote_build"` や `"cargo_remote_run"` を外す。
+   - `nixos-desktop`、`nixos-spin713` の順に switch する。
+2. **xsaved**: [xsaved-oci.md の移行手順](../architecture/xsaved-oci.md#移行手順) で `nixos-oci` へ移す。
+3. **GCE リソースの削除**:
    Google Cloud コンソールで VM インスタンスと永続ディスクを削除します。
 
 ## 4. NixOS 構成の自動更新（`auto_upgrade`）

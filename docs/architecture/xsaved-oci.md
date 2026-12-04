@@ -1,6 +1,7 @@
-# xsaved を Oracle Cloud と desktop に分ける設計（未実装、利用者の決定を反映済み）
+# xsaved を Oracle Cloud と desktop に分ける設計（flake_public の構成は実装済み、切り替えは未実施）
 
 現在の設計: [xsaved.md](./xsaved.md)、[gce-offload.md](./gce-offload.md)
+使い方と人が行う準備（秘密、OAuth、checkout）: [xsaved.md](../howtouse/xsaved.md)
 
 GCE の利用をやめ、xsaved の今の使い方を無料の範囲で続けるための設計案である。
 実装する人は、この文書から構成、変更する場所、切り替えの順番を決められる。
@@ -280,37 +281,57 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 ### 3. nixos-oci を作る
 
-1. `emulate_aarch64`、`machine_nixos_oci`、`serve_xsaved` をまだ選ばない `nixos-oci.toml` を `main` に入れ、desktop を switch する。
-2. インスタンスを作る。`out of host capacity` なら時間を置いてやり直す。
-
-   ```sh
-   oci-agent compute instance launch --availability-domain <AD> --compartment-id <OCID> \
-     --shape VM.Standard.A1.Flex --shape-config '{"ocpus": 2, "memoryInGBs": 12}' \
-     --image-id <Ubuntu 24.04 aarch64 の OCID> --subnet-id <OCID> --assign-public-ip true \
-     --boot-volume-size-in-gbs 200 --ssh-authorized-keys-file ~/.ssh/id_lan.pub
-   ```
-
-3. `lsblk` でブートディスクの名前を確かめてから、`nixos-anywhere --flake .#nixos-oci --build-on local --target-host ubuntu@<IP>` を実行する。
-4. `sudo tailscale up` で参加し、鍵の期限切れを無効にし、`ssh oci-ts` を確かめてから 22 番を閉じる。
-5. nixos-oci で `age-keygen` を実行し、公開鍵だけを `.sops.yaml` に足す。
-6. nixos-oci に `~/.local/share/xsaved-app` を `git init` で作り、`receive.denyCurrentBranch=updateInstead` を設定して、desktop から `git push` する。checkout がないと検索サーバーは起動できない。
+1. 済み。nixos-oci は NixOS 26.11 で動いていて、tailnet で `ssh oci-ts` できる。
+2. [使い方の「バックアップの秘密」](../howtouse/xsaved.md#バックアップの秘密人が行う) で、nixos-oci の age 鍵、`.sops.yaml` の規則、OAuth クライアント、`secrets/xsaved-backup.yaml` を作る。暗号文と `.sops.yaml` は、どのホストの構成も変えないので、先に `main` へ入れてよい。
+3. [使い方の「nixos-oci の checkout」](../howtouse/xsaved.md#nixos-oci-の-checkout) で、nixos-oci に xsaved の checkout を作る。
 
 ### 4. リハーサル
 
-作業ブランチの構成（`serve_xsaved` を nixos-oci に移したもの）を、nixos-oci にだけ `--target-host` で適用する。`main` は変えないので、nixos-gce の自動更新には影響しない。
-リハーサルの構成では `auto_upgrade` を外す。動かすと `main` の構成に戻る。`systemctl stop` で止めたタイマーは、次の switch で再び動き出す（レビューの VM テストで実測）。
-nixos-gce のダンプと `tweets/` の写しを入れ、検索の速度とメモリ、バックアップ、`xsaved-restore-check` を確かめる。
+`main` に入れる時点が切り替えの時点になる。xsaved の構成を変えるコミットは、nixos-gce から `serve_xsaved` を外し、nixos-oci に足す。`main` に入れると、nixos-gce と nixos-oci がそれぞれの自動更新で入れ替わる。同じ `serve_xsaved` を 2 台が持つ状態は、どのコミットにもない（`find_home_server` が止める）。
+`secrets` の変更（暗号文のファイルを選べるようにするコミット）だけは、ホストの構成を変えないので、先に `main` へ入れてよい。
+
+1. 作業ブランチの nixos-oci の `purposes` に `xsaved_backup` を足したコミット（手順 3.2 の暗号文と同じコミット）を作る。
+2. リハーサルの間だけ、手元の作業ツリーで nixos-oci の `purposes` から `auto_upgrade` を外し（コミットしない）、nixos-oci にだけ適用する。`auto_upgrade` を残すと、03:00 に `main` の構成に戻る。
+
+   ```sh
+   nixos-rebuild switch --flake .#nixos-oci --target-host oci-ts --sudo
+   ```
+
+3. nixos-gce の最新のダンプと `tweets/`、`huggingface/hub` を nixos-oci に入れる（下の切り替えの手順 2 と同じコマンド）。nixos-gce は動かしたままにする。
+4. 検索の速度とメモリ（20 個の検索語で p95 60 秒以下、`MemoryPeak` 8 GB 以下）、`xsaved-backup`、`xsaved-restore-check` を確かめる。
+
+nixos-desktop はリハーサルで switch しない。switch すると nixos-desktop の取得が nixos-oci の DB に書き、nixos-gce の取得と別の DB に分かれる。
 
 ### 5. 切り替え
 
 1. nixos-gce で `nixos-upgrade.timer`、`nixos-upgrade.service`、xsaved のタイマーとサービスを止める。すべて `inactive` になってから次へ進む。タイマーだけを止めても、実行中の更新は止まらない。この後は nixos-gce で switch も再起動もしない。どちらもタイマーを再び動かす。
-2. nixos-gce から最後のダンプを取り、nixos-oci に読み込む。`tweets/` と `huggingface/hub` を desktop と nixos-oci に、`x-user` を desktop に rsync し、`--checksum --dry-run` の差分が空であることを確かめる。
-3. 件数（`tweets`、`media`、`tweet_ruri`、`tweet_qwen`、`image_qwen`、`frame_qwen`）を nixos-gce と nixos-oci で比べる。
-4. 変更を `main` に入れ、nixos-oci、desktop、spin713 の順に switch する。
-5. desktop で `xsaved migrate`、`xsaved-sync`、`xsaved-process` を 1 回ずつ手で実行する。
-6. `xsaved-backup` と `xsaved-restore-check` を実行する。
 
-戻すときは、`main` の変更を revert し、nixos-oci のダンプと desktop の `tweets/` を nixos-gce に書き戻す。
+   ```sh
+   ssh gce-ts 'sudo systemctl stop nixos-upgrade.timer nixos-upgrade.service; systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-sync xsaved-process xsaved-frames xsaved-web-server'
+   ssh gce-ts 'systemctl is-active nixos-upgrade.service; systemctl --user is-active xsaved-sync xsaved-process xsaved-frames xsaved-web-server'
+   ```
+
+2. nixos-gce から最後のダンプを取り、nixos-oci に読み込む。`tweets/` と `huggingface/hub` を nixos-desktop と nixos-oci に、`x-user` を nixos-desktop に rsync し、`--checksum --dry-run` の差分が空であることを確かめる。
+
+   ```sh
+   ssh oci-ts 'systemctl --user stop xsaved-web-server xsaved-backup.timer'
+   ssh gce-ts 'pg_dump -h /run/postgresql xsaved' | ssh oci-ts 'psql -h /run/postgresql -d xsaved -c "DROP OWNED BY CURRENT_USER" && psql -h /run/postgresql -d xsaved -q'
+   # main の nixos-desktop は @xsaved をマウントしないので、切り替えの switch の前は手でマウントする。
+   sudo mount -o subvol=@xsaved,noatime,compress=zstd /dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18 ~/.local/share/xsaved
+   rsync -a gce-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
+   rsync -a gce-ts:.local/share/xsaved/x-user ~/.local/share/xsaved/x-user
+   rsync -a gce-ts:.local/share/xsaved/huggingface/hub/ ~/.local/share/xsaved/huggingface/hub/
+   rsync -a ~/.local/share/xsaved/tweets/ oci-ts:.local/share/xsaved/tweets/
+   rsync -a ~/.local/share/xsaved/huggingface/hub/ oci-ts:.local/share/xsaved/huggingface/hub/
+   rsync -an --checksum --itemize-changes ~/.local/share/xsaved/tweets/ oci-ts:.local/share/xsaved/tweets/
+   ```
+
+3. 件数（`tweets`、`media`、`tweet_ruri`、`tweet_qwen`、`image_qwen`、`frame_qwen`）を nixos-gce と nixos-oci で比べる。
+4. 作業ブランチを `main` に入れ（リハーサルで外した `auto_upgrade` は戻す）、nixos-oci、nixos-desktop、nixos-spin713 の順に switch する。nixos-spin713 は `use_xsaved` の接続先が nixos-oci に変わる。
+5. nixos-desktop で `xsaved migrate`、`xsaved-sync`、`xsaved-process` を 1 回ずつ手で実行する。
+6. nixos-oci で `xsaved-backup` と `xsaved-restore-check` を実行する。
+
+戻すときは、`main` の変更を revert し、nixos-oci のダンプと nixos-desktop の `tweets/` を nixos-gce に書き戻してから、nixos-gce のタイマーを起動する。
 
 ### 6. GCE の撤去
 

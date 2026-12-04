@@ -43,5 +43,6 @@ Flake 設定の設計判断・実装構造のドキュメント。設定変更�
 | [minecraft-backup.md](./minecraft-backup.md) | Minecraft のインスタンスのバックアップの設計 |
 | [quaderno.md](./quaderno.md) | Quaderno からの手書き PDF の取り込みと、PDF の送信の設計 |
 | [xsaved.md](./xsaved.md) | X のいいねとブックマークの保存と意味検索の実行環境、データベース、定期実行の設計 |
+| [xsaved-oci.md](./xsaved-oci.md) | xsaved を nixos-desktop（取得と計算）と nixos-oci（DB、検索、バックアップ）に分けた理由と移行手順 |
 
 小さな機能（agy、comma、Graphify、Inkscape など）は、使い方の文書の「設計」の節に判断を書く。cargo も同じ場所に設計を書く。[使い方ガイド](../howtouse/README.md) / [cargo のビルドの優先度](../howtouse/cargo-build-slice.md) / [cargo のコンパイルキャッシュ](../howtouse/cargo-sccache.md)
