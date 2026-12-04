@@ -2,7 +2,6 @@
 // Keep personal emails and raw IP addresses out of this public file; use autogroups and tags.
 {
   "tagOwners": {
-    "tag:gemini-vm": ["autogroup:admin"],
     "tag:remote-agent-host": ["autogroup:admin"],
   },
 
@@ -19,23 +18,6 @@
       "action": "accept",
       "src": ["autogroup:admin", "tag:remote-agent-host"],
       "dst": ["*:*"],
-    },
-    // Allow ephemeral external Gemini VMs only to reach tagged remote-agent hosts over SSH.
-    {
-      "action": "accept",
-      "src": ["tag:gemini-vm"],
-      "dst": ["tag:remote-agent-host:22"],
-    },
-  ],
-
-  "tests": [
-    {
-      "src": "tag:gemini-vm",
-      "accept": ["tag:remote-agent-host:22"],
-      "deny": [
-        "tag:remote-agent-host:8780",
-        "tag:remote-agent-host:3773",
-      ],
     },
   ],
 }
