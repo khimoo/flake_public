@@ -11,6 +11,7 @@ purposes = [
   "expose_services",
   "serve_xsaved",
   "xsaved_web_resident",
+  "xsaved_backup",
   "oracle_cloud_agent",
   "etc_nixos_link",
   "auto_upgrade",
@@ -18,7 +19,7 @@ purposes = [
 admin = true
 
 # pomu が動かす xsaved の DB と検索の値。取得と計算は nixos-desktop の collect_xsaved が行う。
-# xsaved_backup は、暗号文 secrets/xsaved-backup.yaml を作ってから purposes に足す（docs/howtouse/xsaved.md）。
+# バックアップ（xsaved_backup）の秘密は secrets/xsaved-backup.yaml（nixos-oci 専用の age 鍵でも復号できる。docs/howtouse/xsaved.md）。
 [users.xsaved]
 database = "xsaved"
 web_port = 8765
