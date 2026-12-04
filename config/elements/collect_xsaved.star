@@ -23,7 +23,6 @@ def config():
 
 def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_notify):
     service, database = _server(xsaved_base, machines, find_home_server)
-    lock = xsaved_base.data_relative + "/" + xsaved_base.server_lock
     # xsaved は FHS 環境の中で XSAVED_PUBLISH を実行し、そこには /etc/ssh がないので、connect_ssh の Host ブロックが読まれない。
     ssh_config = file("xsaved-ssh-config", "Host " + _SERVER + "\n  HostName " + service["host"] + "\n  User " + service["account"] +
         "\n  IdentityFile " + lan_ssh_key.path + "\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 10\n  ServerAliveInterval 15\n")
@@ -32,7 +31,8 @@ def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_no
         "XSAVED_SERVER": _SERVER,
         "XSAVED_LOCAL_DATA": xsaved_base.data_dir,
         "XSAVED_REMOTE_DATA": xsaved_base.data_relative,
-        "XSAVED_REMOTE_LOCK": lock,
+        # サーバーのデータディレクトリからの相対パス。
+        "XSAVED_REMOTE_LOCK": xsaved_base.server_lock,
         "XSAVED_CHECK_MOUNT": "true" if xsaved_base.check_mount else "false",
     }
     publish = shellAppEnv("xsaved-publish", [pkg(p) for p in ["openssh", "rsync", "util-linux", "coreutils", "findutils"]], remote, repoText("modules/home-manager/xsaved/publish.sh"))

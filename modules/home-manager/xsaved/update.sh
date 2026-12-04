@@ -42,10 +42,13 @@ if remote systemctl --user cat xsaved-backup.service >/dev/null 2>&1; then
 fi
 remote systemctl --user stop xsaved-web-server.service
 
-before=$(git -C "$app" rev-parse HEAD)
-git -C "$app" pull --ff-only
-git -C "$app" log --oneline "$before..HEAD"
-# サーバーには GitHub の鍵を置かないので、手元から送る。サーバーの checkout は receive.denyCurrentBranch=updateInstead。
+# サーバーへ先に送り、届いてから手元を進める。逆にすると、送れなかったときに両側が別のコミットのまま再開し、
+# 手元の定期実行が新しいスキーマに上げてしまう。
+git -C "$app" fetch
+git -C "$app" merge-base --is-ancestor HEAD '@{upstream}'
 branch=$(git -C "$app" symbolic-ref --short HEAD)
-GIT_SSH_COMMAND="ssh -F $XSAVED_SSH_CONFIG" git -C "$app" push "$XSAVED_SERVER:$XSAVED_REMOTE_PROJECT" "HEAD:refs/heads/$branch"
+# サーバーには GitHub の鍵を置かないので、手元から送る。サーバーの checkout は receive.denyCurrentBranch=updateInstead。
+GIT_SSH_COMMAND="ssh -F $XSAVED_SSH_CONFIG" git -C "$app" push "$XSAVED_SERVER:$XSAVED_REMOTE_PROJECT" "@{upstream}:refs/heads/$branch"
+git -C "$app" log --oneline 'HEAD..@{upstream}'
+git -C "$app" merge --ff-only '@{upstream}'
 xsaved migrate

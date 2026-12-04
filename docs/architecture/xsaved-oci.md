@@ -311,19 +311,22 @@ nixos-desktop はリハーサルで switch しない。switch すると nixos-de
    ssh gce-ts 'systemctl is-active nixos-upgrade.service; systemctl --user is-active xsaved-sync xsaved-process xsaved-frames xsaved-web-server'
    ```
 
-2. nixos-gce から最後のダンプを取り、nixos-oci に読み込む。`tweets/` と `huggingface/hub` を nixos-desktop と nixos-oci に、`x-user` を nixos-desktop に rsync し、`--checksum --dry-run` の差分が空であることを確かめる。
+2. nixos-gce から最後のダンプを取り、nixos-oci に読み込む。`tweets/` と `huggingface/hub` を nixos-desktop と nixos-oci に、`x-user` を nixos-desktop に rsync し、`--delete --checksum --dry-run` の差分が空であることを確かめる。
 
    ```sh
    ssh oci-ts 'systemctl --user stop xsaved-web-server xsaved-backup.timer'
    ssh gce-ts 'pg_dump -h /run/postgresql xsaved' | ssh oci-ts 'psql -h /run/postgresql -d xsaved -c "DROP OWNED BY CURRENT_USER" && psql -h /run/postgresql -d xsaved -q'
    # main の nixos-desktop は @xsaved をマウントしないので、切り替えの switch の前は手でマウントする。
    sudo mount -o subvol=@xsaved,noatime,compress=zstd /dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18 ~/.local/share/xsaved
-   rsync -a gce-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
+   # 切り替えの時点の原本は nixos-gce なので、ここだけ --delete で揃える。付けないと、nixos-gce で消したツイートの
+   # JSON が nixos-desktop に残り、次の ingest で DB に戻る。
+   rsync -a --delete gce-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
    rsync -a gce-ts:.local/share/xsaved/x-user ~/.local/share/xsaved/x-user
    rsync -a gce-ts:.local/share/xsaved/huggingface/hub/ ~/.local/share/xsaved/huggingface/hub/
-   rsync -a ~/.local/share/xsaved/tweets/ oci-ts:.local/share/xsaved/tweets/
+   rsync -a --delete ~/.local/share/xsaved/tweets/ oci-ts:.local/share/xsaved/tweets/
    rsync -a ~/.local/share/xsaved/huggingface/hub/ oci-ts:.local/share/xsaved/huggingface/hub/
-   rsync -an --checksum --itemize-changes ~/.local/share/xsaved/tweets/ oci-ts:.local/share/xsaved/tweets/
+   rsync -an --delete --checksum --itemize-changes gce-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
+   rsync -an --delete --checksum --itemize-changes ~/.local/share/xsaved/tweets/ oci-ts:.local/share/xsaved/tweets/
    ```
 
 3. 件数（`tweets`、`media`、`tweet_ruri`、`tweet_qwen`、`image_qwen`、`frame_qwen`）を nixos-gce と nixos-oci で比べる。

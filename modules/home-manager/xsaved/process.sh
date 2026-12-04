@@ -12,7 +12,8 @@ systemctl --user start --no-block xsaved-frames.service
 xsaved-publish --hub || status=1
 
 # サーバーには画面がなく、バックアップの失敗の通知が見えない。ここで確かめて、このホストで通知する。
-if ! last=$(ssh -F "$XSAVED_SSH_CONFIG" "$XSAVED_SERVER" "cat $XSAVED_REMOTE_DATA/backup/last-success"); then
+# xsaved_backup をまだ選んでいないサーバー（秘密を置く前）では、記録がないので確かめない。
+if ! last=$(ssh -F "$XSAVED_SSH_CONFIG" "$XSAVED_SERVER" "if systemctl --user cat xsaved-backup.service >/dev/null 2>&1; then cat $XSAVED_REMOTE_DATA/backup/last-success; else date +%s; fi"); then
   echo "xsaved-process: $XSAVED_SERVER のバックアップの記録を読めない" >&2
   status=1
 elif [ $(($(date +%s) - last)) -gt $((48 * 3600)) ]; then

@@ -45,8 +45,9 @@ case "${1-}" in
     done
     [ "${#paths[@]}" -gt 0 ] || exit 0
     # 写しにないファイルがあっても成功させる。前回の delete が途中で止まったときに、同じコマンドで完了させるため。
+    # まだ何も受け取っていないサーバーには tweets/ がない。消すものもないので成功にする。
     printf '%s\0' "${paths[@]}" |
-      "${ssh_cmd[@]}" "$remote" "cd $remote_data/tweets && flock ../$XSAVED_REMOTE_LOCK xargs -0 rm -f --"
+      "${ssh_cmd[@]}" "$remote" "cd $remote_data && flock $XSAVED_REMOTE_LOCK sh -c 'cd tweets 2>/dev/null || exit 0; xargs -0 rm -f --'"
     ;;
   --hub)
     if [ -d "$local_data/huggingface/hub" ]; then

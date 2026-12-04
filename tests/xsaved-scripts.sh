@@ -28,6 +28,8 @@ export PATH="$work/bin:$PATH" FAKE_LOG="$work/log" FAKE_REMOTE_HOME="$work/remot
 export XSAVED_LOCAL_DATA="$work/local" XSAVED_CHECK_MOUNT=false XSAVED_SSH_CONFIG=/dev/null XSAVED_SERVER=server
 export XSAVED_REMOTE_DATA=.local/share/xsaved XSAVED_REMOTE_LOCK=write.lock
 mkdir -p "$work/remote/.local/share/xsaved"
+# まだ何も受け取っていないサーバーでも、消す一覧は成功する。
+printf 'media/0_1.jpg\n' | bash -euo pipefail "$publish" --remove || fail "remove failed on a server without tweets/"
 remote="$work/remote/.local/share/xsaved/tweets"
 run() { bash -euo pipefail "$publish" "$@"; }
 

@@ -121,6 +121,8 @@ in
               grep -qx '  HostName nixos-oci' "$config"
               grep -qx '  User pomu' "$config"
               grep -qx '  IdentityFile /home/alice/.ssh/id_lan' "$config"
+              # 受け手のロックは、サーバーのデータディレクトリからの相対パス（publish.sh が前にデータディレクトリを付ける）。
+              grep -qx "XSAVED_REMOTE_LOCK='\\?write.lock'\\?" ${package collectorUser "xsaved-publish"}/bin/xsaved-publish
             ''}
             echo "xsaved contracts passed" > "$out"
           ''
