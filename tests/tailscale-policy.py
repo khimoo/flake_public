@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate tailscale/policy.hujson syntax and least-privilege constraints for tag:gemini-vm."""
+"""Validate tailscale/policy.hujson syntax and Funnel attribute for tag:remote-agent-host."""
 import json
 import re
 import unittest
@@ -42,20 +42,13 @@ def strip_hujson(text: str) -> str:
 
 
 class TailscalePolicyTests(unittest.TestCase):
-    def test_policy_parses_and_restricts_gemini_vm(self):
+    def test_policy_parses_and_enables_funnel(self):
         policy = json.loads(strip_hujson(POLICY_PATH.read_text(encoding="utf-8")))
-        self.assertIn("tag:gemini-vm", policy["tagOwners"])
         self.assertIn("tag:remote-agent-host", policy["tagOwners"])
-
-        gemini_rules = [r for r in policy["acls"] if "tag:gemini-vm" in r.get("src", [])]
-        self.assertEqual(len(gemini_rules), 1)
-        self.assertEqual(gemini_rules[0]["action"], "accept")
-        self.assertEqual(gemini_rules[0]["dst"], ["tag:remote-agent-host:22"])
-
-        gemini_tests = [t for t in policy.get("tests", []) if t.get("src") == "tag:gemini-vm"]
-        self.assertTrue(gemini_tests)
-        self.assertIn("tag:remote-agent-host:22", gemini_tests[0]["accept"])
-        self.assertIn("tag:remote-agent-host:8780", gemini_tests[0]["deny"])
+        node_attrs = policy.get("nodeAttrs", [])
+        self.assertTrue(
+            any("tag:remote-agent-host" in a.get("target", []) and "funnel" in a.get("attr", []) for a in node_attrs)
+        )
 
 
 if __name__ == "__main__":

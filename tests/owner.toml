@@ -12,5 +12,3 @@ flake_cache_public_key = "flake-public-cache-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 flake_cache_reader_sa = "flake-cache-reader@test-project.iam.gserviceaccount.com"
 gh_oneshot_app_id = 1
 gh_oneshot_installation_id = 1
-ts_oneshot_client_id = "kTestClientId"
-remote_agent_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeRemoteAgentKey000000000000000000000000 test@remote"
