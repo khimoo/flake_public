@@ -1,24 +1,81 @@
 #!/usr/bin/env python3
-"""Restricted SSH ForceCommand dispatcher for invoking t3 (pstack) and hermes safely.
+"""Restricted dispatcher for invoking t3 (pstack) and hermes safely over HTTPS (Tailscale Funnel) or CLI.
 
-Reads SSH_ORIGINAL_COMMAND (or CLI args when invoked directly for local testing),
-validates the subcommand and repository boundary, and runs heavy agent jobs asynchronously.
+Modes:
+  --serve [--listen 127.0.0.1:8785]  Run local HTTP server accepting POST /dispatch with 1-hour HMAC Bearer token.
+  --mint-token [--ttl 3600] [--raw]  Mint a 1-hour HMAC-SHA256 Bearer token and print Funnel URL + env vars.
+  <subcommand> [args...]             Direct CLI invocation (also supports SSH_ORIGINAL_COMMAND).
 """
+import argparse
+import hashlib
+import hmac
+import io
 import json
 import os
 import re
+import secrets
 import shlex
 import subprocess
 import sys
 import time
 import urllib.request
 import uuid
+from contextlib import redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 THREAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+DEFAULT_LISTEN = "127.0.0.1:8785"
+
+
+def ensure_hmac_secret(state_dir: Path) -> bytes:
+    state_dir.mkdir(parents=True, exist_ok=True)
+    key_path = state_dir / "hmac.key"
+    if not key_path.is_file():
+        key_hex = secrets.token_hex(32)
+        fd = os.open(str(key_path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(key_hex + "\n")
+    return key_path.read_text(encoding="utf-8").strip().encode("utf-8")
+
+
+def mint_hmac_token(secret: bytes, ttl_seconds: int = 3600, now: int | None = None) -> tuple[str, int]:
+    if ttl_seconds < 60 or ttl_seconds > 86400:
+        raise ValueError("ttl_seconds must be between 60 and 86400")
+    ts = int(time.time()) if now is None else int(now)
+    exp = ts + int(ttl_seconds)
+    msg = str(exp).encode("ascii")
+    sig = hmac.new(secret, msg, hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}", exp
+
+
+def verify_hmac_token(secret: bytes, token: str, now: int | None = None) -> bool:
+    parts = token.strip().split(".")
+    if len(parts) != 2:
+        return False
+    exp_str, sig = parts
+    if not exp_str.isdigit():
+        return False
+    exp = int(exp_str)
+    ts = int(time.time()) if now is None else int(now)
+    if ts > exp:
+        return False
+    expected = hmac.new(secret, exp_str.encode("ascii"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)
+
+
+def detect_funnel_url(tailscale_bin: str = "tailscale") -> str:
+    try:
+        out = subprocess.check_output([tailscale_bin, "status", "--json"], text=True, timeout=5)
+        dns = json.loads(out).get("Self", {}).get("DNSName", "").rstrip(".")
+        if dns:
+            return f"https://{dns}"
+    except Exception:
+        pass
+    return "https://<host>.<tailnet>.ts.net"
 
 
 def resolve_repo(repo_root: Path, repo_name: str) -> Path:
@@ -209,7 +266,10 @@ def dispatch(argv: list[str], env: dict[str, str]) -> int:
             if len(argv) != 2:
                 raise ValueError("usage: t3-show <thread_id>")
             tid = validate_thread_id(argv[1])
-            proc = subprocess.run([t3_bin, "thread", "show", tid], check=False)
+            proc = subprocess.run([t3_bin, "thread", "show", tid], capture_output=True, text=True, check=False)
+            sys.stdout.write(proc.stdout)
+            if proc.returncode != 0 and proc.stderr:
+                sys.stdout.write(proc.stderr)
             return proc.returncode
 
         print(json.dumps({"error": f"command not allowed: {cmd}"}))
@@ -219,17 +279,109 @@ def dispatch(argv: list[str], env: dict[str, str]) -> int:
         return 1
 
 
+def make_http_handler(env: dict[str, str]):
+    state_dir = Path(env.get("REMOTE_AGENT_STATE_DIR", str(Path.home() / ".local/state/remote-agent-dispatch")))
+    secret = ensure_hmac_secret(state_dir)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args) -> None:
+            sys.stderr.write(f"[remote-agent-dispatch] {self.address_string()} - {fmt % args}\n")
+
+        def _send(self, status: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            if self.path == "/healthz":
+                self._send(200, b'{"ok":true}\n')
+            else:
+                self._send(404, b'{"error":"not found"}\n')
+
+        def do_POST(self) -> None:
+            if self.path != "/dispatch":
+                self._send(404, b'{"error":"not found"}\n')
+                return
+
+            auth = self.headers.get("Authorization", "")
+            if not auth.startswith("Bearer ") or not verify_hmac_token(secret, auth[7:]):
+                self._send(401, b'{"error":"unauthorized"}\n')
+                return
+
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 1024 * 1024:
+                    raise ValueError("invalid content length")
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                argv = payload.get("argv")
+                if not isinstance(argv, list) or not all(isinstance(x, str) for x in argv):
+                    raise ValueError("argv must be a list of strings")
+            except Exception as exc:
+                self._send(400, json.dumps({"error": str(exc)}).encode("utf-8"))
+                return
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = dispatch(argv, env)
+            out_bytes = buf.getvalue().encode("utf-8")
+            ctype = "text/plain; charset=utf-8" if argv and argv[0] in ("job-log", "t3-show") else "application/json; charset=utf-8"
+            status = 200 if rc == 0 else (400 if rc == 2 else 422)
+            self._send(status, out_bytes, content_type=ctype)
+
+    return Handler
+
+
+def run_server(listen: str, env: dict[str, str]) -> int:
+    host, port_str = listen.rsplit(":", 1)
+    server = ThreadingHTTPServer((host, int(port_str)), make_http_handler(env))
+    sys.stderr.write(f"[remote-agent-dispatch] listening on http://{host}:{port_str}\n")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def main() -> int:
-    orig = os.environ.get("SSH_ORIGINAL_COMMAND")
+    env = dict(os.environ)
+    orig = env.get("SSH_ORIGINAL_COMMAND")
     if orig is not None:
         try:
             argv = shlex.split(orig)
         except ValueError as exc:
             print(json.dumps({"error": f"invalid command syntax: {exc}"}))
             return 2
-    else:
-        argv = sys.argv[1:]
-    return dispatch(argv, dict(os.environ))
+        return dispatch(argv, env)
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "--serve":
+        parser = argparse.ArgumentParser(prog="remote-agent-dispatch --serve")
+        parser.add_argument("--listen", default=env.get("REMOTE_AGENT_LISTEN", DEFAULT_LISTEN))
+        ns = parser.parse_args(sys.argv[2:])
+        return run_server(ns.listen, env)
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "--mint-token":
+        parser = argparse.ArgumentParser(prog="remote-agent-token")
+        parser.add_argument("--ttl", type=int, default=3600, help="Token TTL in seconds (60..86400, default: 3600)")
+        parser.add_argument("--raw", action="store_true", help="Print only the raw token")
+        ns = parser.parse_args(sys.argv[2:])
+        state_dir = Path(env.get("REMOTE_AGENT_STATE_DIR", str(Path.home() / ".local/state/remote-agent-dispatch")))
+        secret = ensure_hmac_secret(state_dir)
+        token, exp = mint_hmac_token(secret, ttl_seconds=ns.ttl)
+        if ns.raw:
+            print(token)
+        else:
+            url = detect_funnel_url(env.get("REMOTE_AGENT_TAILSCALE_BIN", "tailscale"))
+            exp_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(exp))
+            print(f"expires_at: {exp_iso}")
+            print(f"REMOTE_AGENT_URL={url}")
+            print(f"REMOTE_AGENT_TOKEN={token}")
+        return 0
+
+    return dispatch(sys.argv[1:], env)
 
 
 if __name__ == "__main__":

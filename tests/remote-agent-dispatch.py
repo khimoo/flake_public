@@ -5,9 +5,13 @@ import io
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 from contextlib import redirect_stdout
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 
@@ -30,6 +34,61 @@ class RemoteAgentDispatchTests(unittest.TestCase):
                 MOD.resolve_repo(root, "../etc")
             with self.assertRaises(ValueError):
                 MOD.resolve_repo(root, "plain_dir")
+
+    def test_hmac_token_mint_verify_and_expiry(self):
+        secret = b"test-secret"
+        tok, _ = MOD.mint_hmac_token(secret, ttl_seconds=600, now=1000)
+        self.assertTrue(MOD.verify_hmac_token(secret, tok, now=1599))
+        self.assertFalse(MOD.verify_hmac_token(secret, tok, now=1601))
+        self.assertFalse(MOD.verify_hmac_token(b"wrong-secret", tok, now=1100))
+        self.assertFalse(MOD.verify_hmac_token(secret, "bad-token", now=1100))
+
+    def test_http_server_auth_and_dispatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            root = tmp_path / "sagyo"
+            (root / "demo" / ".git").mkdir(parents=True)
+            state = tmp_path / "state"
+            env = {
+                "REMOTE_AGENT_REPO_ROOT": str(root),
+                "REMOTE_AGENT_STATE_DIR": str(state),
+            }
+            server = ThreadingHTTPServer(("127.0.0.1", 0), MOD.make_http_handler(env))
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                secret = MOD.ensure_hmac_secret(state)
+                tok, _ = MOD.mint_hmac_token(secret, ttl_seconds=600)
+
+                # Unauthorized rejected
+                req_unauth = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/dispatch",
+                    data=b'{"argv":["status"]}',
+                    method="POST",
+                    headers={"Content-Type": "application/json"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_unauth)
+                self.assertEqual(ctx.exception.code, 401)
+
+                # Authorized status succeeds
+                req_ok = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/dispatch",
+                    data=b'{"argv":["status"]}',
+                    method="POST",
+                    headers={
+                        "Authorization": f"Bearer {tok}",
+                        "Content-Type": "application/json",
+                    },
+                )
+                with urllib.request.urlopen(req_ok) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(data["ok"])
+                self.assertEqual(data["repos"], ["demo"])
+            finally:
+                server.shutdown()
+                server.server_close()
 
     def test_async_job_lifecycle_and_gui_wait_exit_code(self):
         with tempfile.TemporaryDirectory() as tmp:

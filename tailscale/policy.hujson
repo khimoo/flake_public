@@ -6,6 +6,13 @@
     "tag:remote-agent-host": ["autogroup:admin"],
   },
 
+  "nodeAttrs": [
+    {
+      "target": ["tag:remote-agent-host"],
+      "attr": ["funnel"],
+    },
+  ],
+
   "acls": [
     // Allow owner devices and tagged desktop host to communicate normally.
     {
@@ -13,7 +20,7 @@
       "src": ["autogroup:admin", "tag:remote-agent-host"],
       "dst": ["*:*"],
     },
-    // Allow ephemeral external Gemini VMs only to reach tagged remote-agent hosts over SSH (protected by ForceCommand).
+    // Allow ephemeral external Gemini VMs only to reach tagged remote-agent hosts over SSH.
     {
       "action": "accept",
       "src": ["tag:gemini-vm"],

@@ -1,43 +1,37 @@
-# 外部作業環境からの限定エージェント呼び出し（remote-agent-dispatch / ts-oneshot-key）
+# 外部作業環境からの限定エージェント呼び出し（remote-agent-dispatch）
 
-Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale の使い捨て接続と OpenSSH の `ForceCommand` 限定窓口を経由して、`nixos-desktop` の `t3`（pstack）および `hermes` を `pomu` の記憶・スキル・T3 画面を共有したまま呼び出すための構成です。
+Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通常の HTTPS/443）と 1 時間自動失効 HMAC トークンを経由して、`nixos-desktop` の `t3`（pstack）および `hermes` を `pomu` の記憶・スキル・T3 画面を共有したまま呼び出すための構成です。
 
-実装: [ts_oneshot_key.star](../../config/elements/ts_oneshot_key.star) · [ts-oneshot-key.py](../../modules/home-manager/dev/ts-oneshot-key.py) · [remote_agent_dispatch.star](../../config/elements/remote_agent_dispatch.star) · [remote-agent-dispatch.py](../../modules/home-manager/dev/remote-agent-dispatch.py)
+実装: [remote_agent_dispatch.star](../../config/elements/remote_agent_dispatch.star) · [remote-agent-dispatch.py](../../modules/home-manager/dev/remote-agent-dispatch.py) · [policy.hujson](../../tailscale/policy.hujson)
 
 ## 前提・初回セットアップ（1 回だけ）
 
-1. **Tailscale ACL を GitOps（[policy.hujson](../../tailscale/policy.hujson)）で連携する**
-   Tailscale ACL は [tailscale/policy.hujson](../../tailscale/policy.hujson) と [.github/workflows/tailscale-acl.yml](../../.github/workflows/tailscale-acl.yml) で宣言的に管理します（PR 時は `action: test`、`main` マージ時のみ `action: apply`）。
-   - Tailscale Admin Console の **Trust credentials → Credential → OpenID Connect** で、`Issuer: GitHub Actions`、`Subject: repo:khimoo/flake_public:*`、`Scope: Policy File (Write)` の Federated Identity を作成する。
-   - GitHub リポジトリの **Settings → Secrets and variables → Actions** に `TS_OAUTH_ID`（Client ID）、`TS_AUDIENCE`（Audience）、`TS_TAILNET`（Settings → General の Tailnet ID）を登録する。
-   - 既存の Access Controls に独自ルールがある場合は、事前に `tailscale/policy.hujson` へ統合しておく（マージ時に上書きされるため）。
-2. **Tailscale OAuth Client を作成する**
-   - Admin Console の **Settings → OAuth clients → Generate OAuth client** で、`Devices → Auth Keys (Write)` 権限のみを付け、タグを **`tag:gemini-vm`** に限定して作成する。
-   - Client Secret を `secrets/secrets.yaml` の `ts_oneshot_client_secret` に `sops` で登録し、[config/owner.toml](../../config/owner.toml) に `ts_oneshot_client_id` を追記する。
-3. **専用 SSH 公開鍵を登録する**
-   - 外部環境（Gemini VM 等）で生成した専用の SSH 公開鍵を [config/owner.toml](../../config/owner.toml) の `remote_agent_public_key` に追記する。
-4. **対象ホストのユーザーで有効化する**
-   - `nixos-desktop` の `pomu` の `purposes` に `"ts_oneshot_key"` と `"remote_agent_dispatch"` を追加して rebuild する。
-   - 秘密を持たせない `nixos-work-wsl` や、重い評価・ビルドを行わない `nixos-spin713` には追加しない。
+1. **Tailscale ACL で `tag:remote-agent-host` に Funnel を許可する**
+   [tailscale/policy.hujson](../../tailscale/policy.hujson) の `nodeAttrs` に `funnel` 属性を定義し、GitOps（[.github/workflows/tailscale-acl.yml](../../.github/workflows/tailscale-acl.yml)）で適用します。Tailscale Admin Console の Machines で `nixos-desktop` に `tag:remote-agent-host` を付与しておきます。
+2. **`nixos-desktop` で有効化して Funnel を開ける**
+   - `config/hosts/nixos-desktop.toml` の `pomu` の `purposes` に `"remote_agent_dispatch"` を入れて rebuild すると、`remote-agent-dispatch.service`（`127.0.0.1:8785`）と `remote-agent-token` コマンドが入ります。
+   - 外部から受け付けるときだけ（または常時）Funnel を有効化します：
+     ```sh
+     sudo tailscale funnel --bg 8785
+     # 閉じるとき
+     sudo tailscale funnel --bg 8785 off
+     ```
 
 ## 使い方
 
-1. 手元で使い切り・Ephemeral の Tailscale Auth Key を発行する:
+1. 手元（`nixos-desktop`）で 1 時間自動失効トークンと接続 URL を発行する:
    ```sh
-   ts-oneshot-key
+   remote-agent-token
    ```
-2. 外部環境（VM）で一時参加し、窓口経由で `t3`（pstack）や `hermes` を呼び出す:
+2. 外部環境（Gemini VM）から `REMOTE_AGENT_URL` と `REMOTE_AGENT_TOKEN` を渡して実行する:
    ```sh
-   TS_AUTHKEY="tskey-auth-..." ~/gemini-dev/ts-connect.sh
+   REMOTE_AGENT_URL="https://nixos-desktop.<tailnet>.ts.net" \
+   REMOTE_AGENT_TOKEN="<exp>.<sig>" \
    ~/gemini-dev/remote-dispatch.sh status
-   ~/gemini-dev/remote-dispatch.sh t3-run flake_public "タスク内容"
-   ~/gemini-dev/remote-dispatch.sh job-status <job_id>
-   ~/gemini-dev/remote-dispatch.sh job-log <job_id>
-   ~/gemini-dev/ts-disconnect.sh
    ```
 
 ## 設計
 
-- **Tailscale SSH ではなく OpenSSH の `restrict,command="..."` を使う**: Tailscale SSH は `authorized_keys` の `command="..."` を通らないためフルシェルになる。既存 `sshd` にコマンド強制付き専用鍵を置くことで、`pomu` の記憶・T3 画面を共有しつつ許可サブコマンド以外を拒否する。
-- **非同期ジョブ実行にする**: `t3-pstack-run.sh --wait` は数分以上かかり外部環境のコマンドタイムアウトに当たるため、窓口側でバックグラウンド起動して `job_id` を即返し、`job-status` / `job-log` で進捗や GUI 質問待ち（終了コード 2）を確認する。
-- **普段は経路を閉じる**: VM 側は `--state=mem:` で一時参加し、作業終了時に `ts-disconnect.sh` で切断することでノードが自動消滅し、常時接続のリスクを残さない。
+- **VM 内 Tailscale ではなく Tailscale Funnel（HTTPS/443）を使う**: Web 版 Gemini のサンドボックス VM は UDP 遮断と透過プロキシにより `tailscale up`（`ts2021` 制御プロトコル）が通らないため、通常の HTTPS POST で確実に到達できる Funnel 経由にする。
+- **1 時間自動失効のローカル HMAC 鍵で認証する**: 署名鍵（`~/.local/state/remote-agent-dispatch/hmac.key`、`600`）は `nixos-desktop` 内に閉じ、外部環境へは期限付き署名トークンだけを渡す。
+- **許可コマンドと非同期ジョブに絞る**: `status` / `t3-run` / `hermes-run` / `job-status` / `job-log` / `t3-show` 以外は拒否し、重い実行はバックグラウンド化して `job_id` でポーリングする。
