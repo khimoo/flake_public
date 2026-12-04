@@ -50,6 +50,7 @@ def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_no
         "XSAVED_PROJECT_DIR": xsaved_base.project_dir,
         "XSAVED_ML_EXTRA": xsaved_base.ml_extra,
         "XSAVED_ROLE": "collect",
+        "XSAVED_COOKIES_FROM_BROWSER": xsaved_base.cookies_from_browser,
     }, repoText("modules/home-manager/xsaved/xsaved.sh"))
     cli_exe = concat(cli, "/bin/xsaved")
     process = shellAppEnv("xsaved-process", [cli, publish, xsaved_base.systemd, pkg("openssh"), pkg("coreutils")], remote, repoText("modules/home-manager/xsaved/process.sh"))

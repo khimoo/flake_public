@@ -6,7 +6,7 @@ nixos-desktop の pomu 環境では、開発用チェックアウトのみが `c
 
 xsaved は二つのホストに分けて動かします。
 
-- **取得と計算（nixos-desktop）**: pomu の `purposes` の `collect_xsaved` が、X からの取得、OCR、埋め込み、タグ付け、動画のフレームの計算を GPU で行い、結果をサーバーの DB に書きます。`xsaved_data` が `~/.local/share/xsaved` にデータ用ディスクの `data_subvolume`（`@xsaved`）をマウントします。X の Cookie はこのホストの Firefox にだけあります。
+- **取得と計算（nixos-desktop）**: pomu の `purposes` の `collect_xsaved` が、X からの取得、OCR、埋め込み、タグ付け、動画のフレームの計算を GPU で行い、結果をサーバーの DB に書きます。`xsaved_data` が `~/.local/share/xsaved` にデータ用ディスクの `data_subvolume`（`@xsaved`）をマウントします。X の Cookie はこのホストのブラウザ（今は Zen）にだけあります。
 - **DB と検索とバックアップ（nixos-oci）**: pomu の `purposes` の `expose_services` と `serve_xsaved` が PostgreSQL と検索の門番を、`xsaved_web_resident` が検索の Web サーバーを、`xsaved_backup` が restic のバックアップを動かします。サーバーの `tweets/` は nixos-desktop から rsync で受け取った写しです。
 
 値は各ホストの `[[users]]` の直後にある `[users.xsaved]` に書きます（[nixos-desktop.toml](../../config/hosts/nixos-desktop.toml)、[nixos-oci.toml](../../config/hosts/nixos-oci.toml)）。この表のないユーザーについて xsaved が有効になるとエラーになります。DB の名前はサーバーの表の `database` だけに書き、nixos-desktop は接続先と一緒にそこから読みます。
@@ -44,7 +44,7 @@ sudo systemctl start home-pomu-.local-share-xsaved.mount
 echo <アカウント名> > ~/.local/share/xsaved/x-user
 ```
 
-いいねとブックマークの取得には Firefox のログイン情報（Cookie）を利用するため、あらかじめ Firefox 上で X にログインしておいてください。ブックマークはログイン中のアカウントから取得されます。
+いいねとブックマークの取得には、ブラウザのログイン情報（Cookie）を利用します。どのブラウザのプロファイルを読むかは、ホストの表 `[users.xsaved]` の `cookies_from_browser`（gallery-dl の `--cookies-from-browser` の値。既定は `firefox`）で決めます。nixos-desktop は Zen のプロファイル `firefox:/home/pomu/.config/zen/default` を読むので、Zen で X にログインしておいてください。ブラウザやプロファイルを変えたら、この値も変えます。ブックマークはログイン中のアカウントから取得されます。
 
 最初に `xsaved` を実行した際、uv が Python 本体と依存パッケージをデータディレクトリへ自動でダウンロードします。また、`ocr`、`embed`、`tag` を初めて実行する際には、ROCm 版 PyTorch など（数 GB 程度）もあわせてダウンロードされます。nixos-oci の検索サーバーは、初回の起動で aarch64 の CPU 版 PyTorch（`ml-cpu`）をダウンロードします。
 初回 `xsaved sync` の実行時はローカルにデータが存在しないため、いいね欄とブックマーク欄から、X の一覧で遡れる最古のポストまで取得します。

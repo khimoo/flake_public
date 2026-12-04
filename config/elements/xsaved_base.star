@@ -25,6 +25,9 @@ def public(user):
         # サーバーの表に database がないときの名前。collect_xsaved はサーバーの表から同じ規則で読む。
         "default_database": "xsaved",
         "check_mount": check_mount,
+        # gallery-dl の --cookies-from-browser に渡す値（例 "firefox:/home/pomu/.config/zen/default"）。
+        # 既定の "firefox" は ~/.mozilla/firefox の既定のプロファイルを読むので、X にログインしたブラウザが別なら表で指定する。
+        "cookies_from_browser": values.get("cookies_from_browser", "firefox"),
         "values": values,
         "ml_extra": ml_extra,
         "env_args": {
