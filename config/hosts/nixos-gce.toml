@@ -9,16 +9,7 @@ machine = "machine_nixos_gce"
 name = "pomu"
 purposes = [
   "expose_services",
-  "serve_xsaved",
-  "xsaved_web_resident",
   "etc_nixos_link",
   "auto_upgrade",
 ]
 admin = true
-
-# serve_xsaved を GCE に移したときに使う値。専用のデータディスクを持たないため data_subvolume は指定しない。
-[users.xsaved]
-database = "xsaved"
-web_port = 8765
-ml_extra = "ml-cpu"
-backup_repository = "rclone:gdrive:xsaved-backup"

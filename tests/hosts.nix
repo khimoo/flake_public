@@ -20,6 +20,8 @@ let
   wslSshConfig = wsl.environment.etc."ssh/ssh_config".text;
   gce = inputs.self.nixosConfigurations.nixos-gce.config;
   gceUser = gce.home-manager.users.pomu;
+  oci = inputs.self.nixosConfigurations.nixos-oci.config;
+  ociUser = oci.home-manager.users.pomu;
   desktopUser = inputs.self.nixosConfigurations.nixos-desktop.config.home-manager.users.pomu;
   desktopKeyd =
     inputs.self.nixosConfigurations.nixos-desktop.config.services.keyd.keyboards.default.settings;
@@ -74,12 +76,17 @@ let
     # 自分用サーバの Web UI は、名前（*.home.arpa）を自分へ向け、手元の Caddy から門番へ渡す。
     assert
       inputs.self.nixosConfigurations.nixos-desktop.config.services.caddy.virtualHosts."http://xsaved.home.arpa".extraConfig
-      == "reverse_proxy nixos-gce:8780\n";
+      == "reverse_proxy nixos-oci:8780\n";
     assert !(hasLauncher desktopUser "xsaved-web");
+    # 取得と計算はデスクトップの GPU で行い、DB は nixos-oci にある。
+    assert desktopUser.systemd.user.services ? xsaved-sync;
+    assert desktopUser.systemd.user.services ? xsaved-db-tunnel;
+    assert !inputs.self.nixosConfigurations.nixos-desktop.config.services.postgresql.enable;
+    assert builtins.elem "nofail"
+      inputs.self.nixosConfigurations.nixos-desktop.config.fileSystems."/home/pomu/.local/share/xsaved".options;
     # ビルドを引き受けるのは nixos-desktop 自身なので、ほかのホストへは任せず、キャッシュからの配備も使わない。
     assert !(hasLauncher desktopUser "cargo-remote-run");
     assert !(hasLauncher desktopUser "flake-deploy");
-    assert !(desktopUser.systemd.user.services ? xsaved-sync);
     assert inputs.self.nixosConfigurations.nixos-desktop.config.nix.buildMachines == [ ];
     # 個人フォルダの bind mount の元は、ユーザーごとのサービスがマウントの前に作る。元がないと起動が緊急モードで止まる。
     assert builtins.all
@@ -131,26 +138,34 @@ let
     assert gce.system.build ? diskoScript;
     assert gce.networking.firewall.enable;
     assert !gce.security.googleOsLogin.enable;
-    # serve_xsaved を引き受けていること（ビルドは nixos-desktop に戻した）。
-    assert hasLauncher gceUser "xsaved";
-    assert builtins.any (p: (p.pname or "") == "rsync") gceUser.home.packages;
-    assert builtins.elem "xsaved" gce.services.postgresql.ensureDatabases;
-    assert builtins.all (n: gceUser.systemd.user.services.${n}.Unit.X-SwitchMethod == "keep-old") [
-      "xsaved-sync"
-      "xsaved-process"
-      "xsaved-frames"
-    ];
-    assert gceUser.systemd.user.services.xsaved-web-server.Install.WantedBy == [ "default.target" ];
-    assert !(gceUser.systemd.user.sockets ? xsaved-web);
-    # xsaved の門番は、use_xsaved を選んだデスクトップとノート PC だけを通す。
-    assert lib.hasInfix "allow=nixos-desktop,nixos-spin713\n"
-      gce.services.caddy.virtualHosts."http://xsaved.home.arpa:8780".extraConfig;
+    # xsaved は nixos-oci に移した。
+    assert !(hasLauncher gceUser "xsaved");
+    assert !gce.services.postgresql.enable;
     # リモート flake の main から毎日自動更新し、バッチやリモートビルドを止めないよう自動再起動はしない。
     assert gce.system.autoUpgrade.enable;
     assert gce.system.autoUpgrade.flake == "github:khimoo/flake_public#nixos-gce";
     assert gce.system.autoUpgrade.dates == "03:00";
     assert !gce.system.autoUpgrade.allowReboot;
     "nixos-gce contracts passed";
+  ociContracts =
+    assert systemAssertionsHold oci;
+    assert oci.users.users.pomu.linger == true;
+    # クラウド VM には個人の全秘密（lan_ssh_key など）を配らない。読めるのは secrets/xsaved-backup.yaml だけにする。
+    assert !(hasLauncher ociUser "clone-repos");
+    assert !(lib.hasInfix "id_lan" (ociUser.home.activation.secrets.data or ""));
+    assert !(lib.hasInfix "secrets/secrets.yaml" (ociUser.home.activation.secrets.data or ""));
+    assert hasLauncher ociUser "xsaved";
+    assert builtins.elem "xsaved" oci.services.postgresql.ensureDatabases;
+    assert !(ociUser.systemd.user.services ? xsaved-sync);
+    assert ociUser.systemd.user.services.xsaved-web-server.Install.WantedBy == [ "default.target" ];
+    assert oci.services.openssh.settings.ClientAliveInterval == 30;
+    # xsaved の門番は、use_xsaved を選んだデスクトップとノート PC だけを通す。
+    assert lib.hasInfix "allow=nixos-desktop,nixos-spin713\n"
+      oci.services.caddy.virtualHosts."http://xsaved.home.arpa:8780".extraConfig;
+    # GitHub の main を自分でビルドして毎日更新し、自動では再起動しない。
+    assert oci.system.autoUpgrade.flake == "github:khimoo/flake_public#nixos-oci";
+    assert !oci.system.autoUpgrade.allowReboot;
+    "nixos-oci contracts passed";
 in
 {
   cargo-remote-run-contracts =
@@ -311,5 +326,17 @@ in
     })
     // {
       hosts = [ "nixos-gce" ];
+    };
+
+  oci-contracts =
+    (lib.lazyDerivation {
+      derivation = (
+        pkgs.runCommand "oci-contracts" { } ''
+          echo ${lib.escapeShellArg ociContracts} > "$out"
+        ''
+      );
+    })
+    // {
+      hosts = [ "nixos-oci" ];
     };
 }

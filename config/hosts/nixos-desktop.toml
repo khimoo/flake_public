@@ -39,6 +39,8 @@ purposes = [
   "restore_desktop_session",
   "use_aiboard",
   "use_xsaved",
+  "collect_xsaved",
+  "xsaved_data",
   "gh_oneshot_token",
   "remote_agent_dispatch",
   "oci_agent",
@@ -70,14 +72,11 @@ purposes = [
 ]
 admin = true
 
-# pomu が動かす xsaved（serve_xsaved）の値。
+# pomu が動かす xsaved の取得と計算（collect_xsaved）の値。DB は serve_xsaved のホストにある。
 [users.xsaved]
 data_subvolume = "@xsaved"
-database = "xsaved"
 hsa_override = "10.3.0"
-web_port = 8765
 check_mount = true
-backup_repository = "rclone:gdrive:xsaved-backup"
 
 [[users]]
 name = "mase"
