@@ -10,13 +10,13 @@ HID の入力形式、keyd のキーコード変換、Niri の XKB とショー�
 |----|------|------|-----------|
 | HID | 機器の申告を Linux のキー入力に変換。HHKB-BT の音量キーは HID-BPF で申告を補正 | [HHKB-BT 補正](../../packages/hhkb-bt-audio/) | HID の生レポートと evdev の比較 |
 | keyd | evdev レベルのキーコード変換 | `/etc/keyd/*.conf`（[keyd.star](../../config/elements/keyd.star) が集約） | `keyd monitor`, `keyd listen` |
-| xkb | レイアウトとシフトレベル（Shift / AltGr） | [xkb.star](../../config/elements/xkb.star) を正本とし、Niri（`generated.kdl`）と GDM（`services.xserver.xkb`）の両方が参照 | `xkbcli compile-keymap`, `xkbcli interactive-wayland` |
+| xkb | レイアウトとシフトレベル（Shift / AltGr） | [xkb.star](../../config/elements/xkb.star) を正本とし、Niri（`generated.kdl`）とログイン画面（`services.xserver.xkb` と `console.useXkbConfig`）の両方が参照 | `xkbcli compile-keymap`, `xkbcli interactive-wayland` |
 | コンポジタ / アプリ | Niri のショートカット、IME（fcitx5）、各アプリケーション | [config.kdl](../../modules/home-manager/gui/niri/config.kdl)、各アプリケーションの設定 | Niri の `Mod+?`、各アプリケーションの設定画面 |
 
 keyd は物理キーボードの入力を直接キャッチし、変換後のキーコードを `keyd virtual keyboard` という仮想デバイスとしてシステムへ流し直します。
 xkb に届くのは変換済みの結果のみであるため、XKB の配列図には keyd による変換内容は反映されません。
 
-XKB の既定配列 `us+altgr-intl` は [xkb.star](../../config/elements/xkb.star) が `layout = "us"` と `variant = "altgr-intl"` に分け、[niri_config.star](../../config/elements/niri_config.star)（`generated.kdl`）と [gdm.star](../../config/elements/gdm.star)（ログイン画面）へ供給します。右 Alt が AltGr になる配列です。例外ホストで配列を変える場合のみ [ホストの TOML](../../config/hosts/) に `xkb_layout` を指定します。コンポジタの割り当てと反映方法は [Niri](niri.md) を参照してください。
+XKB の既定配列 `us+altgr-intl` は [xkb.star](../../config/elements/xkb.star) が `layout = "us"` と `variant = "altgr-intl"` に分け、[niri_config.star](../../config/elements/niri_config.star)（`generated.kdl`）と [greetd.star](../../config/elements/greetd.star)（ログイン画面の仮想コンソール）へ供給します。右 Alt が AltGr になる配列です。例外ホストで配列を変える場合のみ [ホストの TOML](../../config/hosts/) に `xkb_layout` を指定します。コンポジタの割り当てと反映方法は [Niri](niri.md) を参照してください。
 
 例として、spin713 では Alt+Backspace で Delete が入力されますが、xkb 側にはその定義は存在しません。`/etc/keyd/internal.conf` の `[alt]` セクションに記述された `backspace=delete` が実際の挙動を定義しています。
 

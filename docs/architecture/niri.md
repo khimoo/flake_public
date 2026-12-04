@@ -3,11 +3,24 @@
 使い方: [Niri](../howtouse/niri.md) / [キーの変換](../howtouse/keyboard-layers.md)
 実装: [desktop.star](../../config/elements/desktop.star) / [niri_config.star](../../config/elements/niri_config.star) / [display_layout.star](../../config/elements/display_layout.star) / [quickshell_hub.star](../../config/elements/quickshell_hub.star) / [パッケージ](../../packages/niri/default.nix)
 
-## ログイン画面とアプリの共通サービスを残す
+## ログイン画面と共通サービスを GNOME から外す
 
-GDM をログイン画面に使い、ユーザーのセッションを Niri にする。GDM 自身が GNOME Shell などに依存するため、GNOME という名前のパッケージがクロージャにないことを受け入れ条件にしない。確認する境界は、GNOME のユーザーデスクトップ、拡張、GNOME Remote Desktop、独自 Mutter 置換が有効になっていないこと。
+ログイン画面は greetd の上の tuigreet（文字だけの画面）にし、ログインすると `niri-session` を起動する（[greetd.star](../../config/elements/greetd.star)）。セッションは Niri だけなので、tuigreet にセッションを選ばせない。仮想コンソールのキー配列は `console.useXkbConfig` で Niri と同じ XKB の配列にする。GDM は GNOME Shell と gnome-settings-daemon を連れてくるので使わない。
 
-画面共有には `xdg-desktop-portal-gnome` と GTK portal、認証情報には GNOME Keyring を残す。固定した [nixpkgs の Niri モジュール](https://github.com/NixOS/nixpkgs/blob/e21fec321d73511849707a7585e4ea155ee4bf40/nixos/modules/programs/wayland/niri.nix) がこの組を選ぶ。Secret Service を使う [Windows VM](windows-vm.md) の資格情報も同じ保管先を使うが、Niri での解錠とブラウザ認証・画面共有は実機確認が要る。
+Niri の外側で要る共通サービスは、GNOME セッションを前提にしない部品で揃える（[niri.star](../../config/elements/niri.star)、[niri-portals.nix](../../modules/nixos/niri-portals.nix)）。
+
+| 役割 | 部品 | 理由 |
+|---|---|---|
+| Secret Service | oo7（`services.oo7`） | `login` の PAM に入る `pam_oo7.so` が、認証時にパスワードを預かり、セッション開始時にユーザーの oo7-daemon のソケット（`$XDG_RUNTIME_DIR/oo7/pam.sock`）へ渡して解錠する。greetd の PAM は `login` を substack するので、tuigreet のログインでも解錠される。linger で daemon がログイン前から動いていても、同じソケットで解錠する。gnome-keyring の `~/.local/share/keyrings` の鍵束は、初めて解錠したときに oo7 の形式へ移し、元のファイルは消さずに `.migrated` の印を付ける（oo7 0.7.1 の `server/src/migration.rs`） |
+| SSH エージェント | OpenSSH の ssh-agent（`programs.ssh.startAgent`） | gnome-keyring を切ると、それに連動する gcr-ssh-agent も既定で無効になる。鍵は `ssh-add` で手で入れる |
+| polkit エージェント | soteria（`security.soteria`） | どのデスクトップでも動き、nixpkgs にユーザーユニットがある |
+| ファイル選択、画面共有、スクリーンショット | xdg-desktop-portal-cosmic | 固定した Niri が実装する `ext-image-copy-capture` で画面を取り込むので、Mutter 互換の D-Bus を使う GNOME の portal が要らない |
+| その他の portal | GTK の portal（既定）、Secret は oo7-portal | Settings（色の設定）、Access、Notification を GTK が受け持つ |
+| ファイラー | COSMIC Files（[cosmic_files.star](../../config/elements/cosmic_files.star)） | `inode/directory` の既定にし、`xdg-open` とハブの Files はこれで開く。`org.freedesktop.FileManager1` は登録しない。それを持つ cosmic-files-applet はデスクトップアイコンも描くからである。ブラウザの「フォルダーを開く」は親フォルダーを COSMIC Files で開き、ファイルは選択されない |
+
+nixpkgs 26.11 の `programs.niri` は `gnome-keyring` を `mkDefault` で有効にし、portal の組（`xdg-desktop-portal-gnome` と `Secret = gnome-keyring`）を `mkDefault` なしで書く（[nixpkgs ddb397f の niri.nix](https://github.com/NixOS/nixpkgs/blob/ddb397fda8b255035d717e1d2b9170f57a8edfc7/nixos/modules/programs/wayland/niri.nix)）。そのため gnome-keyring は明示して切り、portal の組は `mkForce` で置き換える。`useNautilus = false` で、GNOME の portal のファイル選択用に D-Bus へ登録される Nautilus も外す。
+
+COSMIC の portal で画面共有の映像が流れなかったときは、`xdg-desktop-portal-gnome` を `extraPortals` に戻し、`ScreenCast` だけを `gnome` にする（GNOME の portal は Niri の `org.gnome.Mutter.ScreenCast` を使う）。
 
 ## 常駐サービスとホーム設定の境界
 

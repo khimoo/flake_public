@@ -86,7 +86,7 @@ def user_config(user, niri):
         "logout": {
           "preferences": {
             // Vicinae 既定の loginctl terminate-session だと systemd --user 配下の niri.service が残り、
-            // 再ログイン時に niri-session が "A niri session is already running." で終了して GDM ログインループになる。
+            // 再ログイン時に niri-session が "A niri session is already running." で終了して ログイン画面に戻り続ける。
             "customProgram": "''', niri.package, '''/bin/niri msg action quit --skip-confirmation"
           }
         }

@@ -44,7 +44,7 @@ FreeRDP の `/sec:aad` で接続できると確かめられたら、NLA を戻�
 RDP のサインインでは PIN（Windows Hello）を使えない。
 上の Microsoft の資料では、Entra ID の認証を使わない RDP で Entra ID に参加した PC に使える資格情報は、パスワード、スマートカード、Windows Hello for Business の証明書信頼の三つである。最後のものは接続元も Entra ID に参加した Windows の場合に限られる。
 
-そこで、Windows のパスワードを打つ手間をなくすため、ユーザー名とパスワードを GNOME Keyring のログインキーリングに置き、ランチャーが FreeRDP に渡す。
+そこで、Windows のパスワードを打つ手間をなくすため、ユーザー名とパスワードを Secret Service のログインキーリング（Niri では oo7）に置き、ランチャーが FreeRDP に渡す。
 TLS で接続しているときに FreeRDP にユーザー名とパスワードの両方を渡すと、FreeRDP はクライアント情報の PDU に `INFO_AUTOLOGON` を立てて資格情報を送る（FreeRDP 3.31.1 の `libfreerdp/core/connection.c` と `info.c`）。
 Windows はこれを受け取ると、サインイン画面を出さずにサインインする。
 
@@ -55,7 +55,7 @@ FreeRDP は `/u:` の値を最初の `\` で区切り、前をドメイン、後
 この形は、FreeRDP の作者が NLA を切って Entra ID に参加した PC に入るときの形として勧めている（[Devolutions のフォーラム](https://forum.devolutions.net/topics/32024/how-do-you-rdplogon-to-a-azure-active-directory-aad-joined-system)）。
 Windows がこの形だけを受け付ける理由は確かめていない。
 
-Niri でも GNOME Keyring を Secret Service として残す。GDM ログインでの解錠と、SSH から起動した headless での利用可否は実機未確認。
+Niri の Secret Service は oo7 で、ログイン時に PAM で解錠する（[Niri のセッション](niri.md#ログイン画面と共通サービスを-gnome-から外す)）。tuigreet ログインでの解錠と、SSH から起動した headless での利用可否は実機未確認。
 
 キーリングには項目を二つ置き、属性 `service=windows-vm`、`vm=<windows_vm_domain>`、`field=user` または `field=password` で引く。
 ユーザー名もキーリングに置くのは、UPN を公開している repo に書かないためである。

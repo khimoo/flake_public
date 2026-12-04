@@ -82,7 +82,7 @@ exit node を使うことにしたら、`useRoutingFeatures = "client"` を足�
 
 外出中にデスクトップがサスペンドすると、tailnet からは起こせない。Wake-on-LAN は同じ LAN 内から送る必要があり、自宅に常時稼働の別機がないからだ。
 
-- `services.displayManager.gdm.autoSuspend = false`: GDM のログイン画面は既定で無操作時にサスペンドする。nixpkgs の `gdm.nix` によると、この設定が適用されるのはログイン画面だけだ。再起動後にログイン画面のまま放置された場合に備える
+- ログイン画面（greetd の tuigreet）は無操作でもサスペンドしないので、再起動後にログイン画面のまま放置されても眠らない
 - `stay_awake` は swayidle へ自動 suspend の無効化を寄与する。画面ロックと消灯、スリープ直前のロックは残す。手動でのサスペンドは妨げない
 
 停電後に電源を自動で入れるかどうかは BIOS の設定（AC 復電時の動作）で決まり、この repo の管理外だ。
@@ -92,7 +92,7 @@ exit node を使うことにしたら、`useRoutingFeatures = "client"` を足�
 `users.users.pomu.linger = true` で、OS の起動時から pomu のユーザーのサービスマネージャーを動かす。
 linger がないと、ユーザーの timer はログインするまで始まらない。再起動後にログイン画面のまま放置されると、`xsaved-sync` などの定期実行はユーザーがログインするまで止まり、`Persistent=true` の timer が逃した分もログインまで実行されない。
 
-linger にすると、pomu のユーザー timer はすべてログイン前から動く。xsaved の二つ、memex 系の rclone の同期、Quaderno の二つ（`quaderno-archive`、`quaderno-send`）、`mc-sync` は、どれもログイン時に解錠されるキーリングを使わないので、ログイン前でも同じように動く。
+linger にすると、pomu のユーザー timer はすべてログイン前から動く。xsaved の二つ、memex 系の rclone の同期、Quaderno の二つ（`quaderno-archive`、`quaderno-send`）、`mc-sync` は、どれもログイン時に解錠される Secret Service（oo7）を使わないので、ログイン前でも同じように動く。
 GPU のデバイス（`/dev/kfd`、`/dev/dri/renderD128`）は誰でも読み書きできる権限なので、`xsaved-process` もログインなしで GPU を使える。
 ログイン後に動かす必要のある timer（キーリングの秘密を使うものなど）を足すときは、ログイン前に失敗しないかを確かめる。
 
