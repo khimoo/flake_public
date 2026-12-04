@@ -432,6 +432,26 @@
         "type": "github"
       }
     },
+    "qml-overlay-compositor": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796385855,
+        "narHash": "sha256-ruB93J32Nb9psiWGZ4MaXXvw6Tn/rtJ49j7T6adhPTI=",
+        "ref": "refs/heads/main",
+        "rev": "3fc7117ec938f43ee55920ff0de8db645c68cbd3",
+        "revCount": 4,
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/qml-overlay-compositor"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/qml-overlay-compositor"
+      }
+    },
     "rnote": {
       "inputs": {
         "nixpkgs": "nixpkgs_4"
@@ -463,6 +483,7 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvirt": "nixvirt",
         "pstack-t3": "pstack-t3",
+        "qml-overlay-compositor": "qml-overlay-compositor",
         "rnote": "rnote",
         "rustowl": "rustowl",
         "skk-jisyo": "skk-jisyo",

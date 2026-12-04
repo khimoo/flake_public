@@ -3,13 +3,19 @@ import QtQuick.Controls.Basic as QQC
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import "Calc.js" as Calc
 
-PanelWindow {
+// ハブの中身。外枠のウィンドウは HubWindow（全画面の layer-shell）か HubFloatingWindow（通常のウィンドウ）が持つ。
+Item {
     id: hubWin
 
     required property var store
+    // トレイのメニューを出す位置の基準になる Quickshell のウィンドウ。
+    required property var hostWindow
+    // true のとき、ハブは常に開いたまま置かれ、閉じる操作は dismissRequested で外枠に任せる。
+    property bool embedded: false
+
+    signal dismissRequested()
 
     property bool hubOpen: false
     property int currentTab: 0 // 0:All, 1:Windows, 2:Files, 3:Clipboard, 4:Vault, 5:Notify
@@ -60,20 +66,34 @@ PanelWindow {
 
     readonly property var itemsModel: computeItems()
 
-    visible: hubOpen
-    color: "transparent"
+    Component.onCompleted: if (embedded) openHub()
 
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
+    // カードのウィンドウにはオーバーレイの開閉が伝わらない（Window.active も変わらない）ので、制御ソケットに問い合わせる。
+    property bool overlayVisible: !embedded
+    onOverlayVisibleChanged: if (overlayVisible && !wsProc.running) wsProc.running = true
+
+    Socket {
+        id: overlayControl
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/qml-overlay-compositor/control.sock"
+        onConnectionStateChanged: {
+            if (!connected) return;
+            write("status\n");
+            flush();
+        }
+        parser: SplitParser {
+            onRead: line => {
+                hubWin.overlayVisible = line === "visible";
+                overlayControl.connected = false;
+            }
+        }
     }
 
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.namespace: "quickshell-hub"
-    WlrLayershell.keyboardFocus: hubOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    Timer {
+        interval: 1000
+        running: hubWin.embedded
+        repeat: true
+        onTriggered: overlayControl.connected = true
+    }
 
     function openHub() {
         query = "";
@@ -93,6 +113,11 @@ PanelWindow {
     }
 
     function closeHub() {
+        if (embedded) {
+            openHub();
+            dismissRequested();
+            return;
+        }
         hubOpen = false;
         query = "";
         selectedIndex = 0;
@@ -532,28 +557,28 @@ PanelWindow {
             // tty の無いまま起動して即終了する。xdg-terminal-exec（terminal_exec.star）で端末に包んで開く。
             try {
                 if (entry.runInTerminal)
-                    Quickshell.execDetached({ command: ["xdg-terminal-exec", ...entry.command], workingDirectory: entry.workingDirectory });
+                    Launch.run({ command: ["xdg-terminal-exec", ...entry.command], workingDirectory: entry.workingDirectory });
                 else
-                    entry.execute();
+                    Launch.run({ command: [...entry.command], workingDirectory: entry.workingDirectory });
             } catch (e) {}
             closeHub();
         } else if (item.kind === "window") {
-            Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", String(item.payload)]);
+            Launch.run(["niri", "msg", "action", "focus-window", "--id", String(item.payload)]);
             closeHub();
         } else if (item.kind === "file") {
-            Quickshell.execDetached(["xdg-open", item.payload]);
+            Launch.run(["xdg-open", item.payload]);
             closeHub();
         } else if (item.kind === "clip") {
-            Quickshell.execDetached(["qs-hub-cliphist-copy", String(item.payload)]);
+            Launch.run(["qs-hub-cliphist-copy", String(item.payload)]);
             closeHub();
         } else if (item.kind === "vault") {
-            Quickshell.execDetached(["qs-hub-vault", "copy-pass", String(item.payload.id)]);
+            Launch.run(["qs-hub-vault", "copy-pass", String(item.payload.id)]);
             closeHub();
         } else if (item.kind === "calc") {
-            Quickshell.execDetached(["wl-copy", String(item.payload)]);
+            Launch.run(["wl-copy", String(item.payload)]);
             closeHub();
         } else if (item.kind === "web") {
-            Quickshell.execDetached(["qs-hub-web-search", String(item.payload)]);
+            Launch.run(["qs-hub-web-search", String(item.payload)]);
             closeHub();
         } else if (item.kind === "notify") {
             store.invokeDefault(item.payload);
@@ -564,18 +589,20 @@ PanelWindow {
     // 外クリックで閉じるための透明バックドロップ
     MouseArea {
         anchors.fill: parent
+        enabled: !hubWin.embedded
         onClicked: hubWin.closeHub()
     }
 
     // 中央フローティングカード（モデル B: 左右 2 カラム）
     Rectangle {
         id: card
-        anchors.centerIn: parent
+        anchors.centerIn: hubWin.embedded ? undefined : parent
+        anchors.fill: hubWin.embedded ? parent : undefined
         width: Math.min(880, parent.width - 48)
         height: Math.max(0, Math.min(Math.max(540, rightCol.preferredHeight || 0), parent.height - 48))
-        radius: Theme.radiusLarge
+        radius: hubWin.embedded ? 0 : Theme.radiusLarge
         color: Theme.base
-        border.width: 1
+        border.width: hubWin.embedded ? 0 : 1
         border.color: Theme.surface1
         clip: true
 
@@ -744,14 +771,14 @@ PanelWindow {
                                 } else if (hubWin.effectiveMode === "vault" && ctrl && event.key === Qt.Key_U) {
                                     var itU = hubWin.itemsModel[hubWin.selectedIndex];
                                     if (itU && itU.kind === "vault") {
-                                        Quickshell.execDetached(["qs-hub-vault", "copy-user", String(itU.payload.id)]);
+                                        Launch.run(["qs-hub-vault", "copy-user", String(itU.payload.id)]);
                                         hubWin.closeHub();
                                     }
                                     event.accepted = true;
                                 } else if (hubWin.effectiveMode === "vault" && ctrl && event.key === Qt.Key_T) {
                                     var itT = hubWin.itemsModel[hubWin.selectedIndex];
                                     if (itT && itT.kind === "vault") {
-                                        Quickshell.execDetached(["qs-hub-vault", "copy-totp", String(itT.payload.id)]);
+                                        Launch.run(["qs-hub-vault", "copy-totp", String(itT.payload.id)]);
                                         hubWin.closeHub();
                                     }
                                     event.accepted = true;
@@ -890,7 +917,7 @@ PanelWindow {
                             onClicked: {
                                 hubWin.vaultLoaded = false;
                                 hubWin.closeHub();
-                                Quickshell.execDetached(["qs-hub-vault", "unlock"]);
+                                Launch.run(["qs-hub-vault", "unlock"]);
                             }
 
                             Keys.onPressed: function(event) {
@@ -1004,7 +1031,7 @@ PanelWindow {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            Quickshell.execDetached(["qs-hub-vault", "copy-user", String(rowItem.modelData.payload.id)]);
+                                            Launch.run(["qs-hub-vault", "copy-user", String(rowItem.modelData.payload.id)]);
                                             hubWin.closeHub();
                                         }
                                     }
@@ -1026,7 +1053,7 @@ PanelWindow {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            Quickshell.execDetached(["qs-hub-vault", "copy-totp", String(rowItem.modelData.payload.id)]);
+                                            Launch.run(["qs-hub-vault", "copy-totp", String(rowItem.modelData.payload.id)]);
                                             hubWin.closeHub();
                                         }
                                     }
@@ -1114,8 +1141,8 @@ PanelWindow {
             // 右カラム: 時計・電池・WS・音量・明るさ・トレイ・電源（全要素が標準コントロール）
             RightColumn {
                 id: rightCol
-                hubWindow: hubWin
-                hubOpen: hubWin.hubOpen
+                hubWindow: hubWin.hostWindow
+                hubOpen: hubWin.hubOpen && hubWin.overlayVisible
                 workspaces: hubWin.workspaces
                 onRequestClose: hubWin.closeHub()
             }

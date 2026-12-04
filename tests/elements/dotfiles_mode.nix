@@ -60,6 +60,7 @@ in
             }
             check_link ${desktopUser.xdg.configFile."niri/config.kdl".source} /home/pomu/.local/state/dotfiles-mode/links/niri
             check_link ${desktopUser.xdg.configFile."quickshell/hub".source} /home/pomu/.local/state/dotfiles-mode/links/quickshell
+            check_link ${desktopUser.xdg.configFile."qml-overlay-compositor".source} /home/pomu/.local/state/dotfiles-mode/links/qml-overlay
             check_link ${desktopUser.xdg.configFile."kanshi".source} /home/pomu/.local/state/dotfiles-mode/links/kanshi
             check_link ${desktopUser.xdg.configFile."kitty/kitty.conf".source} /home/pomu/.local/state/dotfiles-mode/links/kitty
             check_link ${desktopUser.xdg.configFile."nvim".source} /home/pomu/.local/state/dotfiles-mode/links/nvim
@@ -86,8 +87,8 @@ in
                 for item in manifest["items"]:
                     assert os.path.exists(item["store"]), f"missing store path in closure: {item['store']}"
 
-            inspect_bin(sys.argv[1], ["niri", "quickshell", "kanshi", "kitty", "nvim"])
-            inspect_bin(sys.argv[2], ["niri", "quickshell", "kanshi", "kitty", "nvim"])
+            inspect_bin(sys.argv[1], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "nvim"])
+            inspect_bin(sys.argv[2], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "nvim"])
             inspect_bin(sys.argv[3], ["kitty", "nvim"])
             PY
             touch "$out"
@@ -99,7 +100,8 @@ in
         "neovim"
         "niri_config"
         "kitty"
-        "quickshell_hub"
+        "qml_overlay"
+        "quickshell_hub_base"
         "display_layout"
       ];
       hosts = [

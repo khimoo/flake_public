@@ -107,7 +107,7 @@ Rectangle {
     function runDevModeAction(args, restartsHub) {
         if (restartsHub) {
             requestClose();
-            Quickshell.execDetached(["dotfiles-mode"].concat(args));
+            Launch.run(["dotfiles-mode"].concat(args));
             return;
         }
         if (devModeActionProc.running) {
@@ -120,7 +120,7 @@ Rectangle {
     function setBrightness(pct) {
         var clamped = Math.max(1, Math.min(100, Math.round(pct)));
         brightnessPct = clamped;
-        Quickshell.execDetached(["brightnessctl", "--class=backlight", "set", clamped + "%"]);
+        Launch.run(["brightnessctl", "--class=backlight", "set", clamped + "%"]);
     }
 
     function clearPendingPower() {
@@ -133,13 +133,13 @@ Rectangle {
         if (immediate) {
             clearPendingPower();
             requestClose();
-            Quickshell.execDetached(cmd);
+            Launch.run(cmd);
             return;
         }
         if (pendingPowerId === id) {
             clearPendingPower();
             requestClose();
-            Quickshell.execDetached(cmd);
+            Launch.run(cmd);
         } else {
             pendingPowerId = id;
             pendingPowerLabel = label;
@@ -375,7 +375,7 @@ Rectangle {
                         padding: 0
 
                         onClicked: {
-                            Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", String(wsBtn.modelData.idx)]);
+                            Launch.run(["niri", "msg", "action", "focus-workspace", String(wsBtn.modelData.idx)]);
                             rightCol.requestClose();
                         }
 
@@ -434,7 +434,7 @@ Rectangle {
 
                     onClicked: {
                         rightCol.requestClose();
-                        Quickshell.execDetached(["kanshi-switch"]);
+                        Launch.run(["kanshi-switch"]);
                     }
 
                     Keys.onPressed: function(event) {
@@ -481,7 +481,7 @@ Rectangle {
                         padding: 0
 
                         onClicked: {
-                            Quickshell.execDetached(["kanshi-switch", dispBtn.modelData]);
+                            Launch.run(["kanshi-switch", dispBtn.modelData]);
                             rightCol.requestClose();
                         }
 
@@ -523,7 +523,7 @@ Rectangle {
 
                     onClicked: {
                         rightCol.requestClose();
-                        Quickshell.execDetached(["kanshi-switch", "--create"]);
+                        Launch.run(["kanshi-switch", "--create"]);
                     }
 
                     Keys.onPressed: function(event) {
@@ -606,7 +606,7 @@ Rectangle {
 
                     onClicked: {
                         rightCol.requestClose();
-                        Quickshell.execDetached(["pwvucontrol"]);
+                        Launch.run(["pwvucontrol"]);
                     }
 
                     Keys.onPressed: function(event) {

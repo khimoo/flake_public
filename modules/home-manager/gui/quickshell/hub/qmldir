@@ -1,5 +1,10 @@
 singleton Theme 1.0 Theme.qml
+singleton Launch 1.0 Launch.qml
 NotificationStore 1.0 NotificationStore.qml
 NotificationPopups 1.0 NotificationPopups.qml
+NotificationBridge 1.0 NotificationBridge.qml
+NotificationMirror 1.0 NotificationMirror.qml
 RightColumn 1.0 RightColumn.qml
+HubContent 1.0 HubContent.qml
 HubWindow 1.0 HubWindow.qml
+HubFloatingWindow 1.0 HubFloatingWindow.qml

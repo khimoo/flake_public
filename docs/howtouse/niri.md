@@ -12,7 +12,7 @@
 | キー | 操作 |
 |---|---|
 | `Mod+Return` | 端末（kitty）を開く。開く端末は [terminal_exec.star](../../config/elements/terminal_exec.star) が `xdg-terminal-exec` の設定として決める |
-| `Super` 単押し / `Mod+D` | Quickshell スタートメニュー兼通知ハブを開く（安全策として `Mod+D` も併設） |
+| `Super` 単押し / `Mod+D` | ハブとアプリのカードを並べた[オーバーレイ](overlay.md)を開閉する（安全策として `Mod+D` も併設） |
 | `Mod+H/J/K/L` | モニター内のフォーカスを動かす（左右＝列、上下＝列内ウィンドウ / ワークスペース） |
 | `Mod+Shift+H/J/K/L` | モニター内でウィンドウ・列を動かす（左右＝列の並び替え、上下＝列内移動 / ワークスペース移動） |
 | `Mod+Ctrl+H/J/K/L` | モニター間でフォーカスを動かす |
@@ -31,23 +31,23 @@
 | `Mod+Escape` | アプリによるショートカットの抑止を切り替える |
 | `Mod+Shift+Slash` | キー操作の一覧を開く |
 
-常駐バーは置かず、普段は作業ウィンドウだけを表示します。`Super` 単押し（Niri のリリースバインド）または `Mod+D` で 2 カラムのスタートメニューが開き、`Tab` / `Shift+Tab` で画面上の全ボタン・スライダーへフォーカス移動できます（タブバーにフォーカスがある状態で `←` / `→` により `All` / `Windows` / `Files` / `Clipboard` / `Vault` / `Notify` を切替）。左カラムではプレフィックス（`@` Vault / `/` Files / `:` Clipboard / `?` Zen Browser Web 検索 / `=` 電卓）、右カラムでは時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ（`nm-applet` / `blueman-applet` / TwinDesk 等）・電源ボタン（ロック以外は 2 回クリック確認）を操作します。Bitwarden（`Vault`）の `~/.config/rbw/config.json` は `secrets/secrets.yaml` の `rbw_config` から `switch` 時に復号配置されるため、新しいマシンでは初回のみ `rbw register`（Bitwarden Web Vault の API キー登録）と `rbw sync` を実行してください。`Files` は `~/.config/user-dirs.dirs` に登録されたホーム配下のフォルダ（デスクトップ・ダウンロード・ドキュメント・画像など）だけを検索し、ホーム直下やその他のフォルダは対象にしません。選んだフォルダーは COSMIC Files で開きます。`.desktop` に `Terminal=true` と書かれたアプリ（yazi・btop など）は、`xdg-terminal-exec` が開く端末（kitty）の中で起動します。
+## ハブ
 
-ハブのショートカットは、`qs-hub-toggle` から常駐ハブのユーザー専用ソケットへ開閉指示を送ります。ソケットがない旧設定では従来の `qs -c hub ipc call hub toggle` を使います。検索欄へフォーカスを移すタイミングは変わりません。
+常駐バーは置かず、普段は作業ウィンドウだけを表示します。`Super` 単押し（Niri のリリースバインド）または `Mod+D` で開く[オーバーレイ](overlay.md)に、2 カラムのスタートメニューがカードとして並び、`Tab` / `Shift+Tab` で画面上の全ボタン・スライダーへフォーカス移動できます（タブバーにフォーカスがある状態で `←` / `→` により `All` / `Windows` / `Files` / `Clipboard` / `Vault` / `Notify` を切替）。左カラムではプレフィックス（`@` Vault / `/` Files / `:` Clipboard / `?` Zen Browser Web 検索 / `=` 電卓）、右カラムでは時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ（`nm-applet` / `blueman-applet` / TwinDesk 等）・電源ボタン（ロック以外は 2 回クリック確認）を操作します。Bitwarden（`Vault`）の `~/.config/rbw/config.json` は `secrets/secrets.yaml` の `rbw_config` から `switch` 時に復号配置されるため、新しいマシンでは初回のみ `rbw register`（Bitwarden Web Vault の API キー登録）と `rbw sync` を実行してください。`Files` は `~/.config/user-dirs.dirs` に登録されたホーム配下のフォルダ（デスクトップ・ダウンロード・ドキュメント・画像など）だけを検索し、ホーム直下やその他のフォルダは対象にしません。選んだフォルダーは COSMIC Files で開きます。`.desktop` に `Terminal=true` と書かれたアプリ（yazi・btop など）は、`xdg-terminal-exec` が開く端末（kitty）の中で起動します。
 
-右カラムのワークスペース一覧はハブを開いたときに更新します。開いているウィンドウは `Windows` タブか `All` の文字検索で、クリップボード履歴は `Clipboard` タブか `:` で、必要になったときに読み込みます。
+右カラムのワークスペース一覧は、オーバーレイを開いてから1秒以内に更新します。開いているウィンドウは `Windows` タブか `All` の文字検索で、クリップボード履歴は `Clipboard` タブか `:` で、必要になったときに読み込みます。
 
 ## 次のログインでウィンドウを復元する
 
 `nixos-desktop` で [restore_desktop_session](../../config/elements/restore_desktop_session.star) を選んだユーザーには、ローカルの Niri ログインで `nirinit` が動きます。ウィンドウのワークスペースとサイズを30秒おきに保存し、次のログインで開き直します。ログアウト直前に強制保存はしないので、最後の保存以降の変更は戻りません。ブラウザーのタブや端末で実行中のコマンドは `nirinit` の保存対象ではありません。復元時は設定またはインストール済みの `.desktop` から起動コマンドを探します。
 
-ログイン時は、標準版の `nirinit` を起動する前に `session.json` を読みます。付箋と Thunderbird のうち、保存にないアプリだけ通常どおり開き、保存にあるアプリの起動と配置は `nirinit` に任せます。保存にあるアプリの復元が失敗しても自動では起動し直しません。Discord・Slack などのトレイ／最小化用自動起動は従来どおりです。
+ログイン時は、標準版の `nirinit` を起動する前に `session.json` を読みます。付箋、Thunderbird、Discord はオーバーレイのカードとして起動するので、`nirinit` は復元しません。Slack などのトレイ／最小化用自動起動は `nirinit` に任せず、通常どおり起動します。
 
 `journalctl --user -b -u nirinit.service` で復元と起動のログを確認できます。前回の配置を破棄するときは、ログイン中の定期保存でファイルが作り直されないよう `systemctl --user stop nirinit.service` を実行してから `${XDG_DATA_HOME:-$HOME/.local/share}/nirinit/session.json` を削除します。
 
 ## 設定を変更する
 
-[ホームの config.kdl](../../modules/home-manager/gui/niri/config.kdl) と [Quickshell ハブの QML](../../modules/home-manager/gui/quickshell/hub/) は、既定で Nix store を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
+[ホームの config.kdl](../../modules/home-manager/gui/niri/config.kdl) と [Quickshell ハブの QML](../../modules/home-manager/gui/quickshell/hub/) は、既定で Nix store を参照します。オーバーレイの `shell.qml` は [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
 
 XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、フローティング一括退避、2-in-1 画面回転など）は [niri_config.star](../../config/elements/niri_config.star) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
 
@@ -80,8 +80,8 @@ Dev モード ON 中の誤編集は Git で該当ファイルを復元するか�
 niri validate
 niri msg outputs
 niri msg windows
-systemctl --user status niri.service quickshell-hub.service cliphist-watch.service swayidle.service kanshi.service
-journalctl --user -b -u niri.service -u quickshell-hub.service -u cliphist-watch.service -u swayidle.service -u kanshi.service
+systemctl --user status niri.service qml-overlay-compositor.service quickshell-notifications.service cliphist-watch.service swayidle.service kanshi.service
+journalctl --user -b -u niri.service -u qml-overlay-compositor.service -u quickshell-notifications.service -u cliphist-watch.service -u swayidle.service -u kanshi.service
 ```
 
 ログイン・ログアウトし、端末、スタートメニュー（`Super` 単押し・`Mod+D`・各タブ・`@` Bitwarden・`=` 電卓・`?` Web 検索）、通知ポップアップとクリック移動、トレイ、画面ロックと解錠、polkit 認証（soteria）、ファイル選択ダイアログと画面共有（COSMIC の portal）、COSMIC Files、Xwayland アプリを確認します。
@@ -90,7 +90,7 @@ spin713 ではタッチとペンの座標、回転、タブレットモード、
 
 Super の操作は次の順に確認します。
 
-1. `Super` を単押しし、ハブが開くことを確かめます。もう一度押し、閉じることを確かめます。
-2. `Super` を押したまま `H` を押して離し、ハブが開かないことを確かめます。
-3. Windows VM にフォーカスして `Super` を単押しし、ホストのハブが開くことを確かめます。
+1. `Super` を単押しし、オーバーレイが開くことを確かめます。もう一度押し、閉じることを確かめます。
+2. `Super` を押したまま `H` を押して離し、オーバーレイが開かないことを確かめます。
+3. Windows VM にフォーカスして `Super` を単押しし、ホストのオーバーレイが開くことを確かめます。
 4. Windows VM で右 Alt を単押ししてから `Super` を単押しし、Windows のスタートメニューが開くことを確かめます。

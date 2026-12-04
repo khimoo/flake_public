@@ -67,6 +67,13 @@
       url = "github:InukaAsith/TwinDesk/v3.2.1";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
+    # GitHub に公開するまでは手元の checkout のコミット済みの内容を読む。このホストの外では取得できない。
+    # 公開後は url を "github:khimoo/qml-overlay-compositor" に替えて `nix flake update qml-overlay-compositor` する。
+    # nixpkgs を揃えるのは、オーバーレイの中で起動する Quickshell に本体の Qt のプラグインのパスが引き継がれるため。
+    qml-overlay-compositor = {
+      url = "git+file:///home/pomu/sagyo/qml-overlay-compositor";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
