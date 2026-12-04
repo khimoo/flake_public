@@ -14,7 +14,7 @@ database = "xsaved_alice"
 
 [[users]]
 name = "bob"
-purposes = ["serve_xsaved", "xsaved_web_socket"]
+purposes = ["serve_xsaved"]
 
 [users.xsaved]
 database = "xsaved_bob"

@@ -14,8 +14,17 @@
 # docs/howtouse/private-repo-clone.md を参照。
 keys:
   - &deploy age16afyxp6j00p54nfuzgrxheagxplvghwj34jcllq0xshq500w2p9snzmasf
+  # nixos-oci（Oracle Cloud の VM）専用。秘密鍵は nixos-oci の ~/.config/sops/age/keys.txt にだけある。
+  # クラウドの VM には secrets/secrets.yaml（自宅へ入る lan_ssh_key など）を読ませないので、xsaved-backup.yaml だけに使う。
+  - &oci age19k0365cg9ttz23jcmqqumrtrpdrruunvs30e22e59ds9yvcks99qswm2c3
 
 creation_rules:
+  # sops は最初に一致した規則を使うので、汎用の規則より前に置く。
+  - path_regex: secrets/xsaved-backup\.yaml$
+    key_groups:
+      - age:
+          - *deploy
+          - *oci
   - path_regex: secrets/[^/]+\.(yaml|json|env|ini)$
     key_groups:
       - age:

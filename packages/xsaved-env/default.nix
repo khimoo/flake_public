@@ -8,6 +8,12 @@
   gallery-dl,
   dataDir,
   database,
+  # null なら、このホストの PostgreSQL（/run/postgresql）に接続する。名前を渡すと、ssh が転送した
+  # $XDG_RUNTIME_DIR/<名前> のソケットに接続する（DB がほかのホストにある）。
+  databaseRuntimeDir ? null,
+  # DB に書く前に tweets/ をほかのホストへ写すコマンドと、消したファイルを写しからも消すコマンド。
+  publish ? null,
+  unpublish ? null,
   # dataDir が nofail でマウントする subvol のときだけ、マウントを確かめる。
   checkMount ? true,
   # GPU を使う計算を、ほかの実行と順番にするためのロックファイル（ホストで共有する）。
@@ -50,16 +56,17 @@ buildFHSEnv {
     export SSL_CERT_FILE="''${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
     export HF_HOME=${lib.escapeShellArg "${dataDir}/huggingface"}
     export XSAVED_DATA_DIR=${lib.escapeShellArg "${dataDir}/tweets"}
-    export XSAVED_DATABASE_URL=${lib.escapeShellArg "host=/run/postgresql dbname=${database}"}
+    ${
+      if databaseRuntimeDir == null then
+        ''export XSAVED_DATABASE_URL=${lib.escapeShellArg "host=/run/postgresql dbname=${database}"}''
+      else
+        ''export XSAVED_DATABASE_URL="host=''${XDG_RUNTIME_DIR:?}/"${lib.escapeShellArg "${databaseRuntimeDir} dbname=${database}"}''
+    }
+    ${lib.optionalString (publish != null) "export XSAVED_PUBLISH=${lib.escapeShellArg publish}"}
+    ${lib.optionalString (unpublish != null) "export XSAVED_UNPUBLISH=${lib.escapeShellArg unpublish}"}
     export XSAVED_GALLERY_DL=${lib.escapeShellArg (lib.getExe gallery-dl)}
     export XSAVED_ML_EXTRA=${lib.escapeShellArg mlExtra}
-    ${lib.optionalString (gpuLock != null) ''
-      if [ -z "''${XSAVED_NO_GPU_LOCK:-}" ]; then
-        export XSAVED_GPU_LOCK=${lib.escapeShellArg gpuLock}
-      else
-        unset XSAVED_GPU_LOCK
-      fi
-    ''}
+    ${lib.optionalString (gpuLock != null) "export XSAVED_GPU_LOCK=${lib.escapeShellArg gpuLock}"}
     # アカウント名は公開リポジトリに書かないので、データディレクトリのファイルから読む。
     if [ -z "''${XSAVED_X_USER:-}" ] && [ -r ${lib.escapeShellArg "${dataDir}/x-user"} ]; then
       XSAVED_X_USER=$(< ${lib.escapeShellArg "${dataDir}/x-user"})

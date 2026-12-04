@@ -4,10 +4,10 @@ timezone = "Asia/Tokyo"
 hostname = "test-xsaved"
 machine = "machine_nixos_gce"
 
-
+# DB と検索とバックアップの側。実在のサービス提供ホストと重複しないよう expose_services は含めない。
 [[users]]
 name = "alice"
-purposes = ["serve_xsaved", "xsaved_web_resident", "etc_nixos_link"]
+purposes = ["serve_xsaved", "xsaved_web_resident", "xsaved_backup", "etc_nixos_link"]
 
 [users.xsaved]
 database = "xsaved_alice"

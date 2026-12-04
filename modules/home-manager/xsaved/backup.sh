@@ -7,9 +7,9 @@ if [ "$XSAVED_CHECK_MOUNT" = true ]; then
   fi
 fi
 
-# 取得や計算が書き込んでいる途中で写すと、データベースのダンプとファイルが別の時点の状態になる。
-# 書き込んでいるサブコマンドが終わるのを待ち、写し終えるまで新しく始めさせない。
-exec 9>"${XDG_RUNTIME_DIR:?}/xsaved-write.lock"
+# collect_xsaved のホストは、DB に行を書く前にファイルを送り、送るあいだこのロックを取る。ダンプを先に取れば、
+# ダンプにある行のファイルはすでに届いている。ロックを持つあいだは、写す途中でファイルが入れ替わらない。
+exec 9>"$XSAVED_LOCK"
 flock 9
 
 # OCR と埋め込みの結果も入るので、データベースは丸ごと写す。復元すれば計算し直さずに済む。
@@ -34,4 +34,6 @@ if [ -d "$data/huggingface/hub" ]; then paths+=("$data/huggingface/hub"); fi
 restic cat config >/dev/null 2>&1 || restic init
 restic backup --tag xsaved "${paths[@]}"
 flock --unlock 9
+# collect_xsaved のホストの xsaved-process が、この時刻で古いバックアップに気づく。
+date +%s >"$data/backup/last-success"
 restic forget --tag xsaved --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
