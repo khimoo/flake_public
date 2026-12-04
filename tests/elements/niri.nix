@@ -33,8 +33,13 @@ in
         in
         assert systemAssertionsHold host;
         assert host.programs.niri.enable;
-        assert host.services.displayManager.gdm.enable;
-        assert host.services.displayManager.defaultSession == "niri";
+        # ログイン画面は greetd の tuigreet。GDM と X サーバーは動かさない。
+        assert host.services.greetd.enable;
+        assert lib.hasInfix "/bin/tuigreet " host.services.greetd.settings.default_session.command;
+        assert lib.hasSuffix "--cmd niri-session" host.services.greetd.settings.default_session.command;
+        assert !host.services.displayManager.gdm.enable;
+        assert !host.services.xserver.enable;
+        assert host.console.useXkbConfig;
         assert host.services.xserver.xkb.layout == "us";
         assert host.services.xserver.xkb.variant == "altgr-intl";
         assert host.services.keyd.enable;
@@ -98,15 +103,46 @@ in
         assert builtins.any (p: (p.pname or "") == "rbw") host.environment.systemPackages;
         assert builtins.any (p: (p.pname or "") == "pinentry-qt") host.environment.systemPackages;
         assert builtins.any (p: (p.pname or "") == "fd") host.environment.systemPackages;
-        assert host.systemd.user.services ? polkit-gnome-authentication-agent-1;
+        # GNOME の部品の代わりに、polkit は soteria、Secret Service は oo7、SSH エージェントは OpenSSH を使う。
+        assert host.security.soteria.enable;
+        assert !(host.systemd.user.services ? polkit-gnome-authentication-agent-1);
         assert host.security.wrappers.pkexec.enable;
-        assert host.services.gnome.gnome-keyring.enable;
+        assert host.services.oo7.enable;
+        assert !host.services.gnome.gnome-keyring.enable;
+        assert lib.hasInfix "pam_oo7.so" host.security.pam.services.login.text;
+        assert lib.hasInfix "substack login" host.security.pam.services.greetd.text;
+        assert host.programs.ssh.startAgent;
+        assert !host.services.gnome.gcr-ssh-agent.enable;
+        assert !host.programs.niri.useNautilus;
+        assert !(builtins.any (
+          p:
+          builtins.elem (lib.getName p) [
+            "nautilus"
+            "gdm"
+            "gnome-keyring"
+          ]
+        ) host.services.dbus.packages);
+        assert
+          lib.sort lib.lessThan (map lib.getName host.xdg.portal.extraPortals) == [
+            "oo7-portal"
+            "xdg-desktop-portal-cosmic"
+            "xdg-desktop-portal-gtk"
+          ];
+        assert host.xdg.portal.config.niri == {
+          default = "gtk";
+          "org.freedesktop.impl.portal.FileChooser" = "cosmic";
+          "org.freedesktop.impl.portal.ScreenCast" = "cosmic";
+          "org.freedesktop.impl.portal.Screenshot" = "cosmic";
+          "org.freedesktop.impl.portal.Secret" = "oo7-portal";
+        };
+        assert alice.xdg.mimeApps.defaultApplications."inode/directory" == [
+          "com.system76.CosmicFiles.desktop"
+        ];
         # stay_awake があるので、swayidle は自動 suspend を持たず、ロックと消灯だけを行う。
         assert
           !(lib.hasInfix "systemctl suspend" host.systemd.user.services.swayidle.serviceConfig.ExecStart);
         assert lib.hasInfix "before-sleep" host.systemd.user.services.swayidle.serviceConfig.ExecStart;
         assert lib.hasInfix " lock '" host.systemd.user.services.swayidle.serviceConfig.ExecStart;
-        assert !host.services.displayManager.gdm.autoSuspend;
         assert !(host.systemd.user.services ? vicinae);
         assert lib.hasInfix ''Mod+Ctrl+V { spawn "niri-toggle-floating"; }'' generated;
         assert builtins.any (p: (p.name or "") == "niri-toggle-floating") host.environment.systemPackages;
@@ -135,11 +171,12 @@ in
         "audio_controls"
         "blueman_applet"
         "checkout"
+        "cosmic_files"
         "desktop"
         "desktop_appearance"
         "display_layout"
         "dotfiles_mode"
-        "gdm"
+        "greetd"
         "gui"
         "keyd"
         "kitty"

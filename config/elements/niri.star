@@ -6,28 +6,26 @@ def public():
 
 # XDG Autostart（gui_apps と twindesk の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
 # systemd が実行する。dex を足すと同じアプリが二重に起動するので入れない。
+# GNOME の部品（Nautilus、xdg-desktop-portal-gnome、gnome-keyring、polkit-gnome）は使わない。
+# portal の組は niri-portals.nix が決める（programs.niri の既定を上書きするため mkForce が要り、Nix で書く）。
 def config():
     return {"nixos": {
         "programs.niri.enable": True,
         "programs.niri.package": repoPkg("packages/niri"),
+        # programs.niri は既定で Nautilus を D-Bus にだけ登録する（xdg-desktop-portal-gnome のファイル選択用）。
+        # ファイル選択は COSMIC の portal に任せるので外す。
+        "programs.niri.useNautilus": False,
         # X11 のアプリを動かす。programs.niri は Xwayland を用意しない。
         "environment.systemPackages": [pkg("xwayland-satellite")],
-        # 画面共有の portal（xdg-desktop-portal-gnome）が使う Secret Service と、Windows VM の認証情報の保管先。
-        "services.gnome.gnome-keyring.enable": True,
         # 端末や AI エージェントからの root 操作に pkexec を使う。既定では setuid の wrapper が作られない。
         "security.polkit.enablePkexecWrapper": True,
-        # polkit の認証画面を出すエージェント。polkit 本体は programs.niri が有効にするが、エージェントは入らない。
-        "systemd.user.services.polkit-gnome-authentication-agent-1": {
-            "description": "polkit authentication agent",
-            "wantedBy": ["graphical-session.target"],
-            "wants": ["graphical-session.target"],
-            "after": ["graphical-session.target"],
-            "serviceConfig": {
-                "Type": "simple",
-                "ExecStart": concat(pkg("polkit_gnome"), "/libexec/polkit-gnome-authentication-agent-1"),
-                "Restart": "on-failure",
-                "RestartSec": 1,
-                "TimeoutStopSec": 10,
-            },
-        },
-    }}
+        # Secret Service。ブラウザと Electron アプリの暗号化鍵、gh のトークン、Windows VM の認証情報の保管先。
+        # ログイン時に PAM（login）で解錠し、gnome-keyring が残した ~/.local/share/keyrings を初回に移行する。
+        "services.oo7.enable": True,
+        # programs.niri が mkDefault で有効にする。oo7 と同じ D-Bus 名を取り合うので切る。
+        "services.gnome.gnome-keyring.enable": False,
+        # gnome-keyring を切ると gcr-ssh-agent も既定で無効になるので、SSH エージェントは OpenSSH のものを使う。
+        "programs.ssh.startAgent": True,
+        # polkit の認証画面を出すエージェント。programs.niri はエージェントを入れない。
+        "security.soteria.enable": True,
+    }, "nixos_imports": [repoModule("modules/nixos/niri-portals.nix")]}
