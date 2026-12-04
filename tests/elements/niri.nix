@@ -112,6 +112,7 @@ in
         assert lib.hasInfix "pam_oo7.so" host.security.pam.services.login.text;
         assert lib.hasInfix "substack login" host.security.pam.services.greetd.text;
         assert host.programs.ssh.startAgent;
+        assert lib.hasInfix "Host *\n  AddKeysToAgent yes\n" host.programs.ssh.extraConfig;
         assert !host.services.gnome.gcr-ssh-agent.enable;
         assert !host.programs.niri.useNautilus;
         assert !(builtins.any (

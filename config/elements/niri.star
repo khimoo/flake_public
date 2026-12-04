@@ -26,6 +26,10 @@ def config():
         "services.gnome.gnome-keyring.enable": False,
         # gnome-keyring を切ると gcr-ssh-agent も既定で無効になるので、SSH エージェントは OpenSSH のものを使う。
         "programs.ssh.startAgent": True,
+        # 起動直後のエージェントは空なので、ssh が鍵を初めて使ったときにエージェントへ入れる。
+        # sudo は SSH_AUTH_SOCK を引き継ぐ（machine_base.star）ので、root の ssh もこの鍵を使える。
+        # 他の element の Host ブロックの後ろに連結されても全ホストに効くよう、Host * に書く。
+        "programs.ssh.extraConfig": "Host *\n  AddKeysToAgent yes\n",
         # polkit の認証画面を出すエージェント。programs.niri はエージェントを入れない。
         "security.soteria.enable": True,
     }, "nixos_imports": [repoModule("modules/nixos/niri-portals.nix")]}

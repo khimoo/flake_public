@@ -7,7 +7,7 @@
 
 ## ログインと操作
 
-ログイン画面（tuigreet）でユーザー名とパスワードを入れると、Niri のセッションに入ります。前回のユーザー名は入力済みです。ログインすると Secret Service（oo7）の鍵束が解錠されます。SSH の鍵は OpenSSH の ssh-agent に `ssh-add` で入れます。`Mod` は Super キーです。
+ログイン画面（tuigreet）でユーザー名とパスワードを入れると、Niri のセッションに入ります。前回のユーザー名は入力済みです。ログインすると Secret Service（oo7）の鍵束が解錠されます。SSH の鍵は、ssh が初めて使ったときに OpenSSH の ssh-agent へ自動で入ります（`AddKeysToAgent yes`）。`Mod` は Super キーです。
 
 | キー | 操作 |
 |---|---|

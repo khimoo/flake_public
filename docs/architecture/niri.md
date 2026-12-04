@@ -12,7 +12,7 @@ Niri の外側で要る共通サービスは、GNOME セッションを前提に
 | 役割 | 部品 | 理由 |
 |---|---|---|
 | Secret Service | oo7（`services.oo7`） | `login` の PAM に入る `pam_oo7.so` が、認証時にパスワードを預かり、セッション開始時にユーザーの oo7-daemon のソケット（`$XDG_RUNTIME_DIR/oo7/pam.sock`）へ渡して解錠する。greetd の PAM は `login` を substack するので、tuigreet のログインでも解錠される。linger で daemon がログイン前から動いていても、同じソケットで解錠する。gnome-keyring の `~/.local/share/keyrings` の鍵束は、初めて解錠したときに oo7 の形式へ移し、元のファイルは消さずに `.migrated` の印を付ける（oo7 0.7.1 の `server/src/migration.rs`） |
-| SSH エージェント | OpenSSH の ssh-agent（`programs.ssh.startAgent`） | gnome-keyring を切ると、それに連動する gcr-ssh-agent も既定で無効になる。鍵は `ssh-add` で手で入れる |
+| SSH エージェント | OpenSSH の ssh-agent（`programs.ssh.startAgent`） | gnome-keyring を切ると、それに連動する gcr-ssh-agent も既定で無効になる。`AddKeysToAgent yes`（`Host *`）で、ssh が鍵を初めて使ったときにエージェントへ入る |
 | polkit エージェント | soteria（`security.soteria`） | どのデスクトップでも動き、nixpkgs にユーザーユニットがある |
 | ファイル選択、画面共有、スクリーンショット | xdg-desktop-portal-cosmic | 固定した Niri が実装する `ext-image-copy-capture` で画面を取り込むので、Mutter 互換の D-Bus を使う GNOME の portal が要らない |
 | その他の portal | GTK の portal（既定）、Secret は oo7-portal | Settings（色の設定）、Access、Notification を GTK が受け持つ |
