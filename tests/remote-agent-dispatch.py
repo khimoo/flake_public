@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -13,9 +15,11 @@ import urllib.request
 from contextlib import redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 
-SCRIPT_PATH = Path(__file__).resolve().parent.parent / "modules/home-manager/dev/remote-agent-dispatch.py"
+SCRIPT_PATH = Path(os.environ.get("DISPATCH_UNDER_TEST", Path(__file__).resolve().parent.parent /
+                                  "modules/home-manager/dev/remote-agent-dispatch.py"))
 SPEC = importlib.util.spec_from_file_location("remote_agent_dispatch", SCRIPT_PATH)
 MOD = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
@@ -52,6 +56,8 @@ class RemoteAgentDispatchTests(unittest.TestCase):
             env = {
                 "REMOTE_AGENT_REPO_ROOT": str(root),
                 "REMOTE_AGENT_STATE_DIR": str(state),
+                "CLAUDE_CONFIG_DIR": str(tmp_path),
+                "PATH": str(tmp_path),  # 実機の認証状態・CLI を使わない。
             }
             server = ThreadingHTTPServer(("127.0.0.1", 0), MOD.make_http_handler(env))
             port = server.server_address[1]
@@ -86,6 +92,9 @@ class RemoteAgentDispatchTests(unittest.TestCase):
                     data = json.loads(resp.read().decode("utf-8"))
                 self.assertTrue(data["ok"])
                 self.assertEqual(data["repos"], ["demo"])
+                self.assertEqual(set(data["quotas"]), {"claude", "codex", "agy"})
+                for quota in data["quotas"].values():
+                    self.assertEqual(quota["note"], "quota source is missing")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -126,6 +135,84 @@ class RemoteAgentDispatchTests(unittest.TestCase):
             rc = MOD.dispatch(["rm", "-rf", "/"], {})
         self.assertEqual(rc, 2)
         self.assertIn("command not allowed", buf.getvalue())
+
+
+class QuotaTests(unittest.TestCase):
+    def test_claude_cache_uses_account_windows_and_checks_age(self):
+        now = 1767225600  # 2026-01-01T00:00:00Z
+        cache = {"accountUuid": "fixture", "fetchedAtMs": (now - 10) * 1000, "utilization": {
+            "five_hour": {"utilization": 0, "resets_at": "2026-01-01T11:00:00+09:00"},
+            "seven_day": {"utilization": 42, "resets_at": "2026-01-08T00:00:00Z"},
+            "seven_day_opus": {"utilization": 100},
+        }}
+        config = {"oauthAccount": {"accountUuid": "fixture"}, "cachedUsageUtilization": cache}
+        windows, note = MOD.parse_claude_quota(config, now)
+        self.assertIsNone(note)
+        self.assertEqual(windows, {
+            "5h": {"used_pct": 0, "reset_at": "2026-01-01T02:00:00+00:00"},
+            "weekly": {"used_pct": 42, "reset_at": "2026-01-08T00:00:00+00:00"},
+        })
+        cache["utilization"]["five_hour"]["resets_at"] = "2025-12-31T23:00:00Z"
+        windows, note = MOD.parse_claude_quota(config, now)
+        self.assertEqual(set(windows), {"weekly"})
+        self.assertIn("expired", note)
+        self.assertEqual(MOD.parse_claude_quota(config, now + 3600)[0], {})
+        config["oauthAccount"]["accountUuid"] = "other"
+        self.assertEqual(MOD.parse_claude_quota(config, now)[0], {})
+
+    def test_codex_classifies_by_window_length_in_account_bucket(self):
+        account = {"limitId": "codex", "primary": {
+            "windowDurationMins": 10080, "usedPercent": 9, "resetsAt": 1767225600,
+        }, "secondary": {"windowDurationMins": 300, "usedPercent": False, "resetsAt": None}}
+        expected = {"weekly": {"used_pct": 9, "reset_at": "2026-01-01T00:00:00+00:00"},
+                    "5h": {"used_pct": None, "reset_at": None}}
+        self.assertEqual(MOD.parse_codex_quota({"rateLimitsByLimitId": {"codex": account}}), expected)
+        self.assertEqual(MOD.parse_codex_quota({"rateLimits": account}), expected)
+        self.assertEqual(MOD.parse_codex_quota({"rateLimits": {**account, "limitId": "other"}}), {})
+
+    def test_agy_uses_gemini_buckets_and_requires_builtin_result(self):
+        report = {"status": "SUCCESS", "num_turns": 0, "command": {"name": "usage", "data": {"groups": [
+            {"buckets": [{"id": "3p-weekly", "window": "weekly", "remaining_fraction": 1.0}]},
+            {"buckets": [{"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.875,
+                          "reset_time": "2026-01-01T00:00:00Z"},
+                         {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": -1,
+                          "reset_time": "1970-01-01T00:00:00Z"}]},
+        ]}}}
+        windows, note = MOD.parse_agy_quota(report)
+        self.assertIsNone(note)
+        self.assertEqual(windows, {"5h": {"used_pct": 12.5, "reset_at": "2026-01-01T00:00:00+00:00"},
+                                   "weekly": {"used_pct": None, "reset_at": None}})
+        self.assertEqual(MOD.parse_agy_quota({**report, "num_turns": 1})[0], {})
+
+    def test_status_and_quota_survive_failures_without_leaking_output(self):
+        with (
+            patch.object(MOD, "read_claude_quota", side_effect=ValueError("fixture-sensitive")),
+            patch.object(MOD, "read_codex_quota", return_value=({"5h": MOD.quota_window(16)}, None)),
+            patch.object(MOD.subprocess, "run", side_effect=subprocess.TimeoutExpired("agy", 1, b"fixture-sensitive")),
+            patch.object(MOD, "t3_server_healthy", return_value=False),
+        ):
+            for command in ("status", "quota"):
+                out = io.StringIO()
+                self.assertEqual(MOD.dispatch([command], {}, out), 0)
+                self.assertNotIn("fixture-sensitive", out.getvalue())
+                data = json.loads(out.getvalue())
+                self.assertTrue(data["ok"])
+                quotas = data["quotas"]
+                self.assertEqual(quotas["claude"]["note"], "quota check failed")
+                self.assertEqual(quotas["agy"]["note"], "quota check timed out")
+                self.assertEqual(quotas["agy"]["weekly"], {"used_pct": None, "reset_at": None})
+                self.assertEqual(quotas["codex"]["5h"]["used_pct"], 16)
+
+    def test_codex_stdio_requires_reply_within_deadline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "codex"
+            program.write_text(f"#!{sys.executable}\nimport sys, time\n"
+                               "sys.stdin.readline()\nsys.stdout.write('{')\nsys.stdout.flush()\n"
+                               "time.sleep(20)\n", encoding="utf-8")
+            program.chmod(0o700)
+            with patch.object(MOD, "CODEX_QUOTA_TIMEOUT", 0.1):
+                with self.assertRaises(TimeoutError):
+                    MOD.read_codex_quota({"PATH": tmp})
 
 
 if __name__ == "__main__":
