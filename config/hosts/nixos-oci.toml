@@ -1,0 +1,18 @@
+hostname = "nixos-oci"
+system = "aarch64-linux"
+kind = "nixos"
+state_version = "26.11"
+timezone = "Asia/Tokyo"
+machine = "machine_nixos_oci"
+
+# まずは Oracle Cloud Agent がメモリの指標を送れるかを確かめる最小構成（docs/architecture/xsaved-oci.md）。
+# xsaved（serve_xsaved、xsaved_web_resident、xsaved_backup）は、確かめた後に足す。
+[[users]]
+name = "pomu"
+purposes = [
+  "expose_services",
+  "oracle_cloud_agent",
+  "etc_nixos_link",
+  "auto_upgrade",
+]
+admin = true
