@@ -3,7 +3,7 @@
 設計: [Niri のセッション](../architecture/niri.md#オーバーレイにハブとアプリをカードで並べる)
 実装: [qml_overlay.star](../../config/elements/qml_overlay.star) / [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) / 本体は flake の入力 `qml-overlay-compositor`（公開前は `/home/pomu/sagyo/qml-overlay-compositor` の checkout）
 
-headless の sway の中で、ハブのカード、TwinDesk のカード、オーバーレイを閉じた状態の通知ポップアップの表示を確認済みです。Niri の実機、日本語入力、付箋、Thunderbird、Discord、kitty のカードは未確認です。
+headless の sway の中で、ハブのカード、TwinDesk のカード、オーバーレイを閉じた状態の通知ポップアップの表示を確認済みです。下書きカードの描画と `ng` の Wayland `text-input-v3` の有効化は、隔離した環境で確認済みです。Niri の実機での表示や Meltype による日本語変換、付箋、Thunderbird、Discord のカードは未確認です。
 
 ## 開く、閉じる
 
@@ -20,7 +20,9 @@ headless の sway の中で、ハブのカード、TwinDesk のカード、オ�
 | Hub | [Quickshell ハブ](niri.md#ハブ) を通常のウィンドウとして開いたもの |
 | スマホ | TwinDesk が書く `$XDG_RUNTIME_DIR/twindesk-status.json` の接続先、機種、接続方式、電池、再生中のメディア |
 | 付箋、Thunderbird、Discord | それぞれのアプリ。Discord は Wayland で起動する |
-| 下書き | kitty の中の Neovim で `~/.local/state/qml-overlay-compositor/draft.md` を開く |
+| 下書き | Wayland の [ng](neovim/ng.md) で従来のカードと同じ `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を開く |
+
+カードと `Mod+N` のフローティング下書きは同じ Neovim GUI を使いますが、同時に開いても編集が衝突しないよう、別々のファイルを開きます。
 
 カードはタイトルバーのドラッグで動かし、縁のドラッグで大きさを変えます。
 位置は `~/.local/state/qml-overlay-compositor/layout.json` に残ります。`qml-overlay-ctl reset-layout` で `shell.qml` の初期位置に戻り、`qml-overlay-ctl reclaim` で外したモニターにあったカードを今の画面に移します。

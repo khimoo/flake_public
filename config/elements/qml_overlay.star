@@ -3,7 +3,7 @@
 # （modules/home-manager/gui/qml-overlay/shell.qml）。
 # 通知は外側の Niri に常駐する Quickshell（notifications.qml）が受け、オーバーレイを閉じていても右上にポップアップを出す。
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.star の qml_overlay を quickshell_hub に替える。
-requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode"]
+requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode", "ng"]
 needs = ["nixos_system"]
 
 _SHELL_DIR = "modules/home-manager/gui/qml-overlay"

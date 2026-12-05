@@ -42,7 +42,11 @@ OverlayShell {
 
     ManagedApp {
         cardId: "draft"
-        command: ["sh", "-c", "dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor\"; mkdir -p \"$dir\"; exec kitty nvim \"$dir/draft.md\""]
+        // ログイン時に起動するので、Mod+N の下書きとはファイルを分け、swap の競合を避ける。
+        command: ["sh", "-c", "dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor\"; mkdir -p \"$dir\" && exec ng -f --geometry 90x28 -- --cmd 'set title titlestring=ng-draft' \"$dir/draft.md\""]
+        // SDL3 ではこの変数が、本体の設定する SDL_VIDEODRIVER より優先される。
+        environment: ({ SDL_VIDEO_DRIVER: "wayland", SDL_APP_ID: "ng-draft" })
+        appId: "ng-draft"
         x: 960; y: 720; width: 920; height: 320
     }
 }
