@@ -6,6 +6,6 @@ def writes(gui_apps):
     return [write(
         gui_apps,
         pkg = repoPkg("packages/nirinit"),
-        # 独自のトレイ・最小化オプションを使う自動起動は既存のランチャーに任せる。
+        # トレイ常駐アプリは既存のランチャーに、TwinDesk はオーバーレイかトレイの autostart に任せる。
         session_restore = ["discord", "Slack", "slack", "twindesk", "Bitwarden", "bitwarden", "lunarclient"],
     )]

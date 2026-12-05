@@ -1,14 +1,13 @@
 # 道具: キー 1 回で開閉する全画面オーバーレイ（qml-overlay-compositor）。中は入れ子の Wayland コンポジタで、
-# Quickshell ハブ、付箋、Thunderbird、Discord、下書き用の Neovim、TwinDesk のスマホの状態をカードとして並べる
+# Quickshell ハブ、付箋、Thunderbird、Discord、下書き用の Neovim、TwinDesk のウィンドウをカードとして並べる
 # （modules/home-manager/gui/qml-overlay/shell.qml）。
 # 通知は外側の Niri に常駐する Quickshell（notifications.qml）が受け、オーバーレイを閉じていても右上にポップアップを出す。
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.star の qml_overlay を quickshell_hub に替える。
-requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode", "ng"]
+requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode", "ng", "twindesk"]
 needs = ["nixos_system"]
 
 _SHELL_DIR = "modules/home-manager/gui/qml-overlay"
 
-_SHELL_FILES = ["shell.qml", "TwinDeskCard.qml"]
 
 _START_SH = """config="${XDG_CONFIG_HOME:-$HOME/.config}/qml-overlay-compositor/shell.qml"
 [[ -e "$config" ]] || config=/etc/xdg/qml-overlay-compositor/shell.qml
@@ -25,6 +24,7 @@ def _overlay_pkg():
 def config(quickshell_hub_base):
     start = shellApp("qml-overlay-start", [_overlay_pkg()], _START_SH)
     nixos = {
+        ("environment", "etc", "xdg/qml-overlay-compositor/shell.qml", "text"): repoText(_SHELL_DIR + "/shell.qml"),
         "environment.systemPackages": [
             _overlay_pkg(),
             # ハブのカードの NotificationMirror.qml が通知のプロセスへ操作を送る。
@@ -38,8 +38,6 @@ def config(quickshell_hub_base):
             # カードのアプリはセッション本来の PATH（per-user パッケージを含む）から探す。
             "enableDefaultPath": False,
             "unitConfig": {"ConditionEnvironment": "WAYLAND_DISPLAY"},
-            # TwinDeskCard.qml が XMLHttpRequest で $XDG_RUNTIME_DIR/twindesk-status.json を読む。
-            "environment": {"QML_XHR_ALLOW_FILE_READ": "1"},
             "serviceConfig": {
                 "ExecStart": concat(start, "/bin/qml-overlay-start"),
                 "Restart": "on-failure",
@@ -62,8 +60,6 @@ def config(quickshell_hub_base):
             },
         },
     }
-    for name in _SHELL_FILES:
-        nixos[("environment", "etc", "xdg/qml-overlay-compositor/" + name, "text")] = repoText(_SHELL_DIR + "/" + name)
     return {"nixos": nixos}
 
 def user_config(user, dotfiles_mode):
@@ -93,5 +89,5 @@ def writes(niri_config, dotfiles_mode, gui_apps):
             checkout_rel = _SHELL_DIR,
             order = 25,
         ),
-        write(gui_apps, launched_elsewhere = ["sticky-notes", "thunderbird", "discord"]),
+        write(gui_apps, launched_elsewhere = ["sticky-notes", "thunderbird", "discord", "twindesk-tray"]),
     ]

@@ -3,8 +3,6 @@
 設計: [Niri のセッション](../architecture/niri.md#オーバーレイにハブとアプリをカードで並べる)
 実装: [qml_overlay.star](../../config/elements/qml_overlay.star) / [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) / 本体は flake の入力 `qml-overlay-compositor`（公開前は `/home/pomu/sagyo/qml-overlay-compositor` の checkout）
 
-headless の sway の中で、ハブのカード、TwinDesk のカード、オーバーレイを閉じた状態の通知ポップアップの表示を確認済みです。下書きカードの描画と `ng` の Wayland `text-input-v3` の有効化は、隔離した環境で確認済みです。Niri の実機での表示や Meltype による日本語変換、付箋、Thunderbird、Discord のカードは未確認です。
-
 ## 開く、閉じる
 
 `Super` 単押しか `Mod+D` で、全画面のオーバーレイを開閉します（`qml-overlay-ctl toggle`）。
@@ -18,17 +16,17 @@ headless の sway の中で、ハブのカード、TwinDesk のカード、オ�
 | カード | 中身 |
 |---|---|
 | Hub | [Quickshell ハブ](niri.md#ハブ) を通常のウィンドウとして開いたもの |
-| スマホ | TwinDesk が書く `$XDG_RUNTIME_DIR/twindesk-status.json` の接続先、機種、接続方式、電池、再生中のメディア |
+| TwinDesk | [TwinDesk](twindesk.md) 本体のウィンドウ。接続や設定もここで操作できる |
 | 付箋、Thunderbird、Discord | それぞれのアプリ。Discord は Wayland で起動する |
 | 下書き | Wayland の [ng](neovim/ng.md) で従来のカードと同じ `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を開く |
 
 従来の `Mod+N` のフローティング下書きは有効にしていません。以前に保存した下書きは `${XDG_STATE_HOME:-$HOME/.local/state}/ng-draft/draft.md` に残り、下書きカードには自動で移りません。
 
-カードはタイトルバーのドラッグで動かし、縁のドラッグで大きさを変えます。
-位置は `~/.local/state/qml-overlay-compositor/layout.json` に残ります。`qml-overlay-ctl reset-layout` で `shell.qml` の初期位置に戻り、`qml-overlay-ctl reclaim` で外したモニターにあったカードを今の画面に移します。
+カードはウィンドウが表示されたときに作られ、閉じると消えます。起動中のアプリのために空のカードは表示しません。カードはタイトルバーのドラッグで動かし、縁のドラッグで大きさを変えます。
+配置はウィンドウの `app_id` をキーに `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/layout.json` に保存します。旧設定のカード ID が `app_id` と違う場合は、配置が引き継がれません。`qml-overlay-ctl reset-layout` で自動配置に戻り、`qml-overlay-ctl reclaim` で外したモニターにあったカードを今の画面に移します。
 
-付箋、Thunderbird、Discord はオーバーレイが起動します。ログイン時の autostart と `nirinit` の復元からは外してあります。
-これらは単一インスタンスのアプリなので、外側で先に起動していると、カードの中では開かずに外側のウィンドウに処理を渡します。カードに出ないときは、外側のウィンドウを閉じてから `systemctl --user restart qml-overlay-compositor.service` を実行します。
+TwinDesk、付箋、Thunderbird、Discord はオーバーレイが起動します。外側の Niri で二重起動しないよう、ログイン時の autostart と `nirinit` の復元から外しています。TwinDesk の「Open at login」もオフにしておきます。
+外側で先に起動している単一インスタンスのアプリは、内側から起動してもカードに出ません。その場合は外側のアプリを終了してから `systemctl --user restart qml-overlay-compositor.service` を実行します。TwinDesk はウィンドウを閉じてもトレイに残るので、トレイメニューから終了します。
 
 ## 通知
 
@@ -37,7 +35,7 @@ headless の sway の中で、ハブのカード、TwinDesk のカード、オ�
 
 ## 設定を変更する
 
-カードの並びは [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) に書きます。既定は Nix store を参照し、[Dev モード](dotfiles-mode.md) の `Overlay` を ON にすると checkout を参照します。
+起動するアプリは [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) に書きます。既定は Nix store を参照し、[Dev モード](dotfiles-mode.md) の `Overlay` を ON にすると checkout を参照します。
 Dev モードを切り替えてもオーバーレイは自動では読み直しません。カードのアプリも起動し直すことになるので、`systemctl --user restart qml-overlay-compositor.service` を自分で実行します。
 
 `qml-overlay-compositor` 本体を更新するときは、その checkout でコミットしてから `nix flake update qml-overlay-compositor` を実行します。コミットしていない変更は読み込まれません。
@@ -46,7 +44,7 @@ GitHub に公開した後は、[flake.nix](../../flake.nix) の `qml-overlay-com
 ## 全画面のハブに戻す
 
 [desktop.star](../../config/elements/desktop.star) の `requires` の `qml_overlay` を `quickshell_hub` に替えて `switch` します。
-ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、付箋と Thunderbird の autostart、Discord の autostart も戻ります。
+ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、付箋、Thunderbird、Discord の autostart も戻ります。
 
 ## 適用後に確認する
 

@@ -64,7 +64,7 @@ keyd 2.6.0 では、`layer(meta)` の単押しにガードの Ctrl は付かな�
 
 ## オーバーレイにハブとアプリをカードで並べる
 
-[qml_overlay.star](../../config/elements/qml_overlay.star) は、`qml-overlay-compositor`（入れ子の Wayland コンポジタを全画面の layer-shell に出すアプリ）をユーザーサービスで常駐させ、`Super` 単押しで開閉する。中に並べるカードは [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) に書く。
+[qml_overlay.star](../../config/elements/qml_overlay.star) は、`qml-overlay-compositor`（入れ子の Wayland コンポジタを全画面の layer-shell に出すアプリ）をユーザーサービスで常駐させ、`Super` 単押しで開閉する。[shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) の `ManagedApp` は起動だけを担当し、`OverlayShell` が表示されたウィンドウごとにカードを作る。
 
 Quickshell ハブは作り直さず、中身を [HubContent.qml](../../modules/home-manager/gui/quickshell/hub/HubContent.qml) に移し、外枠だけを2つ持つ。全画面の layer-shell の [HubWindow.qml](../../modules/home-manager/gui/quickshell/hub/HubWindow.qml) は `quickshell_hub` が、通常のウィンドウの [HubFloatingWindow.qml](../../modules/home-manager/gui/quickshell/hub/HubFloatingWindow.qml) はオーバーレイのカードが使う。ハブの QML と補助スクリプトは両者が共有する [quickshell_hub_base.star](../../config/elements/quickshell_hub_base.star) に置き、`desktop` の `requires` の1語で切り替えられるようにした。
 
@@ -74,6 +74,6 @@ Quickshell ハブは作り直さず、中身を [HubContent.qml](../../modules/h
 
 カードのウィンドウには、オーバーレイの開閉が `configure` でもキーボードのフォーカスでも伝わらない。カードのハブは開閉状態をオーバーレイの制御ソケットに1秒ごとに問い合わせ、閉じている間は右カラムの明るさなどの読み取りを止める。
 
-付箋、Thunderbird、Discord は単一インスタンスのアプリで、外側で先に起動していると、カードから起動した2つ目は外側のインスタンスに処理を渡して閉じる。そのため、これらはオーバーレイだけが起動する。`qml_overlay` が `gui_apps` に `launched_elsewhere` を寄与し、`gui_apps` はその名前の autostart を作らず、`nirinit` の復元からも外す。`communicate` や `sticky_notes` の定義は変えないので、`quickshell_hub` に戻すと autostart も戻る。
+TwinDesk、付箋、Thunderbird、Discord は単一インスタンスのアプリで、外側で先に起動していると、内側の起動は外側のインスタンスに処理を渡して終わる。そのため `qml_overlay` は `gui_apps` に `launched_elsewhere` を寄与し、これらの autostart を止める。`nirinit` も復元対象から外す。`quickshell_hub` に戻すと autostart が戻り、TwinDesk は従来どおりトレイで起動する。
 
 flake の入力 `qml-overlay-compositor` は `nixpkgs` を追従させる。Nix でビルドした本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動し、その値がカードの Quickshell に引き継がれるので、両者の Qt を揃えないとプラグインを読めないおそれがある。

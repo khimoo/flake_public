@@ -28,6 +28,7 @@ in
         let
           host = nixosHost "test-niri";
           alice = host.home-manager.users.alice;
+          hubOnly = (nixosHost "test-niri-hub").home-manager.users.alice;
           generated = alice.xdg.configFile."niri/generated.kdl".text;
           personal = builtins.readFile ../../modules/home-manager/gui/niri/config.kdl;
         in
@@ -83,12 +84,13 @@ in
         assert host.environment.etc ? "xdg/quickshell/hub/RightColumn.qml";
         assert host.environment.etc ? "xdg/quickshell/hub/NotificationStore.qml";
         assert host.environment.etc ? "xdg/qml-overlay-compositor/shell.qml";
-        assert host.environment.etc ? "xdg/qml-overlay-compositor/TwinDeskCard.qml";
+        assert host.programs.twindesk.enable;
+        assert !(alice.xdg.configFile ? "autostart/twindesk-tray.desktop");
+        assert lib.hasInfix " --hidden\n" hubOnly.xdg.configFile."autostart/twindesk-tray.desktop".text;
         assert host.services.upower.enable;
         assert !(host.systemd.user.services ? quickshell-hub);
         assert host.systemd.user.services.qml-overlay-compositor.wantedBy == [ "graphical-session.target" ];
         assert !host.systemd.user.services.qml-overlay-compositor.enableDefaultPath;
-        assert host.systemd.user.services.qml-overlay-compositor.environment.QML_XHR_ALLOW_FILE_READ == "1";
         assert host.systemd.user.services.quickshell-notifications.wantedBy == [ "graphical-session.target" ];
         assert !host.systemd.user.services.quickshell-notifications.enableDefaultPath;
         assert lib.hasSuffix " notifications.qml" host.systemd.user.services.quickshell-notifications.serviceConfig.ExecStart;
@@ -203,6 +205,7 @@ in
         "swayidle"
         "swaylock"
         "terminal_exec"
+        "twindesk"
         "xkb"
       ];
     };
@@ -252,6 +255,8 @@ in
         assert !(desktopUser.xdg.configFile ? "autostart/sticky-notes.desktop");
         assert !(desktopUser.xdg.configFile ? "autostart/thunderbird.desktop");
         assert !(desktopUser.xdg.configFile ? "autostart/discord.desktop");
+        assert !(desktopUser.xdg.configFile ? "autostart/twindesk-tray.desktop");
+        assert !(spin713User.xdg.configFile ? "autostart/twindesk-tray.desktop");
         assert builtins.any (p: (p.pname or "") == "thunderbird") desktopUser.home.packages;
         assert lib.hasInfix " --startup\n" desktopUser.xdg.configFile."autostart/slack.desktop".text;
         assert desktop.services.xserver.xkb.layout == "us" && desktop.services.xserver.xkb.variant == "altgr-intl";
@@ -262,6 +267,11 @@ in
         assert lib.hasInfix "systemctl suspend"
           spin713.systemd.user.services.swayidle.serviceConfig.ExecStart;
         pkgs.runCommand "niri-hosts" { } ''
+          for unit in ${desktopUser.xdg.configFile."systemd/user/nirinit.service".source} ${spin713User.xdg.configFile."systemd/user/nirinit.service".source}; do
+            launcher=$(sed -n 's/^ExecStart=//p' "$unit")
+            config=$(sed -n 's/^exec .* --config //p' "$launcher")
+            grep -Eq '^apps = \[.*"twindesk"' "$config"
+          done
           echo "niri hosts passed" > "$out"
         ''
       );

@@ -16,22 +16,13 @@ def config():
         },
     }
 
-def writes(keyd):
+def writes(keyd, gui_apps):
     # TwinDesk の仮想入力デバイス（linux-helper/src/wl.c）を keyd が掴むと、
     # 注入したクリックが keyd virtual pointer から再出力され、TwinDesk 自身がローカルクリック
     # （takeBack）と誤認して遠隔操作を終了してしまう（キー入力も二重変換になる）ため除外する。
-    return [write(keyd, exclude_default_ids = ["1209:7d01", "1209:7d02"])]
-
-def user_config():
-    # 上流 autostart.js（#162）に合わせ、標準出力・標準エラーを /dev/null へ逃がして --hidden でトレイ常駐させる。
-    # TwinDesk 本体の "Open at login" が書き換える twindesk.desktop と衝突しないよう別名にする。
-    launcher = script("twindesk-autostart", concat("exec ", _twindesk_pkg(), "/bin/twindesk --hidden >/dev/null 2>&1\n"))
-    return {"home": {
-        ("xdg", "configFile", "autostart/twindesk-tray.desktop", "text"): concat(
-            "[Desktop Entry]\n",
-            "Type=Application\n",
-            "Name=TwinDesk\n",
-            "Exec=", launcher, "\n",
-            "X-GNOME-Autostart-enabled=true\n",
-        ),
-    }}
+    return [
+        write(keyd, exclude_default_ids = ["1209:7d01", "1209:7d02"]),
+        # オーバーレイが起動するセッションでは gui_apps がこの autostart を作らない。
+        # 本体の「Open at login」が書く twindesk.desktop とは別名にする。
+        write(gui_apps, pkg = _twindesk_pkg(), bin = "twindesk", name = "twindesk-tray", autostart = True, flags = "--hidden"),
+    ]

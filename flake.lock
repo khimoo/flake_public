@@ -439,11 +439,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796413023,
-        "narHash": "sha256-W1XfdZss4Hre3hYcz7fVLwBa18KuUZTORRq2lWScbCE=",
+        "lastModified": 1796441108,
+        "narHash": "sha256-OYTCcHC5yrgl5tuLu7hSBwPC5+luvuYTDkNZu0gtehY=",
         "ref": "refs/heads/main",
-        "rev": "25acf44fe1c81b5241d024e17fdc10481462f233",
-        "revCount": 5,
+        "rev": "64726c8118a2d91b01fb2d328d6eaf1675c17b8f",
+        "revCount": 6,
         "type": "git",
         "url": "file:///home/pomu/sagyo/qml-overlay-compositor"
       },

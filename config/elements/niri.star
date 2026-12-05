@@ -4,7 +4,7 @@ needs = ["nixos_system"]
 def public():
     return {"package": repoPkg("packages/niri")}
 
-# XDG Autostart（gui_apps と twindesk の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
+# XDG Autostart（gui_apps の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
 # systemd が実行する。dex を足すと同じアプリが二重に起動するので入れない。
 # GNOME の部品（Nautilus、xdg-desktop-portal-gnome、gnome-keyring、polkit-gnome）は使わない。
 # portal の組は niri-portals.nix が決める（programs.niri の既定を上書きするため mkForce が要り、Nix で書く）。
