@@ -35,6 +35,8 @@ Rectangle {
     property string pendingPowerLabel: ""
     property var devModeItems: []
     property bool anyDevMode: false
+    // qml-overlay-ctl apps の結果から Hub 自身を除いたもの。オーバーレイの外で動く Hub では空になる。
+    property var overlayApps: []
 
     readonly property var powerItems: [
         { id: "lock", icon: "󰌾", label: "ロック", immediate: true, cmd: ["loginctl", "lock-session"] },
@@ -93,6 +95,20 @@ Rectangle {
         if (!devModeReadProc.running) {
             devModeReadProc.running = true;
         }
+    }
+
+    function refreshOverlayApps() {
+        if (!overlayAppsReadProc.running) {
+            overlayAppsReadProc.running = true;
+        }
+    }
+
+    function toggleOverlayApp(name) {
+        if (overlayAppActionProc.running) {
+            return;
+        }
+        overlayAppActionProc.command = ["qml-overlay-ctl", "toggle-app", name];
+        overlayAppActionProc.running = true;
     }
 
     function hasQuickshellDev() {
@@ -154,6 +170,7 @@ Rectangle {
             refreshBrightness();
             refreshDisplayProfiles();
             refreshDevMode();
+            refreshOverlayApps();
             clearPendingPower();
         } else {
             clearPendingPower();
@@ -165,6 +182,7 @@ Rectangle {
         refreshBrightness();
         refreshDisplayProfiles();
         refreshDevMode();
+        refreshOverlayApps();
     }
 
     Timer {
@@ -244,6 +262,40 @@ Rectangle {
             rightCol.refreshDevMode();
             rightCol.refreshDisplayProfiles();
         }
+    }
+
+    // toggle-app の終了は非同期で、終了処理中のアプリは running のまま返る。開いている間は読み直して追従する。
+    Timer {
+        interval: 1000
+        running: rightCol.hubOpen && rightCol.overlayApps.length > 0
+        repeat: true
+        onTriggered: rightCol.refreshOverlayApps()
+    }
+
+    Process {
+        id: overlayAppsReadProc
+        command: ["qml-overlay-ctl", "apps"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var parsed = JSON.parse(this.text || "[]");
+                    // Hub のピルを押すと、押した Hub 自身が終了してしまう。
+                    rightCol.overlayApps = Array.isArray(parsed) ? parsed.filter(app => app.name !== "hub") : [];
+                } catch (e) {
+                    rightCol.overlayApps = [];
+                }
+            }
+        }
+        onExited: function(code) {
+            if (code !== 0) {
+                rightCol.overlayApps = [];
+            }
+        }
+    }
+
+    Process {
+        id: overlayAppActionProc
+        onExited: rightCol.refreshOverlayApps()
     }
 
     Process {
@@ -829,6 +881,69 @@ Rectangle {
                     color: Theme.muted
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
+                }
+            }
+        }
+
+        // オーバーレイのアプリ（qml-overlay-ctl toggle-app で起動と終了を切替。オーバーレイの外では非表示）
+        ColumnLayout {
+            visible: rightCol.overlayApps.length > 0
+            Layout.fillWidth: true
+            spacing: 6
+
+            Text {
+                text: "オーバーレイ"
+                color: Theme.muted
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.bold: true
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: rightCol.overlayApps
+
+                    QQC.Button {
+                        id: overlayAppBtn
+                        required property var modelData
+                        readonly property bool isRunning: Boolean(modelData.running)
+
+                        activeFocusOnTab: rightCol.overlayApps.length > 0
+                        implicitWidth: Math.max(44, overlayAppText.implicitWidth + 14)
+                        implicitHeight: 26
+                        padding: 0
+
+                        onClicked: rightCol.toggleOverlayApp(String(overlayAppBtn.modelData.name))
+
+                        Keys.onPressed: function(event) {
+                            if (rightCol.handleEscape(event)) return;
+                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                overlayAppBtn.clicked();
+                                event.accepted = true;
+                            }
+                        }
+
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: overlayAppBtn.isRunning ? Theme.accent : (overlayAppBtn.hovered ? Theme.surface1 : Theme.surface0)
+                            border.width: overlayAppBtn.activeFocus ? 2 : 0
+                            border.color: overlayAppBtn.isRunning ? Theme.text : Theme.accent
+                        }
+
+                        contentItem: Text {
+                            id: overlayAppText
+                            text: overlayAppBtn.modelData.label
+                            color: overlayAppBtn.isRunning ? "#11111b" : Theme.text
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: overlayAppBtn.isRunning
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
                 }
             }
         }

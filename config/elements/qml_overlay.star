@@ -1,5 +1,5 @@
 # 道具: キー 1 回で開閉する全画面オーバーレイ（qml-overlay-compositor）。中は入れ子の Wayland コンポジタで、
-# Quickshell ハブ、付箋、Thunderbird、Discord、下書き用の Neovim、TwinDesk のウィンドウをカードとして並べる
+# Quickshell ハブ、付箋、Thunderbird、Discord、下書き（draft コマンド）、TwinDesk のウィンドウをカードとして並べる
 # （modules/home-manager/gui/qml-overlay/shell.qml）。
 # 通知は外側の Niri に常駐する Quickshell（notifications.qml）が受け、オーバーレイを閉じていても右上にポップアップを出す。
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.star の qml_overlay を quickshell_hub に替える。
@@ -7,6 +7,7 @@ requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode", "
 needs = ["nixos_system"]
 
 _SHELL_DIR = "modules/home-manager/gui/qml-overlay"
+_DRAFT_DIR = "modules/home-manager/gui/draft"
 
 
 _START_SH = """config="${XDG_CONFIG_HOME:-$HOME/.config}/qml-overlay-compositor/shell.qml"
@@ -62,8 +63,15 @@ def config(quickshell_hub_base):
     }
     return {"nixos": nixos}
 
-def user_config(user, dotfiles_mode):
+def user_config(user, dotfiles_mode, ng):
+    draft = shellAppEnv(
+        "draft",
+        [ng.package],
+        {"draft_lua": file("draft.lua", repoText(_DRAFT_DIR + "/draft.lua"))},
+        repoText(_DRAFT_DIR + "/draft.sh"),
+    )
     return {"home": {
+        "home.packages": [draft],
         ("xdg", "configFile", "qml-overlay-compositor", "source"): outOfStoreLink(
             user.home + "/" + dotfiles_mode.links_rel + "/qml-overlay"
         ),
