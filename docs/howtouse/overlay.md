@@ -1,7 +1,7 @@
 # オーバーレイを使う
 
 設計: [Niri のセッション](../architecture/niri.md#オーバーレイにハブとアプリをカードで並べる)
-実装: [qml_overlay.star](../../config/elements/qml_overlay.star) / [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) / [draft](../../modules/home-manager/gui/draft/) / 本体は flake の入力 `qml-overlay-compositor`（公開前は `/home/pomu/sagyo/qml-overlay-compositor` の checkout）
+実装: [qml_overlay.star](../../config/elements/qml_overlay.star) / [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) / [draft](../../modules/home-manager/gui/draft/) / 本体と Media Pinboard の取得元は [flake.nix](../../flake.nix)
 
 ## 開く、閉じる
 
@@ -53,9 +53,11 @@ Hub のカードの右の列にある「オーバーレイ」欄に、オーバ�
 起動するアプリは [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) に書きます。既定は Nix store を参照し、[Dev モード](dotfiles-mode.md) の `Overlay` を ON にすると checkout を参照します。
 Dev モードを切り替えてもオーバーレイは自動では読み直しません。カードのアプリも起動し直すことになるので、`systemctl --user restart qml-overlay-compositor.service` を自分で実行します。
 
-`qml-overlay-compositor` 本体を更新するときは、その checkout でコミットしてから `nix flake update qml-overlay-compositor` を実行します。コミットしていない変更は読み込まれません。
-GitHub に公開した後は、[flake.nix](../../flake.nix) の `qml-overlay-compositor.url` を `github:khimoo/qml-overlay-compositor` に替えて同じコマンドを実行します。
-Media Pinboard も `/home/pomu/sagyo/qml-media-pinboard` のローカル checkout から取得します。その checkout でコミットした後、`flake_public` で `nix flake update qml-media-pinboard` を実行します。別のホストでビルドする場合は、同じパスに固定したコミットを含む checkout が必要です。
+オーバーレイ本体と Media Pinboard は、`flake.lock` に固定されたコミットを GitHub から取得します。どちらもローカルに checkout する必要はありません。両方を更新するには、`flake_public` で次を実行します。片方だけ更新する場合は、その入力名だけを指定します。
+
+```sh
+nix flake update qml-overlay-compositor qml-media-pinboard
+```
 
 ## 全画面のハブに戻す
 

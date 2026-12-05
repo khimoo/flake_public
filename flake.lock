@@ -441,15 +441,15 @@
       "locked": {
         "lastModified": 1796457402,
         "narHash": "sha256-p4poJXYhU23/f3uSXrWYRHXKcZLnR9oXZMifN8rv74s=",
-        "ref": "refs/heads/main",
+        "owner": "khimoo",
+        "repo": "qml-media-pinboard",
         "rev": "bfe78f1b5e82c424c49715485fd3ea43ad8ddced",
-        "revCount": 1,
-        "type": "git",
-        "url": "file:///home/pomu/sagyo/qml-media-pinboard"
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "file:///home/pomu/sagyo/qml-media-pinboard"
+        "owner": "khimoo",
+        "repo": "qml-media-pinboard",
+        "type": "github"
       }
     },
     "qml-overlay-compositor": {
@@ -461,15 +461,15 @@
       "locked": {
         "lastModified": 1796453695,
         "narHash": "sha256-F0W3QlMgIj0OqLYAmJa/CoqnVa9L+NI5sm6DptIhUAM=",
-        "ref": "refs/heads/main",
+        "owner": "khimoo",
+        "repo": "qml-overlay-compositor",
         "rev": "6b0039bc808e85d691701c9c3a340dbbaf2c927e",
-        "revCount": 10,
-        "type": "git",
-        "url": "file:///home/pomu/sagyo/qml-overlay-compositor"
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "file:///home/pomu/sagyo/qml-overlay-compositor"
+        "owner": "khimoo",
+        "repo": "qml-overlay-compositor",
+        "type": "github"
       }
     },
     "rnote": {
