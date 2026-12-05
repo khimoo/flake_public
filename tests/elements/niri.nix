@@ -63,6 +63,8 @@ in
           personal;
         assert lib.hasInfix overlayReleaseBind generated;
         assert lib.hasInfix ''Mod+D { spawn "qml-overlay-ctl" "toggle"; }'' generated;
+        assert lib.hasInfix ''Mod+Tab { spawn "qml-overlay-ctl" "focus-next"; }'' generated;
+        assert lib.hasInfix ''Mod+Shift+Tab { spawn "qml-overlay-ctl" "focus-prev"; }'' generated;
         assert !(lib.hasInfix "qs-hub-toggle" generated);
         assert builtins.any (p: (p.pname or "") == "qml-overlay-compositor") host.environment.systemPackages;
         assert builtins.any (p: (p.name or "") == "qs-hub-notify-ctl") host.environment.systemPackages;

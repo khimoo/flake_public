@@ -68,7 +68,7 @@ Item {
 
     Component.onCompleted: if (embedded) openHub()
 
-    // カードのウィンドウにはオーバーレイの開閉が伝わらない（Window.active も変わらない）ので、制御ソケットに問い合わせる。
+    // Window.active はカードのフォーカスを表し、オーバーレイの表示状態とは別なので、開閉は制御ソケットに問い合わせる。
     property bool overlayVisible: !embedded
     onOverlayVisibleChanged: if (overlayVisible && !wsProc.running) wsProc.running = true
 

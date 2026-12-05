@@ -5,6 +5,9 @@ import QmlOverlay
 OverlayShell {
     persistLayout: true
 
+    // Hub ウィンドウが Quickshell として公開する Wayland app_id。
+    Component.onCompleted: Overlay.defaultFocusAppId = "org.quickshell"
+
     ManagedApp { command: ["qs-hub-run", "card.qml"] }
     ManagedApp { command: ["twindesk", "--ozone-platform=wayland"] }
     ManagedApp { command: ["com.vixalien.sticky"] }

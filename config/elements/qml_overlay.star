@@ -76,6 +76,8 @@ def writes(niri_config, dotfiles_mode, gui_apps):
             binds = [
                 'Mod pass-through=false { release { spawn "qml-overlay-ctl" "toggle"; }; }',
                 'Mod+D { spawn "qml-overlay-ctl" "toggle"; }',
+                'Mod+Tab { spawn "qml-overlay-ctl" "focus-next"; }',
+                'Mod+Shift+Tab { spawn "qml-overlay-ctl" "focus-prev"; }',
             ],
             # 画面共有中に、カードに出ている Vault・クリップボード履歴・メールが映り込むのを防ぐ。
             layer_rules = ['layer-rule {\n    match namespace="^qml-overlay-compositor$"\n    block-out-from "screencast"\n}'],
