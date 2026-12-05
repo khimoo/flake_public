@@ -16,6 +16,7 @@ import re
 import secrets
 import selectors
 import shlex
+import signal
 import stat
 import subprocess
 import sys
@@ -24,9 +25,11 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from contextlib import ExitStack
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 
 
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
@@ -288,6 +291,151 @@ def resolve_repo(repo_root: Path, repo_name: str) -> Path:
     return candidate
 
 
+REPO_COMMANDS = ("read-file", "git-info", "apply-patch", "run-cmd")
+REPO_OUTPUT_LIMIT = 256 * 1024
+PATCH_LOCK = Lock()
+GIT_INFO_ARGS = {
+    "status": ["status", "--short", "--branch"],
+    "diff": ["diff", "--no-ext-diff", "--no-textconv", "HEAD", "--"],
+    "log": ["log", "-10", "--oneline"],
+}
+
+
+def read_repo_file(repo: Path, path: str, bounds: list[str]) -> dict:
+    parts = path.split("/")
+    if any(part.lower() in ("", ".", "..", ".git") for part in parts):
+        raise ValueError("invalid repository-relative path")
+    start = int(bounds[0]) if bounds else 1
+    end = int(bounds[1]) if len(bounds) == 2 else None
+    if start < 1 or (end is not None and end < start):
+        raise ValueError("invalid line range")
+
+    with ExitStack() as stack:
+        directory = os.open(repo, os.O_DIRECTORY | os.O_NOFOLLOW)
+        stack.callback(os.close, directory)
+        for part in parts[:-1]:
+            directory = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            stack.callback(os.close, directory)
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(fd, "rb") as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("expected a regular file with one link")
+            data = file.read(REPO_OUTPUT_LIMIT + 1)
+    if len(data) > REPO_OUTPUT_LIMIT:
+        raise ValueError("file exceeds 256 KiB")
+    lines = data.decode("utf-8").splitlines(keepends=True)
+    return {"start_line": start, "end_line": min(len(lines), end or len(lines)),
+            "content": "".join(lines[start - 1:end])}
+
+
+def repo_process(argv: list[str], repo: Path, env: dict, data: bytes | None = None) -> dict:
+    deadline = time.monotonic() + 120
+    with subprocess.Popen(
+        argv, cwd=repo, env=env, stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+    ) as proc, selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        pending = memoryview(data or b"")
+        if data:
+            selector.register(proc.stdin, selectors.EVENT_WRITE)
+        elif proc.stdin:
+            proc.stdin.close()
+        output = bytearray()
+        try:
+            while selector.get_map():
+                ready = selector.select(max(0, deadline - time.monotonic()))
+                if not ready:
+                    raise TimeoutError("repository command timed out")
+                for key, _ in ready:
+                    if key.fileobj is proc.stdin:
+                        try:
+                            pending = pending[os.write(key.fd, pending[:4096]):]
+                        except BrokenPipeError:
+                            pending = pending[len(pending):]
+                        if not pending:
+                            selector.unregister(key.fileobj)
+                            proc.stdin.close()
+                    else:
+                        chunk = os.read(key.fd, 8192)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                        output.extend(chunk)
+                        if len(output) > REPO_OUTPUT_LIMIT:
+                            raise ValueError("command output exceeds 256 KiB")
+            code = proc.wait(timeout=max(0, deadline - time.monotonic()))
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    return {"exit_code": code, "output": output.decode("utf-8", errors="replace")}
+
+
+def sandbox_command(repo: Path, args: list[str], env: dict, git_info: bool) -> list[str]:
+    if not git_info:
+        if args[0] == "bash":
+            allowed = args == ["bash", "scripts/check.sh"]
+        elif args[0] == "nix":
+            allowed = args[1:2] in (["build"], ["eval"]) or args[1:3] == ["flake", "check"]
+        else:
+            allowed = args[0] in ("python3", "ctest", "cmake", "rg", "fd", "ls")
+        if not allowed:
+            raise ValueError("repository command not allowed")
+
+    entries = (os.path.realpath(entry) for entry in env["PATH"].split(":") if entry.startswith("/"))
+    path = ":".join(dict.fromkeys(entry for entry in entries if entry.startswith("/nix/store/")))
+    sandbox = [
+        "bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
+        "--ro-bind", "/nix/store", "/nix/store", "--dev", "/dev", "--proc", "/proc",
+        "--tmpfs", "/tmp", "--dir", "/tmp/home", "--setenv", "HOME", "/tmp/home",
+        "--setenv", "PATH", path, "--setenv", "NIX_REMOTE", "local",
+        "--setenv", "NIX_CONFIG", "experimental-features = nix-command flakes\nsandbox = false",
+        "--overlay-src", str(repo), "--tmp-overlay", "/workspace", "--chdir", "/workspace",
+    ]
+    if args[0] in ("nix", "bash"):
+        sandbox.extend(("--overlay-src", "/nix/store", "--tmp-overlay", "/nix/store"))
+    if args[0] == "bash":
+        sandbox.extend(("--ro-bind", "/dev/null", "/workspace/.git/config"))
+    elif not git_info:
+        sandbox.extend(("--perms", "0555", "--tmpfs", "/workspace/.git"))
+    return [*sandbox, "--", *args]
+
+
+def dispatch_repo_command(cmd: str, repo: Path, args: list[str], env: dict) -> dict:
+    if not (repo / ".git").is_dir() or (repo / ".git").is_symlink():
+        raise ValueError("expected a checkout with a local .git directory")
+    if cmd == "read-file" and 1 <= len(args) <= 3:
+        return read_repo_file(repo, args[0], args[1:])
+
+    process_env = {
+        "PATH": env.get("PATH", os.defpath),
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C",
+    }
+    if cmd == "apply-patch" and len(args) == 1:
+        data = args[0].encode("utf-8")
+        if len(data) > REPO_OUTPUT_LIMIT:
+            raise ValueError("patch exceeds 256 KiB")
+        process_env["GIT_DIR"] = os.devnull
+        with PATCH_LOCK:
+            check = repo_process(["git", "apply", "--check", "-"], repo, process_env, data)
+            if check["exit_code"]:
+                return check
+            return repo_process(["git", "apply", "-"], repo, process_env, data)
+
+    if cmd in ("git-info", "run-cmd"):
+        git_args = args[1:] if args[:1] == ["git"] and cmd == "run-cmd" else args
+        git_info = cmd == "git-info" or args[:1] == ["git"]
+        if git_info:
+            if len(git_args) != 1 or git_args[0] not in GIT_INFO_ARGS:
+                raise ValueError("expected git status, diff or log")
+            args = ["git", "--no-pager", "-c", "core.fsmonitor=false", *GIT_INFO_ARGS[git_args[0]]]
+        if args:
+            return repo_process(sandbox_command(repo, args, process_env, git_info), repo, process_env)
+    raise ValueError(f"invalid arguments for {cmd}")
+
+
 def parse_t3_run(args: list[str]) -> tuple[list[str], str, str]:
     if any("\0" in arg for arg in args):
         raise ValueError("t3-run arguments cannot contain NUL")
@@ -437,7 +585,7 @@ def dispatch(argv: list[str], env: dict[str, str], out=None) -> int:
     out = sys.stdout if out is None else out
     emit = partial(print, file=out)
     if not argv:
-        emit(json.dumps({"error": "missing command", "allowed": ["status", "quota", "t3-run", "hermes-run", "job-status", "job-log", "t3-show"]}))
+        emit(json.dumps({"error": "missing command", "allowed": ["status", "quota", "t3-run", "hermes-run", "job-status", "job-log", "t3-show", *REPO_COMMANDS]}))
         return 2
 
     repo_root = Path(env.get("REMOTE_AGENT_REPO_ROOT", str(Path.home() / "sagyo")))
@@ -448,6 +596,15 @@ def dispatch(argv: list[str], env: dict[str, str], out=None) -> int:
 
     cmd = argv[0]
     try:
+        if cmd in REPO_COMMANDS:
+            if len(argv) < 3 or any("\0" in arg for arg in argv):
+                raise ValueError(f"invalid arguments for {cmd}")
+            repo = resolve_repo(repo_root, argv[1])
+            if (repo_root / argv[1]).is_symlink():
+                raise ValueError("repository symlinks are not supported")
+            result = dispatch_repo_command(cmd, repo, argv[2:], env)
+            emit(json.dumps(result, ensure_ascii=False))
+            return int(bool(result.get("exit_code")))
         if cmd == "quota":
             if len(argv) != 1:
                 raise ValueError("usage: quota")
@@ -511,7 +668,7 @@ def dispatch(argv: list[str], env: dict[str, str], out=None) -> int:
 
         emit(json.dumps({"error": f"command not allowed: {cmd}"}))
         return 2
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         emit(json.dumps({"error": str(exc)}, ensure_ascii=False))
         return 1
 

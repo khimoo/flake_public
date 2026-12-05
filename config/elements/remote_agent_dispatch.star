@@ -14,7 +14,11 @@ def user_config(user, agent_links):
         "REMOTE_AGENT_LISTEN": "127.0.0.1:8785",
     }
     script = repoPath("modules/home-manager/dev/remote-agent-dispatch.py")
-    deps = [pkg("python3"), pkg("git"), pkg("curl"), pkg("t3code"), pkg("hermes-agent"), pkg("tailscale")]
+    deps = [
+        pkg("python3"), pkg("git"), pkg("bubblewrap"), pkg("nix"), pkg("bash"),
+        pkg("coreutils"), pkg("cmake"), pkg("ripgrep"), pkg("fd"), pkg("curl"),
+        pkg("t3code"), pkg("hermes-agent"), pkg("tailscale"),
+    ]
     dispatch = shellAppEnv("remote-agent-dispatch", deps, env, concat('exec python3 "', script, '" "$@"\n'))
     mint = shellAppEnv("remote-agent-token", deps, env, concat('exec python3 "', script, '" --mint-token "$@"\n'))
     dispatch_exe = concat(dispatch, "/bin/remote-agent-dispatch")

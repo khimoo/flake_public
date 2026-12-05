@@ -26,6 +26,61 @@ assert SPEC.loader is not None
 SPEC.loader.exec_module(MOD)
 
 
+class RepositoryCommandTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.repo = self.root / "demo"
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "file").write_text("one\ntwo\n")
+        (self.root / "outside").write_text("private")
+        (self.repo / "escape").symlink_to(self.root)
+
+    def dispatch(self, cmd, *args):
+        out = io.StringIO()
+        code = MOD.dispatch([cmd, "demo", *args], {
+            "REMOTE_AGENT_REPO_ROOT": str(self.root), "PATH": os.environ["PATH"],
+        }, out)
+        return code, json.loads(out.getvalue())
+
+    def test_read_line_range_and_reject_unsafe_paths(self):
+        self.assertEqual(self.dispatch("read-file", "file", "2", "2"),
+                         (0, {"start_line": 2, "end_line": 2, "content": "two\n"}))
+        for path in ("../outside", "escape/outside", ".git/config", "/etc/passwd"):
+            with self.subTest(path=path):
+                self.assertEqual(self.dispatch("read-file", path)[0], 1)
+        self.assertEqual(self.dispatch("read-file", "file", "2", "1")[0], 1)
+        (self.repo / "file").write_bytes(b"x" * (256 * 1024 + 1))
+        self.assertEqual(self.dispatch("read-file", "file")[0], 1)
+
+    def test_reject_forbidden_commands(self):
+        for args in (("sudo", "true"), ("pkexec", "true"), ("nixos-rebuild",),
+                     ("rm", "-rf", "."), ("git", "push"), ("git", "remote", "add", "x", "url"),
+                     ("git", "-c", "alias.status=!sh", "status"), ("bash", "-c", "true"),
+                     ("nix", "run", ".")):
+            with self.subTest(args=args):
+                code, response = self.dispatch("run-cmd", *args)
+                self.assertEqual(code, 1)
+                self.assertIn("error", response)
+
+    def test_apply_valid_patch_and_reject_unsafe_or_broken_patch(self):
+        patch_text = "--- a/file\n+++ b/file\n@@ -1,2 +1,2 @@\n-one\n+changed\n two\n"
+        code, response = self.dispatch("apply-patch", patch_text)
+        self.assertEqual(code, 0, response)
+        self.assertEqual((self.repo / "file").read_text(), "changed\ntwo\n")
+        for path in ("../outside", "escape/outside"):
+            with self.subTest(path=path):
+                patch_text = f"--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-private\n+changed\n"
+                self.assertEqual(self.dispatch("apply-patch", patch_text)[0], 1)
+        metadata_patch = "--- /dev/null\n+++ b/.git/secret\n@@ -0,0 +1 @@\n+changed\n"
+        self.assertEqual(self.dispatch("apply-patch", metadata_patch)[0], 1)
+        self.assertFalse((self.repo / ".git" / "secret").exists())
+        self.assertEqual(self.dispatch("apply-patch", "broken")[0], 1)
+        self.assertEqual((self.root / "outside").read_text(), "private")
+        self.assertEqual((self.repo / "file").read_text(), "changed\ntwo\n")
+
+
 class RemoteAgentDispatchTests(unittest.TestCase):
     def test_resolve_repo_blocks_traversal_and_non_git(self):
         with tempfile.TemporaryDirectory() as tmp:
