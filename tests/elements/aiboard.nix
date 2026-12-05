@@ -31,7 +31,7 @@ lib.optionalAttrs (system == "x86_64-linux") {
       assert lib.hasInfix "--host 127.0.0.1 --port 15280 --name aiboard.home.arpa" (toString service.ExecStart);
       assert lib.hasInfix "reverse_proxy 127.0.0.1:15280\n" gate;
       assert lib.all (d: lib.hasInfix d gate) [ "nixos-desktop" "nixos-spin713" "test-aiboard-client" ];
-      assert !(lib.hasInfix "nixos-gce" gate);
+      assert !(lib.hasInfix "nixos-oci" gate);
       # 掲示板を使う端末は、名前を自分へ向けて、手元の Caddy から掲示板を動かすホストの門番へ渡す。
       assert builtins.elem "aiboard.home.arpa" client.networking.hosts."127.0.0.1";
       assert client.services.caddy.virtualHosts."http://aiboard.home.arpa".extraConfig == "reverse_proxy nixos-desktop:8780\n";

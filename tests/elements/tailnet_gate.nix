@@ -48,7 +48,7 @@ lib.optionalAttrs (system == "x86_64-linux") {
         run nixos-desktop
         [ "$via_client $direct $other" = "200 200 403" ] || { echo "allowed: $via_client $direct $other"; exit 1; }
         grep -qx 'host=aiboard.home.arpa' body
-        run nixos-gce
+        run nixos-oci
         [ "$via_client $direct $other" = "403 403 403" ] || { echo "denied: $via_client $direct $other"; exit 1; }
         kill $up
         touch $out

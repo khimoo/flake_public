@@ -1,5 +1,7 @@
 # Google Cloud（GCE）オフロードの設計
 
+> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `config/hosts/nixos-gce.toml` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
+
 使い方: [GCE へのオフロードとローカル復帰](../howtouse/gce-offload.md)
 実装: [find_home_server.star](../../config/elements/find_home_server.star)、[expose_services.star](../../config/elements/expose_services.star)、[machine_nixos_gce.star](../../config/elements/machine_nixos_gce.star)、[auto_upgrade.star](../../config/elements/auto_upgrade.star)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
 

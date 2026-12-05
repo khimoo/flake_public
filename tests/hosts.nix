@@ -18,8 +18,6 @@ let
   wsl = inputs.self.nixosConfigurations.nixos-work-wsl.config;
   wslUser = wsl.home-manager.users.nixos;
   wslSshConfig = wsl.environment.etc."ssh/ssh_config".text;
-  gce = inputs.self.nixosConfigurations.nixos-gce.config;
-  gceUser = gce.home-manager.users.pomu;
   oci = inputs.self.nixosConfigurations.nixos-oci.config;
   ociUser = oci.home-manager.users.pomu;
   desktopUser = inputs.self.nixosConfigurations.nixos-desktop.config.home-manager.users.pomu;
@@ -125,28 +123,6 @@ let
     assert metaKeysUseDefault desktopKeyd;
     assert desktopKeyd.meta.rightalt == "toggle(turbo)";
     "nixos-desktop contracts passed";
-  gceContracts =
-    assert systemAssertionsHold gce;
-    assert gce.users.users.pomu.linger == true;
-    assert gce.users.users.pomu.openssh.authorizedKeys.keys != [ ];
-    # クラウド VM には個人の全秘密や private repo の clone（personal_files）を配らない。
-    assert !(hasLauncher gceUser "clone-repos");
-    assert !(hasLauncher gceUser "flake-deploy");
-    assert gceUser.home.activation ? secrets;
-    assert !(lib.hasInfix "SOPS_AGE_KEY_FILE" gceUser.home.activation.secrets.data);
-    assert !(lib.hasInfix "age_key=" gceUser.home.activation.secrets.data);
-    assert gce.system.build ? diskoScript;
-    assert gce.networking.firewall.enable;
-    assert !gce.security.googleOsLogin.enable;
-    # xsaved は nixos-oci に移した。
-    assert !(hasLauncher gceUser "xsaved");
-    assert !gce.services.postgresql.enable;
-    # リモート flake の main から毎日自動更新し、バッチやリモートビルドを止めないよう自動再起動はしない。
-    assert gce.system.autoUpgrade.enable;
-    assert gce.system.autoUpgrade.flake == "github:khimoo/flake_public#nixos-gce";
-    assert gce.system.autoUpgrade.dates == "03:00";
-    assert !gce.system.autoUpgrade.allowReboot;
-    "nixos-gce contracts passed";
   ociContracts =
     assert systemAssertionsHold oci;
     assert oci.users.users.pomu.linger == true;
@@ -314,18 +290,6 @@ in
     })
     // {
       hosts = [ "nixos-desktop" ];
-    };
-
-  gce-contracts =
-    (lib.lazyDerivation {
-      derivation = (
-        pkgs.runCommand "gce-contracts" { } ''
-          echo ${lib.escapeShellArg gceContracts} > "$out"
-        ''
-      );
-    })
-    // {
-      hosts = [ "nixos-gce" ];
     };
 
   oci-contracts =
