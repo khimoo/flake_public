@@ -30,6 +30,18 @@ Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通
    ~/gemini-dev/remote-dispatch.sh status
    ```
 
+### T3 のプロバイダ・モデルを指定する
+
+`t3-run` ではリポジトリ名の前に `--provider` と `--model` を指定できます。明示指定には `agents-private` の `t3-pstack-run.sh` が `4996275` 以降であることが必要です。
+
+```sh
+remote-agent-dispatch t3-run --provider codex --model gpt-6.2-sol flake_public "テストを確認して"
+remote-agent-dispatch t3-run --preset sol flake_public "テストを確認して"
+```
+
+`--preset sol` はディスパッチャーが上の `--provider codex --model gpt-6.2-sol` に展開します。明示指定とは併用できません。何も指定しない場合は runner の既定値を使います。
+リポジトリ名が `-` で始まるときは、その直前に `--` を置きます。HTTPS でも、`argv` 配列にオプション名と値を別々の要素として同じ順で渡します。
+
 ### 課金枠の使用率を確認する
 
 `status` の JSON に `quotas` が含まれます。手元で課金枠だけを確認するには `remote-agent-dispatch quota` を実行します。

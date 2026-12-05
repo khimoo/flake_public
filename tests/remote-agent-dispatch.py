@@ -136,6 +136,53 @@ class RemoteAgentDispatchTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("command not allowed", buf.getvalue())
 
+    def test_t3_run_forwards_options_and_prompt_as_distinct_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = tmp_path / "repo root" / "demo"
+            (repo / ".git").mkdir(parents=True)
+            state = tmp_path / "state"
+            fake_runner = tmp_path / "fake t3.sh"
+            fake_runner.write_text("printf '%s\\0' \"$@\"\n", encoding="utf-8")
+            env = {
+                "REMOTE_AGENT_REPO_ROOT": str(repo.parent),
+                "REMOTE_AGENT_STATE_DIR": str(state),
+                "REMOTE_AGENT_T3_RUNNER": str(fake_runner),
+            }
+            options = ["--provider", "codex", "--model", "gpt-6.2-sol"]
+            prompt = "--model literal; $(printf not-expanded)\n'quoted'"
+            for flags, expected in ((options, options), (["--preset", "sol", "--"], options), ([], [])):
+                with self.subTest(flags=flags):
+                    out = io.StringIO()
+                    self.assertEqual(MOD.dispatch(["t3-run", *flags, "demo", prompt], env, out), 0)
+                    job_id = json.loads(out.getvalue())["job_id"]
+                    for _ in range(30):
+                        status = MOD.read_job_status(state, job_id)["status"]
+                        if status != "running":
+                            break
+                        time.sleep(0.1)
+                    self.assertEqual(status, "completed")
+                    self.assertEqual(MOD.read_job_log(state, job_id).split("\0"),
+                                     [*expected, str(repo), prompt, ""])
+
+    def test_t3_run_rejects_invalid_options_before_starting_a_job(self):
+        invalid_calls = (
+            (["--unknown", "demo", "task"], "unknown t3-run option"),
+            (["--provider"], "--provider requires a value"),
+            (["--model", "--", "demo", "task"], "--model requires a value"),
+            (["--model", "", "demo", "task"], "--model requires a value"),
+            (["--preset", "unknown", "demo", "task"], "unknown t3-run preset"),
+            (["--preset", "sol", "--model", "manual", "demo", "task"], "cannot be combined"),
+            (["--model", "manual", "demo"], "usage: t3-run"),
+            (["--model", "a\0b", "demo", "task"], "cannot contain NUL"),
+        )
+        for args, error in invalid_calls:
+            with self.subTest(args=args), patch.object(MOD, "spawn_async_job") as spawn:
+                out = io.StringIO()
+                self.assertEqual(MOD.dispatch(["t3-run", *args], {}, out), 1)
+                self.assertIn(error, json.loads(out.getvalue())["error"])
+                spawn.assert_not_called()
+
 
 class QuotaTests(unittest.TestCase):
     def test_claude_cache_uses_account_windows_and_checks_age(self):

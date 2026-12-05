@@ -288,6 +288,41 @@ def resolve_repo(repo_root: Path, repo_name: str) -> Path:
     return candidate
 
 
+def parse_t3_run(args: list[str]) -> tuple[list[str], str, str]:
+    if any("\0" in arg for arg in args):
+        raise ValueError("t3-run arguments cannot contain NUL")
+
+    options = []
+    preset = None
+    index = 0
+    while index < len(args) and args[index].startswith("-"):
+        flag = args[index]
+        index += 1
+        if flag == "--":
+            break
+        if flag not in ("--provider", "--model", "--preset"):
+            raise ValueError(f"unknown t3-run option: {flag!r}")
+        if index == len(args) or not args[index] or args[index].startswith("-"):
+            raise ValueError(f"{flag} requires a value")
+        value = args[index]
+        index += 1
+        if flag == "--preset":
+            if value != "sol":
+                raise ValueError(f"unknown t3-run preset: {value!r}")
+            preset = value
+        else:
+            options.extend((flag, value))
+
+    if len(args) - index < 2:
+        raise ValueError("usage: t3-run [--provider NAME] [--model SLUG] [--preset sol] [--] <repo> <prompt>")
+    if preset:
+        if options:
+            raise ValueError("--preset cannot be combined with --provider or --model")
+        # 4996275 の runner が受け取る --provider / --model に展開する。
+        options = ["--provider", "codex", "--model", "gpt-6.2-sol"]
+    return options, args[index], " ".join(args[index + 1:])
+
+
 def validate_job_id(job_id: str) -> str:
     if not JOB_ID_RE.match(job_id):
         raise ValueError(f"invalid job_id: {job_id!r}")
@@ -435,13 +470,11 @@ def dispatch(argv: list[str], env: dict[str, str], out=None) -> int:
             return 0
 
         if cmd == "t3-run":
-            if len(argv) < 3:
-                raise ValueError("usage: t3-run <repo> <prompt>")
-            repo = resolve_repo(repo_root, argv[1])
-            prompt = " ".join(argv[2:])
+            options, repo_name, prompt = parse_t3_run(argv[1:])
+            repo = resolve_repo(repo_root, repo_name)
             if not t3_runner or not os.path.isfile(t3_runner):
                 raise FileNotFoundError(f"t3-pstack-run.sh not found: {t3_runner}")
-            meta = spawn_async_job(state_dir, "t3", repo, ["bash", t3_runner, str(repo), prompt])
+            meta = spawn_async_job(state_dir, "t3", repo, ["bash", t3_runner, *options, str(repo), prompt])
             emit(json.dumps(meta, ensure_ascii=False))
             return 0
 
