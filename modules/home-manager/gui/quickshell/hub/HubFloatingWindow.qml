@@ -12,12 +12,12 @@ FloatingWindow {
     implicitHeight: 600
 
     HubContent {
+        id: content
         anchors.fill: parent
         store: win.store
         hostWindow: win
         embedded: true
-        // カードにキーボードフォーカスが戻ったら、検索欄から入力を再開する。
-        Window.onActiveChanged: if (Window.active) focusSearch()
+        Window.onActiveChanged: content.cardActiveChanged()
         onDismissRequested: Quickshell.execDetached(["qml-overlay-ctl", "hide"])
     }
 }

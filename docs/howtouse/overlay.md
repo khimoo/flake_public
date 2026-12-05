@@ -57,6 +57,7 @@ journalctl --user -b -u qml-overlay-compositor.service -u quickshell-notificatio
 qml-overlay-ctl status
 ```
 
-`Super` 単押しで開き、クリックせずに Hub の検索欄へ入力できることを確かめます。`Mod+Tab` / `Mod+Shift+Tab` でカードを切り替え、Hub に戻ったときも検索欄へ入力できることを確かめます。
+`Super` 単押しで開き、クリックせずに Hub の検索欄へ入力できることを確かめます。`Tab` で検索欄からフォーカスを移してから `Super` で閉じ、もう一度 `Super` で開いたときも、クリックせずに検索欄へ入力できることを確かめます。
+`Mod+Tab` / `Mod+Shift+Tab` でカードを切り替え、Hub に戻ったときも検索欄へ入力できることを確かめます。
 
 各カードにアプリが入ること、カードの中で日本語を入力できること、オーバーレイを閉じた状態で `notify-send test` のポップアップが右上に出ること、ハブの `Notify` タブに同じ通知が並ぶことも確かめます。

@@ -66,11 +66,23 @@ Item {
 
     readonly property var itemsModel: computeItems()
 
-    Component.onCompleted: if (embedded) openHub()
+    Component.onCompleted: {
+        if (!embedded) return;
+        openHub();
+        cardActiveChanged();
+    }
 
     // Window.active はカードのフォーカスを表し、オーバーレイの表示状態とは別なので、開閉は制御ソケットに問い合わせる。
     property bool overlayVisible: !embedded
-    onOverlayVisibleChanged: if (overlayVisible && !wsProc.running) wsProc.running = true
+    property bool overlaySearchFocusRestored: false
+    onOverlayVisibleChanged: {
+        if (!overlayVisible) {
+            overlaySearchFocusRestored = false;
+            return;
+        }
+        if (!wsProc.running) wsProc.running = true;
+        restoreOverlaySearchFocus();
+    }
 
     Socket {
         id: overlayControl
@@ -109,7 +121,7 @@ Item {
         hubOpen = true;
         // 開いた直後に使うのは右カラムのワークスペース一覧だけ。
         if (!wsProc.running) wsProc.running = true;
-        focusTimer.restart();
+        if (!embedded) focusTimer.restart();
     }
 
     function closeHub() {
@@ -130,6 +142,24 @@ Item {
 
     function focusSearch() {
         searchInput.forceActiveFocus(Qt.OtherFocusReason);
+    }
+
+    function cardActiveChanged() {
+        if (!Window.active) {
+            overlaySearchFocusRestored = false;
+            return;
+        }
+        // 表示状態のポーリングを待たずに検索欄へフォーカスする。
+        restoreOverlaySearchFocus();
+        // ウィンドウ側のフォーカス更新がまだ終わっていなければ、次のイベントループで再試行する。
+        Qt.callLater(restoreOverlaySearchFocus);
+    }
+
+    function restoreOverlaySearchFocus() {
+        // 遅れて届く表示通知で、利用者が Tab などで移したフォーカスを戻さない。
+        if (!embedded || !hubOpen || !Window.active || overlaySearchFocusRestored) return;
+        focusSearch();
+        overlaySearchFocusRestored = searchInput.activeFocus;
     }
 
     function switchTab(idx, keepTabBarFocus) {
@@ -726,6 +756,7 @@ Item {
                         TextInput {
                             id: searchInput
                             Layout.fillWidth: true
+                            focus: hubWin.embedded
                             activeFocusOnTab: true
                             color: Theme.text
                             font.family: Theme.fontFamily
