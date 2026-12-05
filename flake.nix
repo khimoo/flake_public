@@ -47,7 +47,7 @@
     # mechanism は public repo に切り出したので github:(https 取得)で引く。ノート本文は別の
     # private repo。git+ssh をやめたことで、この flake の eval に SSH 鍵が要らなくなる。
     memex-nix = {
-      url = "github:khimoo/memex-nix";
+      url = "git+file:///home/pomu/sagyo/memex-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # comma と command-not-found が引く nix-index のデータベース。週次で生成済みのものを

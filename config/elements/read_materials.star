@@ -2,7 +2,7 @@
 requires = ["quaderno_exchange", "use_quaderno_archive", "sns_block", "task_management", "use_ai_agents"]
 
 def writes(gui_apps):
-    # Obsidian は memex が git / claude を含むラッパーを入れるため、素のパッケージを重ねない。
+    # Obsidian は memex が git / git-annex を含むラッパーを入れるため、素のパッケージを重ねない。
     return [
         write(gui_apps, pkg = pkg("xournalpp")),
         write(gui_apps, pkg = pkg("pdfarranger")),

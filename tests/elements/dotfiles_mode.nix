@@ -86,9 +86,13 @@ in
                 manifest = json.load(open(m.group(1), encoding="utf-8"))
                 for item in manifest["items"]:
                     assert os.path.exists(item["store"]), f"missing store path in closure: {item['store']}"
+                    if item["name"] == "memex":
+                        assert item["label"] == "Memex"
+                        assert item["dev"] == "/home/pomu/sagyo/memex-nix/skeleton"
+                        assert os.path.isfile(os.path.join(item["store"], "Home.md"))
 
-            inspect_bin(sys.argv[1], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "nvim"])
-            inspect_bin(sys.argv[2], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "nvim"])
+            inspect_bin(sys.argv[1], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "memex", "nvim"])
+            inspect_bin(sys.argv[2], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "memex", "nvim"])
             inspect_bin(sys.argv[3], ["kitty", "nvim"])
             PY
             touch "$out"
@@ -97,6 +101,7 @@ in
     // {
       elements = [
         "dotfiles_mode"
+        "memex"
         "neovim"
         "niri_config"
         "kitty"

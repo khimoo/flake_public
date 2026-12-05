@@ -191,17 +191,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1793964715,
-        "narHash": "sha256-zduB2oK8obnRw7HahXq23xJoRXNcKUh/2Umpw+iwN+4=",
-        "owner": "khimoo",
-        "repo": "memex-nix",
-        "rev": "c24c9260b4eb3601869e1447d331d5b4c963510a",
-        "type": "github"
+        "lastModified": 1796477184,
+        "narHash": "sha256-jsMK9/opSeyhzh+CFDme+aG7CakeXT9fa3vvOOLHEkc=",
+        "ref": "refs/heads/main",
+        "rev": "c650ec74e0e6e7527089f351339e3c15d373ee7c",
+        "revCount": 38,
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/memex-nix"
       },
       "original": {
-        "owner": "khimoo",
-        "repo": "memex-nix",
-        "type": "github"
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/memex-nix"
       }
     },
     "musnix": {

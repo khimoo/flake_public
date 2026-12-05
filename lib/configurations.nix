@@ -12,7 +12,12 @@ let
     ++ [ (import ../overlays/llm-agents.nix inputs) ]
     ++ [ (import ../overlays/claude-history.nix inputs) ]
     ++ [ (import ../overlays/pstack-t3.nix inputs) ]
-    ++ [ (import ../overlays/claude-code-node.nix) ];
+    ++ [ (import ../overlays/claude-code-node.nix) ]
+    ++ [
+      (_final: prev: {
+        memex-vault-skeleton = inputs.memex-nix.packages.${prev.stdenv.hostPlatform.system}.vault-skeleton;
+      })
+    ];
   hosts =
     lib.mapAttrs'
       (
