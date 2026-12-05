@@ -21,6 +21,8 @@ Hub カードが表示できる状態なら、開くと Hub の検索欄にそ�
 | Hub | [Quickshell ハブ](niri.md#ハブ) を通常のウィンドウとして開いたもの |
 | TwinDesk | [TwinDesk](twindesk.md) 本体のウィンドウ。接続や設定もここで操作できる |
 | 付箋、Thunderbird、Discord | それぞれのアプリ。Discord は Wayland で起動する |
+| Slack | 入れ子のコンポジタに Wayland ネイティブで起動する Slack |
+| Media Pinboard | 画像・動画・ファイルを並べておくボード。`Ctrl+O` でファイルを追加する |
 | 下書き | `draft` コマンド。Wayland の [ng](neovim/ng.md) で `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を開く |
 
 従来の `Mod+N` のフローティング下書きは有効にしていません。以前に保存した下書きは `${XDG_STATE_HOME:-$HOME/.local/state}/ng-draft/draft.md` に残り、下書きカードには自動で移りません。
@@ -30,8 +32,8 @@ Hub カードが表示できる状態なら、開くと Hub の検索欄にそ�
 カードはウィンドウが表示されたときに作られ、閉じると消えます。起動中のアプリのために空のカードは表示しません。カードはタイトルバーのドラッグで動かし、縁のドラッグで大きさを変えます。
 配置はウィンドウの `app_id` をキーに `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/layout.json` に保存します。旧設定のカード ID が `app_id` と違う場合は、配置が引き継がれません。`qml-overlay-ctl reset-layout` で自動配置に戻り、`qml-overlay-ctl reclaim` で外したモニターにあったカードを今の画面に移します。
 
-TwinDesk、付箋、Thunderbird、Discord はオーバーレイが起動します。外側の Niri で二重起動しないよう、ログイン時の autostart と `nirinit` の復元から外しています。TwinDesk の「Open at login」もオフにしておきます。
-外側で先に起動している単一インスタンスのアプリは、内側から起動してもカードに出ません。その場合は外側のアプリを終了してから `systemctl --user restart qml-overlay-compositor.service` を実行します。TwinDesk はウィンドウを閉じてもトレイに残るので、トレイメニューから終了します。
+TwinDesk、付箋、Thunderbird、Discord、Slack はオーバーレイが起動します。外側の Niri で二重起動しないよう、ログイン時の autostart と `nirinit` の復元から外しています。TwinDesk の「Open at login」もオフにしておきます。
+外側で先に起動している単一インスタンスのアプリは、内側から起動してもカードに出ません。その場合は外側のアプリを終了してから、Hub のピルで起動するか `systemctl --user restart qml-overlay-compositor.service` を実行します。TwinDesk はウィンドウを閉じてもトレイに残るので、トレイメニューから終了します。Slack のブラウザ認証では、ブラウザで `slack://` リンクを開く前にカード側の Slack を起動しておきます。
 
 ## アプリを起動、終了する
 
@@ -39,7 +41,7 @@ Hub のカードの右の列にある「オーバーレイ」欄に、オーバ�
 ピルを押すと、止まっているアプリは起動し、動いているアプリは終了します。終了した後もう一度押すと起動し直せるので、ウィンドウを閉じたアプリ（`:wqa` で終了した下書きなど）を戻すときに使います。
 ピルを押して終了したアプリは、オーバーレイを再起動するまで自動では起動しません。
 
-端末からは同じ操作を `qml-overlay-ctl apps`（一覧と状態を JSON で表示）と `qml-overlay-ctl toggle-app <name>` で行えます。`<name>` は [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) の `ManagedApp` の `name` です。Hub の `name` は `hub` なので、Hub を起動し直すときは端末から `qml-overlay-ctl toggle-app hub` を 2 回実行します。
+端末からは同じ操作を `qml-overlay-ctl apps`（一覧と状態を JSON で表示）と `qml-overlay-ctl toggle-app <name>` で行えます。`<name>` は [shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) の `ManagedApp` の `name` です（例: `slack`、`qml-media-pinboard`）。Hub の `name` は `hub` なので、Hub を起動し直すときは端末から `qml-overlay-ctl toggle-app hub` を 2 回実行します。
 
 ## 通知
 
@@ -53,11 +55,12 @@ Dev モードを切り替えてもオーバーレイは自動では読み直し�
 
 `qml-overlay-compositor` 本体を更新するときは、その checkout でコミットしてから `nix flake update qml-overlay-compositor` を実行します。コミットしていない変更は読み込まれません。
 GitHub に公開した後は、[flake.nix](../../flake.nix) の `qml-overlay-compositor.url` を `github:khimoo/qml-overlay-compositor` に替えて同じコマンドを実行します。
+Media Pinboard も `/home/pomu/sagyo/qml-media-pinboard` のローカル checkout から取得します。その checkout でコミットした後、`flake_public` で `nix flake update qml-media-pinboard` を実行します。別のホストでビルドする場合は、同じパスに固定したコミットを含む checkout が必要です。
 
 ## 全画面のハブに戻す
 
 [desktop.star](../../config/elements/desktop.star) の `requires` の `qml_overlay` を `quickshell_hub` に替えて `switch` します。
-ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、付箋、Thunderbird、Discord の autostart も戻ります。
+ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、付箋、Thunderbird、Discord の autostart も戻ります。Slack は自動起動しないので、必要なときに通常のランチャーから開きます。
 
 ## 適用後に確認する
 
@@ -70,6 +73,6 @@ qml-overlay-ctl status
 `Super` 単押しで開き、クリックせずに Hub の検索欄へ入力できることを確かめます。`Tab` で検索欄からフォーカスを移してから `Super` で閉じ、もう一度 `Super` で開いたときも、クリックせずに検索欄へ入力できることを確かめます。
 `Mod+Tab` / `Mod+Shift+Tab` でカードを切り替え、Hub に戻ったときも検索欄へ入力できることを確かめます。
 下書きのカードで `:wq` を実行し、オーバーレイが閉じて `draft.md` が保存されることと、もう一度開いたときに下書きのカードが残っていることを確かめます。
-Hub の「オーバーレイ」欄で付箋のピルを押し、付箋のカードが消えてピルの色が戻ることと、もう一度押すと付箋のカードが戻ることを確かめます。
+Hub の「オーバーレイ」欄で Slack と Media Pinboard のピルを押し、それぞれのカードが消えてピルの色が戻ることと、もう一度押すとカードが戻ることを確かめます。
 
 各カードにアプリが入ること、カードの中で日本語を入力できること、オーバーレイを閉じた状態で `notify-send test` のポップアップが右上に出ること、ハブの `Notify` タブに同じ通知が並ぶことも確かめます。

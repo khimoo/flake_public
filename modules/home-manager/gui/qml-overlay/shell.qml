@@ -22,4 +22,10 @@ OverlayShell {
     }
 
     ManagedApp { name: "draft"; label: "下書き"; command: ["draft"] }
+    ManagedApp {
+        name: "slack"
+        label: "Slack"
+        command: ["slack", "--ozone-platform=wayland", "--enable-wayland-ime", "--wayland-text-input-version=3"]
+    }
+    ManagedApp { name: "qml-media-pinboard"; label: "Media Pinboard"; command: ["qml-media-pinboard"] }
 }

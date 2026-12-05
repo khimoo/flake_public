@@ -3,7 +3,7 @@
 実装: [gui_apps.star](../../config/elements/gui_apps.star) の `mime`、[obsidian.star](../../config/elements/obsidian.star) の Obsidian 登録
 使い方: [GUI アプリの管理](../howtouse/gui-apps.md)
 
-アプリの導入条件と同じ条件で、URL スキームの既定を明示登録する。Slack・Discord・Spotify・Zoom は 各アプリのコンポーネントから `gui_apps` への寄与を外せば登録も外れる。Obsidian は `obsidian` が利用目的から入った場合だけ登録する。Zoom の desktop ファイル名は `Zoom.desktop`。
+アプリの導入条件と同じ条件で、URL スキームの既定を明示登録する。Discord・Spotify・Zoom は各アプリのコンポーネントから `gui_apps` への寄与を外せば登録も外れる。Slack と Obsidian はそれぞれのコンポーネントで直接登録する。Zoom の desktop ファイル名は `Zoom.desktop`。
 
 ## 問題
 
@@ -32,7 +32,7 @@ NixOS では、アプリの `.desktop` ファイルが `x-scheme-handler/slack` 
 
 PR #494847 がマージされ、使用中の nixpkgs に含まれたら:
 
-Slack 等のブラウザ認証リダイレクトを確かめ、明示登録が不要なら各アプリのスキーム用 `mime` と Obsidian の登録を外す。ファイル用 MIME の既定は維持する。
+Slack 等のブラウザ認証リダイレクトを確かめ、明示登録が不要なら各アプリのスキーム用 `mime` と Slack・Obsidian の直接登録を外す。ファイル用 MIME の既定は維持する。
 
 ## 関連
 

@@ -39,7 +39,7 @@
 
 `nixos-desktop` で [restore_desktop_session](../../config/elements/restore_desktop_session.star) を選んだユーザーには、ローカルの Niri ログインで `nirinit` が動きます。ウィンドウのワークスペースとサイズを30秒おきに保存し、次のログインで開き直します。ログアウト直前に強制保存はしないので、最後の保存以降の変更は戻りません。ブラウザーのタブや端末で実行中のコマンドは `nirinit` の保存対象ではありません。復元時は設定またはインストール済みの `.desktop` から起動コマンドを探します。
 
-ログイン時は、標準版の `nirinit` を起動する前に `session.json` を読みます。付箋、Thunderbird、Discord はオーバーレイのカードとして起動するので、`nirinit` は復元しません。Slack などのトレイ／最小化用自動起動は `nirinit` に任せず、通常どおり起動します。
+ログイン時は、標準版の `nirinit` を起動する前に `session.json` を読みます。付箋、Thunderbird、Discord、Slack などの[オーバーレイで起動するアプリ](overlay.md#カード)は、`nirinit` では復元しません。
 
 `journalctl --user -b -u nirinit.service` で復元と起動のログを確認できます。前回の配置を破棄するときは、ログイン中の定期保存でファイルが作り直されないよう `systemctl --user stop nirinit.service` を実行してから `${XDG_DATA_HOME:-$HOME/.local/share}/nirinit/session.json` を削除します。
 

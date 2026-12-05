@@ -260,7 +260,21 @@ in
         assert !(desktopUser.xdg.configFile ? "autostart/twindesk-tray.desktop");
         assert !(spin713User.xdg.configFile ? "autostart/twindesk-tray.desktop");
         assert builtins.any (p: (p.pname or "") == "thunderbird") desktopUser.home.packages;
-        assert lib.hasInfix " --startup\n" desktopUser.xdg.configFile."autostart/slack.desktop".text;
+        assert builtins.all (
+          host:
+          let
+            user = host.home-manager.users.pomu;
+            shellQml = etc host "xdg/qml-overlay-compositor/shell.qml";
+          in
+          !(user.xdg.configFile ? "autostart/slack.desktop")
+          && !(user.home.file ? ".local/share/applications/slack.desktop")
+          && user.xdg.mimeApps.defaultApplications."x-scheme-handler/slack" == [ "slack.desktop" ]
+          && builtins.any (p: (p.pname or "") == "slack") user.home.packages
+          && builtins.any (p: (p.pname or "") == "qml-media-pinboard") host.environment.systemPackages
+          && lib.hasInfix ''name: "slack"'' shellQml
+          && lib.hasInfix ''command: ["slack", "--ozone-platform=wayland"'' shellQml
+          && lib.hasInfix ''name: "qml-media-pinboard"'' shellQml
+        ) [ desktop spin713 ];
         assert desktop.services.xserver.xkb.layout == "us" && desktop.services.xserver.xkb.variant == "altgr-intl";
         assert spin713.services.xserver.xkb.layout == "us" && spin713.services.xserver.xkb.variant == "altgr-intl";
         # desktop は眠らない。spin713 は放置すると suspend する。
@@ -273,6 +287,12 @@ in
             launcher=$(sed -n 's/^ExecStart=//p' "$unit")
             config=$(sed -n 's/^exec .* --config //p' "$launcher")
             grep -Eq '^apps = \[.*"twindesk"' "$config"
+            grep -Eq '^apps = \[.*"Slack"' "$config"
+            grep -Eq '^apps = \[.*"slack"' "$config"
+            if grep -Eiq '^"slack" = ' "$config"; then
+              echo "Slack must not be launched by nirinit" >&2
+              exit 1
+            fi
           done
           echo "niri hosts passed" > "$out"
         ''

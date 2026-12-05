@@ -1,9 +1,9 @@
 # 道具: キー 1 回で開閉する全画面オーバーレイ（qml-overlay-compositor）。中は入れ子の Wayland コンポジタで、
-# Quickshell ハブ、付箋、Thunderbird、Discord、下書き（draft コマンド）、TwinDesk のウィンドウをカードとして並べる
+# Quickshell ハブ、付箋、Thunderbird、Discord、Slack、下書き、TwinDesk、Media Pinboard のウィンドウをカードとして並べる
 # （modules/home-manager/gui/qml-overlay/shell.qml）。
 # 通知は外側の Niri に常駐する Quickshell（notifications.qml）が受け、オーバーレイを閉じていても右上にポップアップを出す。
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.star の qml_overlay を quickshell_hub に替える。
-requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode", "ng", "twindesk"]
+requires = ["quickshell_hub_base", "niri_config", "gui_apps", "dotfiles_mode", "ng", "twindesk", "slack"]
 needs = ["nixos_system"]
 
 _SHELL_DIR = "modules/home-manager/gui/qml-overlay"
@@ -28,6 +28,7 @@ def config(quickshell_hub_base):
         ("environment", "etc", "xdg/qml-overlay-compositor/shell.qml", "text"): repoText(_SHELL_DIR + "/shell.qml"),
         "environment.systemPackages": [
             _overlay_pkg(),
+            inputPkg("qml-media-pinboard", "default"),
             # ハブのカードの NotificationMirror.qml が通知のプロセスへ操作を送る。
             shellApp("qs-hub-notify-ctl", [pkg("libressl.nc")], _NOTIFY_CTL_SH),
         ],

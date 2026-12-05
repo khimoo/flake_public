@@ -6,6 +6,7 @@ def writes(gui_apps):
     return [write(
         gui_apps,
         pkg = repoPkg("packages/nirinit"),
-        # トレイ常駐アプリは既存のランチャーに、TwinDesk はオーバーレイかトレイの autostart に任せる。
+        # Slack の旧ウィンドウも復元しない。今はオーバーレイが起動する。
+        # 他の常駐アプリはオーバーレイか既存のランチャーに任せる。
         session_restore = ["discord", "Slack", "slack", "twindesk", "Bitwarden", "bitwarden", "lunarclient"],
     )]

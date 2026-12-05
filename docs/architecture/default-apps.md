@@ -16,12 +16,12 @@ Zen の flake は、ホストと同じ `nixpkgs` 入力を参照します。別�
 
 [gui_apps.star](../../config/elements/gui_apps.star) は、アプリの `mime` から `xdg.mimeApps.defaultApplications` を作ります。アプリの追加と関連付けの追加を同じエントリで行えるためです。同じ MIME を複数のエントリに書くと、後のエントリが優先されます。
 
-Slack・Discord・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.star](../../config/elements/obsidian.star) が担当し、利用目的 `grow_notes` か `write_documents` の `requires` から `obsidian` が入った場合だけ登録します。
+Discord・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。オーバーレイが起動する Slack のスキームは [slack.star](../../config/elements/slack.star) で直接登録します。いずれも portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.star](../../config/elements/obsidian.star) が担当し、利用目的 `grow_notes` か `write_documents` の `requires` から `obsidian` が入った場合だけ登録します。
 
 ## 自動起動と常駐の扱い
 
 通知を見落とさないための常駐 GUI アプリは、[gui_apps.star](../../config/elements/gui_apps.star) の `autostart = True` から `xdg.configFile` で `~/.config/autostart/<name>.desktop` を生成し、XDG Autostart でログイン時に 1 回だけ起動します。
 
 - **却下した案（`systemd.user.services`）**: `WantedBy = ["graphical-session.target"]` のユーザーサービスにすると、Home Manager（`release-26.11` / `sd-switch` 0.6.4）の activation が `nixos-rebuild switch` のたびに介入し、手動で閉じていたアプリの再起動やパッケージ更新時の再起動で作業画面にウィンドウが割り込みます。
-- **ウィンドウを出すアプリとトレイ常駐の分離**: Slack は `--startup` で起動時非表示の設定を使い、Discord（`--start-minimized`）と TwinDesk（`--hidden`）もトレイに常駐します。Thunderbird と付箋は専用ワークスペースを設けず、ログイン直後に表示されている先頭のワークスペースにウィンドウを開きます。
+- **オーバーレイを使わない場合**: Discord（`--start-minimized`）と TwinDesk（`--hidden`）はトレイに常駐します。Thunderbird と付箋はログイン直後の先頭のワークスペースにウィンドウを開きます。Slack は自動起動しません。
 - **起動の持ち主**: Niri の `niri.service` が要求する `xdg-desktop-autostart.target` で起動します。dex を併用すると同じ desktop entry が二重に実行されるため追加しません。

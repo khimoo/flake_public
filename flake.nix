@@ -74,6 +74,11 @@
       url = "git+file:///home/pomu/sagyo/qml-overlay-compositor";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # オーバーレイと同じ Qt を使い、手元の checkout のコミットを固定する。
+    qml-media-pinboard = {
+      url = "git+file:///home/pomu/sagyo/qml-media-pinboard";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

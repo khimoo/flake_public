@@ -74,6 +74,6 @@ Quickshell ハブは作り直さず、中身を [HubContent.qml](../../modules/h
 
 カードのウィンドウには、オーバーレイの開閉が `configure` でもキーボードのフォーカスでも伝わらない。カードのハブは開閉状態をオーバーレイの制御ソケットに1秒ごとに問い合わせ、閉じている間は右カラムの明るさなどの読み取りを止める。
 
-TwinDesk、付箋、Thunderbird、Discord は単一インスタンスのアプリで、外側で先に起動していると、内側の起動は外側のインスタンスに処理を渡して終わる。そのため `qml_overlay` は `gui_apps` に `launched_elsewhere` を寄与し、これらの autostart を止める。`nirinit` も復元対象から外す。`quickshell_hub` に戻すと autostart が戻り、TwinDesk は従来どおりトレイで起動する。
+TwinDesk、付箋、Thunderbird、Discord は単一インスタンスのアプリで、外側で先に起動していると、内側の起動は外側のインスタンスに処理を渡して終わる。そのため `qml_overlay` は `gui_apps` に `launched_elsewhere` を寄与し、これらの autostart を止める。`nirinit` も復元対象から外す。`quickshell_hub` に戻すと autostart が戻り、TwinDesk は従来どおりトレイで起動する。Slack は `gui_apps` に起動設定を登録せず、`nirinit` でも以前のウィンドウを復元しない。
 
-flake の入力 `qml-overlay-compositor` は `nixpkgs` を追従させる。Nix でビルドした本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動し、その値がカードの Quickshell に引き継がれるので、両者の Qt を揃えないとプラグインを読めないおそれがある。
+flake の入力 `qml-overlay-compositor` と `qml-media-pinboard` は `nixpkgs` を追従させる。Nix でビルドしたコンポジタ本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動し、その値がカードの Quickshell や Media Pinboard に引き継がれるので、Qt を揃えないとプラグインを読めないおそれがある。

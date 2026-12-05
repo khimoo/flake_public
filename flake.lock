@@ -432,6 +432,26 @@
         "type": "github"
       }
     },
+    "qml-media-pinboard": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796457402,
+        "narHash": "sha256-p4poJXYhU23/f3uSXrWYRHXKcZLnR9oXZMifN8rv74s=",
+        "ref": "refs/heads/main",
+        "rev": "bfe78f1b5e82c424c49715485fd3ea43ad8ddced",
+        "revCount": 1,
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/qml-media-pinboard"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/qml-media-pinboard"
+      }
+    },
     "qml-overlay-compositor": {
       "inputs": {
         "nixpkgs": [
@@ -483,6 +503,7 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvirt": "nixvirt",
         "pstack-t3": "pstack-t3",
+        "qml-media-pinboard": "qml-media-pinboard",
         "qml-overlay-compositor": "qml-overlay-compositor",
         "rnote": "rnote",
         "rustowl": "rustowl",

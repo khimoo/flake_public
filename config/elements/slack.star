@@ -1,4 +1,10 @@
 # 手段: Slack で連絡する。
-def writes(gui_apps):
-    # ログイン起動と伝え、Slack の起動時非表示設定を使う。手動起動には渡さない。
-    return [write(gui_apps, pkg = pkg("slack"), name = "slack", bin = "slack", desktop = "slack.desktop", mime = ["x-scheme-handler/slack"], wayland = True, autostart = True, flags = "--startup")]
+requires = ["gui"]
+
+def user_config():
+    # 起動はオーバーレイに任せ、ブラウザ認証の URL スキームだけ既定を指定する。
+    return {"home": {
+        "home.packages": [pkg("slack")],
+        "xdg.mimeApps.enable": True,
+        "xdg.mimeApps.defaultApplications": {"x-scheme-handler/slack": "slack.desktop"},
+    }}
