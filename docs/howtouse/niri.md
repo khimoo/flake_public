@@ -24,8 +24,6 @@
 | `Mod+F` / `Mod+Shift+F` | 列の最大化 / 全画面を切り替える |
 | `Mod+[` / `Mod+]` / `Mod+W` | 左/右の列へ縦積み・追い出し / 列のタブ表示切替 |
 | `Mod+V` / `Mod+Alt+V` | フローティング切替 / タイルとフローティング間のフォーカス移動 |
-| `Mod+Ctrl+V` | フローティングウィンドウを一括で隠す / 呼び戻す（一番下の動的ワークスペースへ退避） |
-| `Mod+N` | `ng` の常駐フローティング下書きを出し入れする（[ng の使い方](neovim/ng.md#常駐フローティング下書き)） |
 | `Mod+Shift+S` / `Mod+Ctrl+S` / `Mod+Alt+S` | 範囲 / 画面全体 / ウィンドウのスクリーンショット（`Print` 系も互換として併設） |
 | `Mod+Alt+L` | 画面をロックする |
 | `Mod+Escape` | アプリによるショートカットの抑止を切り替える |
@@ -49,7 +47,7 @@
 
 [ホームの config.kdl](../../modules/home-manager/gui/niri/config.kdl) と [Quickshell ハブの QML](../../modules/home-manager/gui/quickshell/hub/) は、既定で Nix store を参照します。オーバーレイの `shell.qml` は [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
 
-XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、フローティング一括退避、2-in-1 画面回転など）は [niri_config.star](../../config/elements/niri_config.star) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
+XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、2-in-1 画面回転など）は [niri_config.star](../../config/elements/niri_config.star) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
 
 Niri の設定ファイルは Home Manager 側で管理します（`/etc/niri/` のシステム既定は置きません）。別ユーザーで Niri を使う場合は、そのユーザーの Home Manager 構成を有効にします。
 

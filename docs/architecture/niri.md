@@ -24,7 +24,7 @@ COSMIC の portal で画面共有の映像が流れなかったときは、`xdg-
 
 ## 常駐サービスとホーム設定の境界
 
-オーバーレイ（`qml-overlay-compositor`）、通知（`quickshell-notifications`）、`cliphist-watch`、`swayidle`、`kanshi` などの常駐サービスはシステムが提供するユーザーユニットで起動し、Home Manager に同名のデーモンを作らない。`swaylock` には設定ファイルを明示して、パッケージの既定の探索先に依存させない。単機能 UI のコンポーネント定義（`waybar` / `swaync` / `vicinae`）は比較・ロールバック用に `config/elements/` へ残している。
+オーバーレイ（`qml-overlay-compositor`）、通知（`quickshell-notifications`）、`cliphist-watch`、`swayidle`、`kanshi` などの常駐サービスはシステムが提供するユーザーユニットで起動し、Home Manager に同名のデーモンを作らない。`swaylock` には設定ファイルを明示して、パッケージの既定の探索先に依存させない。単機能 UI（`waybar` / `swaync` / `vicinae`）と簡易スクラッチパッド（`niri_ng_draft` / `niri_floating_toggle`）の定義は比較・ロールバック用に `config/elements/` へ残し、[単体検証用のホスト](../../tests/hosts/test-niri-modular.toml)でのみ選ぶ。
 
 一方、Niri の設定ファイルは Home Manager 側（`~/.config/niri/config.kdl` と `~/.config/niri/generated.kdl`）へ一本化し、`/etc/niri/` のシステム既定は置かない。Niri を使う別ユーザー（`mase` 等）も各ユーザーの Home Manager で環境を管理する方針とし、基本操作のキー割り当てや見た目までシステムとホームで二重管理しない。個人の Niri、Quickshell ハブ、kanshi の設定は [Dev モード](../howtouse/dotfiles-mode.md) 経由の symlink とし、既定は Nix store、ライブ編集・GUI 保存時のみ各ユーザーの checkout へ切り替える（`switch` 時に自動で Nix store へ戻る）。
 

@@ -10,6 +10,8 @@ xkb_layout = "us+altgr-intl"
 name = "alice"
 purposes = [
   "niri_config",
+  "niri_floating_toggle",
+  "niri_ng_draft",
   "waybar",
   "swaync",
   "vicinae",

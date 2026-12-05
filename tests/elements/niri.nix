@@ -155,8 +155,8 @@ in
         assert lib.hasInfix "before-sleep" host.systemd.user.services.swayidle.serviceConfig.ExecStart;
         assert lib.hasInfix " lock '" host.systemd.user.services.swayidle.serviceConfig.ExecStart;
         assert !(host.systemd.user.services ? vicinae);
-        assert lib.hasInfix ''Mod+Ctrl+V { spawn "niri-toggle-floating"; }'' generated;
-        assert builtins.any (p: (p.name or "") == "niri-toggle-floating") host.environment.systemPackages;
+        assert !(lib.hasInfix "niri-toggle-floating" generated);
+        assert !(builtins.any (p: (p.name or "") == "niri-toggle-floating") host.environment.systemPackages);
         assert alice.xdg.configFile ? "niri/config.kdl";
         assert alice.xdg.configFile."niri/generated.kdl".text == generated;
         assert alice.xdg.configFile ? "quickshell/hub";
@@ -194,7 +194,6 @@ in
         "kitty"
         "niri"
         "niri_config"
-        "niri_floating_toggle"
         "gui_apps"
         "nm_applet"
         "qml_overlay"
@@ -235,14 +234,19 @@ in
           desktopUser.xdg.configFile."niri/generated.kdl".text;
         assert lib.hasInfix overlayReleaseBind
           spin713User.xdg.configFile."niri/generated.kdl".text;
-        assert lib.hasInfix ''Mod+N { spawn "niri-ng-draft"; }''
-          desktopUser.xdg.configFile."niri/generated.kdl".text;
-        assert lib.hasInfix ''Mod+N { spawn "niri-ng-draft"; }''
-          spin713User.xdg.configFile."niri/generated.kdl".text;
-        assert lib.hasInfix ''match app-id=r#"^ng-draft$"# is-focused=false''
-          desktopUser.xdg.configFile."niri/generated.kdl".text;
-        assert hasLauncher desktopUser "niri-ng-draft";
-        assert hasLauncher spin713User "niri-ng-draft";
+        # スクラッチパッドのキー・ウィンドウルール・コマンドは配らず、ng 本体は残す。
+        assert builtins.all (
+          host:
+          let
+            user = host.home-manager.users.pomu;
+            generated = user.xdg.configFile."niri/generated.kdl".text;
+          in
+          !(lib.hasInfix "ng-draft" generated)
+          && !(lib.hasInfix "niri-toggle-floating" generated)
+          && !(hasLauncher user "niri-ng-draft")
+          && !(builtins.any (p: (p.name or "") == "niri-toggle-floating") host.environment.systemPackages)
+          && builtins.any (p: (p.pname or "") == "ng") user.home.packages
+        ) [ desktop spin713 ];
         assert !(lib.hasInfix "/home/" desktopUser.xdg.configFile."niri/generated.kdl".text);
         # 単一インスタンスのアプリはオーバーレイのカードが起動し、外側の Niri では起動しない。
         assert !(desktopUser.xdg.configFile ? "autostart/sticky-notes.desktop");
@@ -312,6 +316,7 @@ in
               "test-niri"
               "test-niri-convertible"
               "test-niri-hub"
+              "test-niri-modular"
             ];
             validateUser =
               userName: host:
@@ -339,6 +344,7 @@ in
       elements = [
         "niri"
         "niri_config"
+        "niri_floating_toggle"
         "niri_ng_draft"
         "qml_overlay"
         "quickshell_hub"

@@ -22,7 +22,7 @@ headless の sway の中で、ハブのカード、TwinDesk のカード、オ�
 | 付箋、Thunderbird、Discord | それぞれのアプリ。Discord は Wayland で起動する |
 | 下書き | Wayland の [ng](neovim/ng.md) で従来のカードと同じ `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を開く |
 
-カードと `Mod+N` のフローティング下書きは同じ Neovim GUI を使いますが、同時に開いても編集が衝突しないよう、別々のファイルを開きます。
+従来の `Mod+N` のフローティング下書きは有効にしていません。以前に保存した下書きは `${XDG_STATE_HOME:-$HOME/.local/state}/ng-draft/draft.md` に残り、下書きカードには自動で移りません。
 
 カードはタイトルバーのドラッグで動かし、縁のドラッグで大きさを変えます。
 位置は `~/.local/state/qml-overlay-compositor/layout.json` に残ります。`qml-overlay-ctl reset-layout` で `shell.qml` の初期位置に戻り、`qml-overlay-ctl reclaim` で外したモニターにあったカードを今の画面に移します。
