@@ -71,7 +71,14 @@ run --hub
 
 # xsaved.sh: サーバーは読むサブコマンドだけを実行し、手元は取得と登録のサブコマンドだけを排他にする。
 stub xsaved-env <<'EOF'
-echo "run $*" >>"$FAKE_LOG"
+exec "$@"
+EOF
+stub uv <<'EOF'
+echo "uv $*" >>"$FAKE_LOG"
+EOF
+export UV_PROJECT_ENVIRONMENT="$work"
+stub python <<'EOF'
+echo "run $PYTHONPATH $*" >>"$FAKE_LOG"
 EOF
 stub flock <<'EOF'
 echo "lock $1" >>"$FAKE_LOG"
@@ -86,11 +93,17 @@ wrap() {
 if wrap server sync 2>/dev/null; then fail "the server ran sync"; fi
 if wrap server migrate 2>/dev/null; then fail "the server ran migrate"; fi
 wrap server search q
-grep -q '^run uv run --project /app --extra ml --frozen xsaved search q$' "$FAKE_LOG" || fail "server search did not run"
+grep -qx 'uv sync --project /app --frozen --inexact --no-install-project --extra ml' "$FAKE_LOG" || fail "server search did not sync ML dependencies"
+grep -qx 'run /app/src -P -m xsaved search q' "$FAKE_LOG" || fail "server search did not run"
 ! grep -q '^lock' "$FAKE_LOG" || fail "server search took the lock"
 for sub in sync ingest delete retry fetch; do
   wrap collect "$sub"
   grep -qx 'lock /run/user/1/xsaved-write.lock' "$FAKE_LOG" || fail "collect $sub did not take the exclusive lock"
+done
+for role in server collect; do
+  wrap "$role" doctor
+  grep -qx 'run /app/src -P -m xsaved doctor' "$FAKE_LOG" || fail "$role doctor did not run"
+  ! grep -q '^lock' "$FAKE_LOG" || fail "$role doctor took the lock"
 done
 for sub in migrate embed ocr tag tag-names frames status; do
   wrap collect "$sub"

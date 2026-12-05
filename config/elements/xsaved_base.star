@@ -1,10 +1,9 @@
-# 手段: xsaved を動かすホストに共通の値。ユーザーの表（[[users]] の直後の [users.xsaved]）を確かめ、データと本番用の checkout の
+# 手段: xsaved を動かすホストに共通の値。ユーザーの表（[[users]] の直後の [users.xsaved]）を確かめ、データと flake input の
 # 場所、xsaved-env に渡す引数を決める。DB を持つサーバー（serve_xsaved）と、取得と計算をするホスト（collect_xsaved）が読む。
 # 値だけを持ち、設定は出さない。
 
 # サーバーとほかのホストで同じ場所にするので、ホームからの相対パスでも公開する（ssh の接続先はホームから始まる）。
 _DATA = ".local/share/xsaved"
-_PROJECT = ".local/share/xsaved-app"
 
 def public(user):
     values = getattr(user, "xsaved", None)
@@ -18,8 +17,8 @@ def public(user):
     return {
         "data_dir": data,
         "data_relative": _DATA,
-        "project_dir": user.home + "/" + _PROJECT,
-        "project_relative": _PROJECT,
+        "project_dir": inputAttr("xsaved", "outPath"),
+        "project_rev": inputAttr("xsaved", "rev"),
         # rsync の受け手とバックアップが取る、サーバーの中だけのロック。データディレクトリからの相対パス。
         "server_lock": "write.lock",
         # サーバーの表に database がないときの名前。collect_xsaved はサーバーの表から同じ規則で読む。

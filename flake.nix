@@ -21,6 +21,10 @@
     };
     # RustOwl公式のインストール案内で紹介されているNix community flake。
     # 上流のnixpkgs/toolchain固定をそのまま使い、専用sysrootをstoreに閉じる。
+    xsaved = {
+      url = "git+file:///home/pomu/sagyo/xsaved?ref=feat/oss-and-ux-overhaul";
+      flake = false;
+    };
     rustowl.url = "github:nix-community/rustowl-flake";
     skk-jisyo = {
       url = "https://skk-dev.github.io/dict/SKK-JISYO.L.gz";

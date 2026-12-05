@@ -99,7 +99,7 @@ func predeclaredNames() map[string]bool {
 		"command": true, "gvariantTuple": true, "outOfStoreLink": true, "kernelPkg": true,
 		"shellAppEnv": true, "repoText": true, "symlinkJoinBuild": true, "toJSON": true,
 		"repoPkgWith": true, "repoPath": true, "pythonWithModules": true,
-		"pkgSetFn": true, "pkgWithPackages": true, "mkAfter": true, "mkBefore": true, "flakeRev": true}
+		"pkgSetFn": true, "pkgWithPackages": true, "mkAfter": true, "mkBefore": true, "flakeRev": true, "inputAttr": true}
 }
 
 func fileOptions() *syntax.FileOptions {

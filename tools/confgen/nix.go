@@ -122,15 +122,15 @@ func nixMarker(kind string, value any, class string) (string, error) {
 		arity int
 		text  string
 	}{
-		"$kernelPkg":         {1, "config.boot.kernelPackages.${%s}"},
-		"$exe":               {2, "lib.getExe' (lib.getAttrFromPath (lib.splitString \".\" %s) pkgs) %s"},
-		"$script":            {2, "pkgs.writeShellScript %s %s"},
-		"$scriptBin":         {2, "pkgs.writeShellScriptBin %s %s"},
-		"$file":              {2, "pkgs.writeText %s %s"},
-		"$shellApp":          {3, "pkgs.writeShellApplication { name = %s; runtimeInputs = %s; text = %s; }"},
-		"$shellAppEnv":       {4, "pkgs.writeShellApplication { name = %s; runtimeInputs = %s; runtimeEnv = %s; text = %s; }"},
-		"$repoText":          {1, "builtins.readFile (repoRoot + (\"/\" + %s))"},
-		"$repoPkgWith":       {2, "pkgs.callPackage (repoRoot + (\"/\" + %s)) %s"},
+		"$kernelPkg":   {1, "config.boot.kernelPackages.${%s}"},
+		"$exe":         {2, "lib.getExe' (lib.getAttrFromPath (lib.splitString \".\" %s) pkgs) %s"},
+		"$script":      {2, "pkgs.writeShellScript %s %s"},
+		"$scriptBin":   {2, "pkgs.writeShellScriptBin %s %s"},
+		"$file":        {2, "pkgs.writeText %s %s"},
+		"$shellApp":    {3, "pkgs.writeShellApplication { name = %s; runtimeInputs = %s; text = %s; }"},
+		"$shellAppEnv": {4, "pkgs.writeShellApplication { name = %s; runtimeInputs = %s; runtimeEnv = %s; text = %s; }"},
+		"$repoText":    {1, "builtins.readFile (repoRoot + (\"/\" + %s))"},
+		"$repoPkgWith": {2, "pkgs.callPackage (repoRoot + (\"/\" + %s)) %s"},
 		// 未追跡のファイルと、まだ作っていない暗号文（secrets/*.yaml）を、どのパスが無いかで止める。
 		"$repoPath":          {1, "let p = repoRoot + (\"/\" + %[1]s); in if builtins.pathExists p then \"${p}\" else throw \"confgen: ${%[1]s} がリポジトリにない（新しいファイルなら git add する）\""},
 		"$pythonWithModules": {1, "pkgs.python3.withPackages (_: map pkgs.python3Packages.toPythonModule %s)"},
@@ -144,6 +144,7 @@ func nixMarker(kind string, value any, class string) (string, error) {
 		"$symlinkJoinBuild":  {4, "pkgs.symlinkJoin { name = %s; paths = %s; nativeBuildInputs = %s; postBuild = %s; }"},
 		"$toJSON":            {1, "builtins.toJSON %s"},
 		"$command":           {2, "pkgs.runCommand %s {} %s"},
+		"$inputAttr":         {2, "inputs.${%s}.${%s}"},
 		"$inputPkg":          {2, "inputs.${%s}.packages.${pkgs.stdenv.hostPlatform.system}.${%s}"},
 		"$outOfStoreLink":    {1, "config.lib.file.mkOutOfStoreSymlink %s"},
 		"$activation":        {2, "lib.hm.dag.entryAfter %s %s"},

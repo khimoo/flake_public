@@ -28,7 +28,7 @@ nixos-desktop / nixos-spin713 のブラウザ ─▶ 手元の Caddy ─▶ nixo
 | `tweets/`（メタデータ、メディア、gallery-dl の記録） | desktop | nixos-oci は rsync で受け取った写し |
 | `huggingface/hub` | desktop | 同上。検索とバックアップに使う |
 | `backup/`（ダンプと記録） | nixos-oci | なし |
-| DB のスキーマとアプリのコミット | desktop の `xsaved-update` | nixos-oci へ同じコミットを送る |
+| DB のスキーマとアプリのソース | desktop で migrate | 両ホストが同じ `flake.lock` の xsaved を使用 |
 
 この分担なら、ホストをまたぐ書き込みの競合は起きない。
 両方のホストで xsaved を動かして DB を同期する形は、競合の解決を自分で書くことになるので採らない。
@@ -252,7 +252,7 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 | `tests/hosts.nix`、`tests/elements/xsaved.nix`、`tests/hosts/test-xsaved*.toml` | サーバーと収集の契約に分け、nixos-oci の契約を足す |
 | `docs/` | [xsaved.md](./xsaved.md)、[使い方](../howtouse/xsaved.md)、[tailnet-web.md](./tailnet-web.md)、[remote-build.md](./remote-build.md) を新しい構成に合わせ、nixos-oci の手順を書く |
 
-更新（desktop の `xsaved-update`）は、タイマーを止め、動いている処理の終わりを待ち、nixos-oci でバックアップし、検索サーバーを止め、両方の checkout を同じコミットにし、desktop から `xsaved migrate` を実行して、両方を再開する。nixos-oci の checkout へは、desktop から `git push`（`receive.denyCurrentBranch=updateInstead`）で送る。GitHub の鍵を nixos-oci に置かずに済む。
+更新時の停止と再開は[更新手順](../howtouse/xsaved.md#xsaved-を更新する)を参照。
 
 ## xsaved 本体の変更
 
@@ -283,7 +283,7 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 1. 済み。nixos-oci は NixOS 26.11 で動いていて、tailnet で `ssh oci-ts` できる。
 2. [使い方の「バックアップの秘密」](../howtouse/xsaved.md#バックアップの秘密人が行う) で、nixos-oci の age 鍵、`.sops.yaml` の規則、OAuth クライアント、`secrets/xsaved-backup.yaml` を作る。暗号文と `.sops.yaml` は、どのホストの構成も変えないので、先に `main` へ入れてよい。
-3. [使い方の「nixos-oci の checkout」](../howtouse/xsaved.md#nixos-oci-の-checkout) で、nixos-oci に xsaved の checkout を作る。
+3. [xsaved の更新手順](../howtouse/xsaved.md#xsaved-を更新する)を参照し、両ホストで同じ xsaved input を使う。
 
 ### 4. リハーサル
 

@@ -97,4 +97,4 @@ config/hosts/nixos-gce.toml（削除済み） で `auto_upgrade`（[auto_upgrade
   ```sh
   ssh gce-ts 'sudo systemctl start nixos-upgrade.service'
   ```
-- **対象外のもの**: `xsaved` アプリ本体（`~/.local/share/xsaved-app`）は `xsaved-update` で別途更新します。また、GCE 上のローカル checkout（`~/sagyo/flake_public`）は自動では `git pull` されないため、手元で使う際は必要に応じて `git pull` または `pull-repos` を実行してください。
+- **対象外のもの**: xsaved のソース更新には [xsaved の更新手順](xsaved.md#xsaved-を更新する)を使います。また、GCE 上のローカル checkout（`~/sagyo/flake_public`）は自動では `git pull` されないため、手元で使う際は必要に応じて `git pull` または `pull-repos` を実行してください。

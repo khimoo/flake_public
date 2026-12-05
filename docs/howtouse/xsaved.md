@@ -1,8 +1,8 @@
 # X のいいね・ブックマークの保存と意味検索
 
 X で「いいね」またはブックマークしたポストを、本文・画像・動画・引用元を含めてローカルに保存し、自然言語検索や類似ポストの検索を行えるようにします。
-ツール本体には、プライベートリポジトリ [khimoo/xsaved](https://github.com/khimoo/xsaved) の本番用チェックアウト（`~/.local/share/xsaved-app`）を使用します。開発用チェックアウトは `~/sagyo/xsaved` に配置します。利用可能なコマンド一覧はリポジトリ本体の README を参照してください。
-nixos-desktop の pomu 環境では、開発用チェックアウトのみが `clone-repos` の対象です。本番用チェックアウトの作成・更新手順は「[本番用チェックアウトの更新](#本番用チェックアウトの更新)」を、新規環境のセットアップ手順は [SSH 鍵の配布と private repo の clone](private-repo-clone.md) を、保存済みポストとデータベースの復元方法は「[バックアップ](#バックアップ)」をそれぞれ参照してください。
+両ホストのツール本体は、`flake.lock` に記録した [khimoo/xsaved](https://github.com/khimoo/xsaved) のソースを使用します。利用可能なコマンド一覧は xsaved の README を参照してください。
+[xsaved の更新](#xsaved-を更新する)と[バックアップからの復元](#バックアップ)は、このページの手順を参照してください。
 
 xsaved は二つのホストに分けて動かします。
 
@@ -49,17 +49,6 @@ echo <アカウント名> > ~/.local/share/xsaved/x-user
 最初に `xsaved` を実行した際、uv が Python 本体と依存パッケージをデータディレクトリへ自動でダウンロードします。また、`ocr`、`embed`、`tag` を初めて実行する際には、ROCm 版 PyTorch など（数 GB 程度）もあわせてダウンロードされます。nixos-oci の検索サーバーは、初回の起動で aarch64 の CPU 版 PyTorch（`ml-cpu`）をダウンロードします。
 初回 `xsaved sync` の実行時はローカルにデータが存在しないため、いいね欄とブックマーク欄から、X の一覧で遡れる最古のポストまで取得します。
 なお、ブックマークは公式アーカイブに含まれないため、X の一覧に表示されなくなった古いデータは取得できません（本体の `TODO.md` 参照）。
-
-### nixos-oci の checkout
-
-検索サーバーは nixos-oci の `~/.local/share/xsaved-app` の checkout を実行します。checkout がないと起動しません。
-nixos-oci には GitHub の鍵を置かないので、nixos-desktop の本番用チェックアウトから `git push` で送ります。nixos-oci の checkout は、nixos-desktop と同じブランチ（`main`）を checkout した状態にします。
-
-```bash
-ssh oci-ts 'git init -b main ~/.local/share/xsaved-app && git -C ~/.local/share/xsaved-app config receive.denyCurrentBranch updateInstead'
-git -C ~/.local/share/xsaved-app push oci-ts:.local/share/xsaved-app main
-ssh oci-ts 'systemctl --user restart xsaved-web-server'
-```
 
 ### バックアップの秘密（人が行う）
 
@@ -115,29 +104,20 @@ xsaved retry
 `xsaved delete` は、対象ポストがいいね・ブックマークのいずれであるかを問わず、ローカルに保存されたデータを完全に削除します。なお、X 上でいいねやブックマークを解除しても、ローカルの保存データが自動削除されることはなく保持されます。
 `xsaved retry` は、取得に失敗した返信先や引用元、like.js 由来のいいね、欠落している画像や動画を再取得します。定期実行には含まれないため、`xsaved status` の `incomplete_media`（メディアが欠落しているポスト数）が増加した際などに手動で実行してください。
 
-`xsaved` は nixos-desktop で実行します。nixos-oci の `xsaved` は `status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは nixos-desktop で実行するよう案内して止まります。
+`xsaved` は nixos-desktop で実行します。nixos-oci の `xsaved` は `doctor`、`status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは nixos-desktop で実行するよう案内して止まります。
 nixos-desktop の `xsaved` は、DB に書く前に取得したファイルを nixos-oci へ rsync します（`xsaved-publish`）。nixos-oci に接続できないと、取得したファイルは手元に残り、DB には何も書かれません。次の実行で登録されます。
 コマンド引数は xsaved の README に記載されている仕様と同様で、`python -m xsaved` を `xsaved` に置き換えてそのまま実行できます。
 `xsaved-env` を引数なしで実行すると専用環境のシェルが起動し、引数を指定した場合はそのコマンドのみを環境内で実行します。
 
-`xsaved` や定期実行処理は、本番用チェックアウト（`~/.local/share/xsaved-app`）のコードベースで動作します。開発用チェックアウト（`~/sagyo/xsaved`）を編集しても、そのままでは定期実行には反映されません。
+### xsaved を更新する
 
-### 本番用チェックアウトの更新
+公開リポジトリに `d6e9fb9` が反映されたら、[flake.nix](../../flake.nix) の `inputs.xsaved.url` を `github:khimoo/xsaved` に差し替えます。検証用 URL は nixos-desktop のローカル Git に依存します。
 
-本番用チェックアウトは開発用チェックアウトから clone されたものであり、開発用の main ブランチの変更を取り込んで運用します。
-開発用チェックアウトの main にコミットした後、nixos-desktop で `xsaved-update` を実行してください。
-
-```bash
-xsaved-update
-```
-
-`xsaved-update` は、nixos-desktop の定期実行を止め、実行中の取得や計算の完了を待ちます。次に nixos-oci でバックアップを取得して検索サーバーを止め、nixos-desktop の本番用チェックアウトで `git pull --ff-only` を実行し、同じコミットを nixos-oci の checkout へ `git push` します。最後に取り込んだコミットを表示して `xsaved migrate` を実行し、定期実行と検索サーバーを再開します（途中で処理が失敗した場合でも再開処理は行われます）。
-
-新規のマシン環境では、`clone-repos` で開発用チェックアウトを配置した後に本番用チェックアウトを作成します。
-
-```bash
-git clone ~/sagyo/xsaved ~/.local/share/xsaved-app
-```
+1. `nix flake update xsaved` を実行し、`flake.lock` を確認します。両ホストの世代は同じ lock ファイルからビルドします。ローカル Git を使う間は nixos-desktop で両方の世代をビルドし、nixos-oci へビルド済みの世代を転送します。
+2. nixos-desktop で `xsaved-sync.timer` と `xsaved-process.timer` を止めます。実行中の取得や計算が終わるまで待ち、`xsaved-frames.service` を止めます。更新が終わるまで手動の取得や書き込みも控えます。
+3. nixos-oci で `systemctl --user start xsaved-backup.service` を実行します。成功を確認してから `xsaved-web-server.service` を止めます。
+4. 両ホストで新しい世代を適用します。nixos-desktop で `xsaved migrate` を実行し、成功を確認します。取得と計算のサービスも起動時に migrate を実行します。
+5. nixos-desktop でタイマーと、更新前に動いていた frames を再開します。nixos-oci で検索サーバーを再開します。
 
 ## Web UI
 

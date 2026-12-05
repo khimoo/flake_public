@@ -46,8 +46,8 @@ def config(host, roles):
         "services.postgresql.enable": True,
         "services.postgresql.package": pkg("postgresql_17"),
         "services.postgresql.extensions": pkgSetFn(["pgvector", "pgroonga"]),
-        # collect_xsaved のホストは、ssh の非対話のコマンドで rsync を受け、git push で checkout を送る。
-        "environment.systemPackages": [pkg("rsync"), pkg("git")],
+        # collect_xsaved のホストから、ssh の非対話セッションで rsync を受ける。
+        "environment.systemPackages": [pkg("rsync")],
         # 取得の途中で collect_xsaved のホストの電源が切れても、約 90 秒で接続を閉じ、DB のトランザクションと rsync のロックを解く。
         "services.openssh.settings.ClientAliveInterval": 30,
         "services.openssh.settings.ClientAliveCountMax": 3,

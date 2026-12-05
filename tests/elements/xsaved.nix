@@ -42,11 +42,7 @@ in
         # 取得するホストの電源が切れても、DB のトランザクションと rsync のロックを約 90 秒で解く。
         assert server.services.openssh.settings.ClientAliveInterval == 30;
         assert server.services.openssh.settings.ClientAliveCountMax == 3;
-        # rsync と git push を ssh の非対話のコマンドで受ける。
-        assert builtins.all (name: builtins.any (p: (p.pname or "") == name) server.environment.systemPackages) [
-          "rsync"
-          "git"
-        ];
+        assert builtins.any (p: (p.pname or "") == "rsync") server.environment.systemPackages;
         assert builtins.elem "d /home/alice/.local/share/xsaved 0700 - - -" serverUser.systemd.user.tmpfiles.rules;
         assert serverUser.systemd.user.timers ? xsaved-backup;
         assert backupSecrets.success == builtins.pathExists ../../secrets/xsaved-backup.yaml;

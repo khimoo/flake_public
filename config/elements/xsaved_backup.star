@@ -21,7 +21,7 @@ def user_config(user, xsaved_base, serve_xsaved, failure_notify):
         fail("xsaved_backup: user selects xsaved_backup but has no backup_repository in [users.xsaved]")
     env = {
         "XSAVED_DATA_DIR": xsaved_base.data_dir,
-        "XSAVED_PROJECT_DIR": xsaved_base.project_dir,
+        "XSAVED_REV": xsaved_base.project_rev,
         "XSAVED_DATABASE": serve_xsaved.database,
         "XSAVED_CHECK_MOUNT": "true" if xsaved_base.check_mount else "false",
         "XSAVED_LOCK": xsaved_base.data_dir + "/" + xsaved_base.server_lock,
@@ -30,7 +30,7 @@ def user_config(user, xsaved_base, serve_xsaved, failure_notify):
         "RCLONE_CONFIG": _rclone_config(user),
         "FLAKE_REV": flakeRev(),
     }
-    backup = shellAppEnv("xsaved-backup", [pkg(p) for p in ["restic", "rclone", "util-linux", "git", "coreutils"]] + [xsaved_base.postgresql], env, repoText("modules/home-manager/xsaved/backup.sh"))
+    backup = shellAppEnv("xsaved-backup", [pkg(p) for p in ["restic", "rclone", "util-linux", "coreutils"]] + [xsaved_base.postgresql], env, repoText("modules/home-manager/xsaved/backup.sh"))
     restore = shellAppEnv("xsaved-restore-check", [pkg(p) for p in ["restic", "rclone", "coreutils", "gnused"]] + [serve_xsaved.postgresql_extensions], env, repoText("modules/home-manager/xsaved/restore-check.sh"))
     return {"home": {
         "home.packages": [restore],

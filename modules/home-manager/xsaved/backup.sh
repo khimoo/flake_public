@@ -20,10 +20,7 @@ pg_dump --host=/run/postgresql --dbname="$XSAVED_DATABASE" --no-owner \
 mv "$data/backup/xsaved.sql.tmp" "$data/backup/xsaved.sql"
 
 # 復元したデータを、どのコードと設定が作ったか分かるようにする。
-app="$XSAVED_PROJECT_DIR"
-xsaved_rev=$(git -C "$app" rev-parse HEAD 2>/dev/null || echo unknown)
-if [ -n "$(git -C "$app" status --porcelain 2>/dev/null)" ]; then xsaved_rev="$xsaved_rev-dirty"; fi
-printf 'flake_public %s\nxsaved %s\n' "$FLAKE_REV" "$xsaved_rev" \
+printf 'flake_public %s\nxsaved %s\n' "$FLAKE_REV" "$XSAVED_REV" \
   >"$data/backup/revisions"
 
 # 配布元がモデルを消すと同じモデルを取り直せず、保存済みのベクトルと比べる検索ができなくなるので、

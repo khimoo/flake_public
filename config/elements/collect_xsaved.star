@@ -54,15 +54,12 @@ def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_no
     }, repoText("modules/home-manager/xsaved/xsaved.sh"))
     cli_exe = concat(cli, "/bin/xsaved")
     process = shellAppEnv("xsaved-process", [cli, publish, xsaved_base.systemd, pkg("openssh"), pkg("coreutils")], remote, repoText("modules/home-manager/xsaved/process.sh"))
-    update_env = dict(remote)
-    update_env.update({"XSAVED_PROJECT_DIR": xsaved_base.project_dir, "XSAVED_REMOTE_PROJECT": xsaved_base.project_relative})
-    update = shellAppEnv("xsaved-update", [pkg("git"), pkg("openssh"), pkg("util-linux"), xsaved_base.systemd, cli], update_env, repoText("modules/home-manager/xsaved/update.sh"))
     wait_db = script("xsaved-wait-db", concat(
         "# ssh は転送先の PostgreSQL が止まっていてもソケットを作るので、ソケットの有無ではなく応答を待つ。\n",
         "for _ in $(seq 1 120); do\n  ", exe("postgresql_17", "pg_isready"), " -q -h \"$XDG_RUNTIME_DIR/" + _SOCKET_DIR + "\" -d " + database + " && exit 0\n  sleep 1\ndone\n",
         "echo \"xsaved: " + service["host"] + " の PostgreSQL に 2 分つながらない（xsaved-db-tunnel.service を確かめる）\" >&2\nexit 1\n"))
     home = {
-        "home.packages": [env, cli, update, publish],
+        "home.packages": [env, cli, publish],
         "systemd.user.services.xsaved-db-tunnel": {
             "Unit": {"Description": "xsaved の DB（" + service["host"] + " の PostgreSQL）のソケットを ssh で転送する"},
             "Service": {

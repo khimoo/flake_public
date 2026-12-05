@@ -19,15 +19,15 @@ Postgres には拡張が二つ要る。いいね欄とブックマーク欄の�
 | DB | `collect_xsaved` のホスト（nixos-desktop）の `xsaved`。ssh で転送した unix ソケット越しに書く | `serve_xsaved` のホスト（nixos-oci）の検索サーバーは読むだけ |
 | `tweets/`、`huggingface/hub` | `collect_xsaved` のホスト | サーバーは rsync で受け取った写しを、検索の表示とバックアップに使う |
 | `backup/` | サーバー | なし |
-| DB のスキーマと xsaved のコミット | `collect_xsaved` のホストの `xsaved-update` | サーバーへ同じコミットを `git push` で送る |
+| DB のスキーマと xsaved のソース | nixos-desktop で migrate | 両ホストが同じ `flake.lock` の xsaved を使用 |
 
 X の Cookie と GPU は nixos-desktop にあり、使うときだけ起動する。検索とバックアップは常に動いていてほしいので、常時稼働のサーバーに置く。
 状態ごとに書き込む側を一つに決めるので、ホストをまたぐ書き込みの競合は起きない。
 
 `serve_xsaved` はサーバーの側の利用目的で、`expose_services` と一緒に選ぶ。`collect_xsaved` は取得と計算の側の利用目的で、接続先を `find_home_server` から求める。
 DB の名前はサーバーのユーザーの表（`[users.xsaved]`）の `database` で決まり、`collect_xsaved` は全ホストの TOML（`machines`）からサーバーの表を読む。同じ名前を二つのホストに書かない。
-データと本番用の checkout の場所、`xsaved-env` に渡す引数、Postgres のメジャー版は、どちらの側も [xsaved_base.star](../../config/elements/xsaved_base.star) から読む。
-サーバーの `xsaved` は `status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは `collect_xsaved` のホストで実行するよう案内して止まる。サーバーの `tweets/` は受け取った写しなので、サーバーで取得や登録をすると、写しと DB が送り手の知らない状態になる。
+データとflake input のストアパス、`xsaved-env` に渡す引数、Postgres のメジャー版は、どちらの側も [xsaved_base.star](../../config/elements/xsaved_base.star) から読む。
+サーバーの `xsaved` は `doctor`、`status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは `collect_xsaved` のホストで実行するよう案内して止まる。サーバーの `tweets/` は受け取った写しなので、サーバーで取得や登録をすると、写しと DB が送り手の知らない状態になる。
 
 ### DB には ssh で転送した unix ソケットで接続する
 
@@ -38,7 +38,7 @@ ssh は転送先の PostgreSQL が止まっていてもローカルのソケッ�
 サーバーの sshd は `ClientAliveInterval = 30`、`ClientAliveCountMax = 3` にする。取得の途中で nixos-desktop の電源が切れても、約 90 秒で接続を閉じ、DB のトランザクションと rsync のロックを解く。
 
 `xsaved` は FHS 環境の中で動き、そこには `/etc/ssh` がないので、[connect_ssh.star](../../config/elements/connect_ssh.star) の Host ブロックが読まれない。
-`collect_xsaved` は、`find_home_server` と `lan_ssh_key` の公開値から ssh の設定ファイルを作り、転送、写し、`xsaved-update` のどれにも `ssh -F` で渡す。
+`collect_xsaved` は、`find_home_server` と `lan_ssh_key` の公開値から ssh の設定ファイルを作り、転送と写しに `ssh -F` で渡す。
 
 ### DB に書く前にファイルをサーバーへ送る
 
@@ -117,24 +117,15 @@ Postgres のメジャー版は 17 に固定する（`xsaved_base` の公開値�
 
 ## checkout をそのまま実行する
 
-`xsaved` はユーザーの `~/.local/share/xsaved-app` の checkout を `uv run --project ... --frozen` で実行する。
+両ホストの `XSAVED_PROJECT_DIR` は `inputs.xsaved.outPath` を指す。
+`uv sync --frozen --inexact --no-install-project` で依存を同期し、`python -m xsaved` でストアの `src` を実行する。setuptools は wheel のビルドでもソースディレクトリに書き込むため、本体のインストールは省く。
 ML の依存（ROCm 版の torch の wheel など）は xsaved の `uv.lock` で決まっていて、Nix のパッケージにすると uv の lock と二重に管理することになる。
 
 `xsaved` は、埋め込みと OCR を使うサブコマンド（`ocr`、`embed`、`tag`、`frames`、`search`、`serve`）のときだけ `--extra ml` を付ける。
 ほかのサブコマンドでは uv が ML の依存を取得も更新もしないので、ROCm 版の torch の取得や更新に失敗しても、ツイートの取得と登録は続く。
-`uv run` は `--exact` を付けなければ、指定されていない extra のパッケージを venv から消さないので、venv は一つで足りる。
+`uv sync --inexact` は指定されていない extra のパッケージを venv から消さないので、venv は一つで足りる。
 
-本番用の checkout は両方のホストの `~/.local/share/xsaved-app` にあり、開発用の checkout（nixos-desktop では `~/sagyo/xsaved`）とは分ける。
-定期実行は起動時に `xsaved migrate` も実行するので、開発用の checkout を実行すると、未コミットの変更や作業中のブランチが保存済みのデータに作用する。
-nixos-desktop では、本番用の checkout を `~/sagyo` の外の `~/.local/share/xsaved-app` に置き、開発のつもりで編集しにくくする。
-サブボリュームの中に置かないのは、新しいマシンでサブボリュームのマウント前に clone すると、マウントがその checkout を隠すからである。
-`pull-repos` の対象にも入れない。入れると、`pull-repos` がバックアップを取らずに本番用の checkout を更新する。
-本番用の checkout は nixos-desktop の `xsaved-update` で更新する。新しいコミットは次の定期実行の起動時に `xsaved migrate` でスキーマを変えるので、`xsaved-update` は次の順に実行する。
-
-1. 定期実行を止め、動いている `xsaved-sync` と `xsaved-process` の終わりを待ち、`xsaved-frames` を止める。手元の書き込みのロックも取り、手で動かしている取得の終わりを待つ。
-2. サーバーで `xsaved-backup` を実行し、検索サーバーを止める。サーバーが `xsaved_backup` を選んでいなければ写さない。
-3. nixos-desktop の checkout で `git pull --ff-only` を実行し、同じコミットをサーバーの checkout へ `git push` する。サーバーの checkout は `receive.denyCurrentBranch=updateInstead` にしてあり、push で作業ツリーも更新される。GitHub の鍵をサーバーに置かずに済む。
-4. nixos-desktop で `xsaved migrate` を実行し、定期実行、`xsaved-frames`（動いていたときだけ）、サーバーの検索サーバーを起動し直す。途中で失敗しても起動し直す。
+バックアップには `inputs.xsaved.rev` を記録する。更新時の停止、バックアップ、適用と再開の順序は[更新手順](../howtouse/xsaved.md#xsaved-を更新する)を参照。
 
 スキーマの変更を取り込み忘れないよう、取得と計算の三つのサービスはどれも始めに `xsaved migrate` を実行する。
 二つが同時に始まっても同じ SQL を二度流さないよう、xsaved の migrate は Postgres の advisory lock を取る。
@@ -168,7 +159,7 @@ nixos-desktop では pomu を linger にしているので、ログインを待�
 フレームは 1 枚ずつ記録されるので、止めても次の起動は続きから始まる。GPU を使いたいユーザーも、止めてよい。
 止めたときは成功として終わるので、失敗の通知は出ない。
 
-`xsaved-update` は `xsaved-frames` も止め、動いていたときだけ、取り込んだコードで起動し直す。
+更新時は `xsaved-frames` も止め、動いていたときだけ新しい世代で起動し直す。
 
 `xsaved-sync`、`xsaved-process`、`xsaved-frames`、`xsaved-backup` には `X-SwitchMethod = "keep-old"` を付け、switch のときに動いていれば入れ替えない。新しい定義は次の実行から使われる。
 Home Manager の sd-switch は、定義が変わって動いているユニットを止めて起動し直し、oneshot の起動が終わるまで待つ。2026-10-23 に、取り込み直後の長い `xsaved-process` の途中で switch したところ、処理を最初からやり直し、`home-manager-pomu.service` が 5 分で時間切れになった。

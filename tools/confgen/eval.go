@@ -336,7 +336,7 @@ func builtins() starlark.StringDict {
 		"toJSON": generic("toJSON", 1), "pkgSetFn": generic("pkgSetFn", 1),
 		"pkgWithPackages": generic("pkgWithPackages", 2),
 		"mkAfter":         generic("mkAfter", 1), "mkBefore": generic("mkBefore", 1),
-		"flakeRev": generic("flakeRev", 0), "repoPkgWith": generic("repoPkgWith", 2),
+		"flakeRev": generic("flakeRev", 0), "inputAttr": generic("inputAttr", 2), "repoPkgWith": generic("repoPkgWith", 2),
 		"repoPath": generic("repoPath", 1), "pythonWithModules": generic("pythonWithModules", 1), "command": generic("command", 2),
 		"gvariantTuple": generic("gvariantTuple", 1),
 		"kernelPkg":     generic("kernelPkg", 1),

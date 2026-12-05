@@ -503,6 +503,7 @@
         "rustowl": "rustowl",
         "skk-jisyo": "skk-jisyo",
         "twindesk": "twindesk",
+        "xsaved": "xsaved",
         "zen-browser": "zen-browser",
         "zen-pane-manager": "zen-pane-manager"
       }
@@ -609,6 +610,23 @@
         "ref": "v3.2.1",
         "repo": "TwinDesk",
         "type": "github"
+      }
+    },
+    "xsaved": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796483089,
+        "narHash": "sha256-poeV7gJwPWGggHv+NqtomD2dYvzi0akhbfHphvRFDg4=",
+        "ref": "feat/oss-and-ux-overhaul",
+        "rev": "d6e9fb9af662632f89b0df90cb052459abb9f20c",
+        "revCount": 52,
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/xsaved"
+      },
+      "original": {
+        "ref": "feat/oss-and-ux-overhaul",
+        "type": "git",
+        "url": "file:///home/pomu/sagyo/xsaved"
       }
     },
     "zen-browser": {
