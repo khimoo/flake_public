@@ -433,11 +433,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796476554,
-        "narHash": "sha256-DDmoAFxF5OLDEsB4xoMKK9MNtl8roIzuhoHEjix3AKA=",
+        "lastModified": 1796488549,
+        "narHash": "sha256-0vXT1JuLGoIhPotkJKxzQdrO5wC0SkyCMQOIhJiw6lE=",
         "owner": "khimoo",
         "repo": "qml-media-pinboard",
-        "rev": "014f0866ec94d458ddba98e675f52dc3f3748a17",
+        "rev": "975c8f067ba98abe8a44370f1db9c3f683288145",
         "type": "github"
       },
       "original": {
@@ -453,11 +453,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796462325,
-        "narHash": "sha256-s/Jg5ZsYIfTmDoXRqHIvh3EeyEVPN9a1ip3HbySczcU=",
+        "lastModified": 1796485243,
+        "narHash": "sha256-kOYAHQbRWaqn/QSsPW3v0V/TFo9Wr9H1oDPY2BzjMQ4=",
         "owner": "khimoo",
         "repo": "qml-overlay-compositor",
-        "rev": "d648cf244fd6f43d590e14338cce2a19137e72e3",
+        "rev": "7ba2d89340dbccce36474c62ab5c5734844cffcd",
         "type": "github"
       },
       "original": {
