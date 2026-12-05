@@ -7,12 +7,13 @@ def public():
         "links_rel": ".local/state/dotfiles-mode/links",
     }
 
-def accept(name, label, store, checkout_rel, reload = "none", order = 50):
+def accept(name, label, store, checkout_rel, reload = "none", order = 50, checkout_root = None):
     return struct(
         name = name,
         label = label,
         store = store,
         checkout_rel = checkout_rel,
+        checkout_root = checkout_root,
         reload = reload,
         order = order,
     )
@@ -34,11 +35,14 @@ def user_config(user, checkout, incoming):
     raw_items = sorted(raw_items, key = lambda item: (item.order, item.name))
     items = []
     for item in raw_items:
+        root = checkout.root if item.checkout_root == None else item.checkout_root
+        if not root.startswith("/") or ".." in root.split("/"):
+            fail("dotfiles_mode: invalid checkout root: " + root)
         items.append({
             "name": item.name,
             "label": item.label,
             "store": item.store,
-            "dev": checkout.root + "/" + item.checkout_rel,
+            "dev": root + "/" + item.checkout_rel,
             "reload": item.reload,
         })
     manifest = file(

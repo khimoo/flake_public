@@ -173,6 +173,8 @@ in
             user.services.memex.enable
             && !user.services.memex.initializeVault
             && !(user.home.activation ? seedVault)
+            && user.home.activation ? linkMemexSkeleton
+            && user.services.memex.skeletonLinkSource == "${user.home.homeDirectory}/.local/state/dotfiles-mode/links/memex"
             &&
               lib.hasInfix user.services.memex.vaultDir
                 (lib.findFirst (

@@ -39,7 +39,7 @@ private_repos = [{"url": "git@example.org:me/project.git", "dest": "sagyo/projec
 
 エージェント設定は [owner.toml](../../config/owner.toml) の `agent_config_root`（ホームからの相対パス）と `agent_config_repo`（URL）で指定します。`agent_config` を選んだユーザーには、`agent_links` が clone と GitHub 鍵の配置を宣言します。vault と memex-nix の URL と配置先は [memex.star](../../config/elements/memex.star) にあります。
 
-エージェント設定の `agent_config_repo` を省略した場合、その repo は手動で clone する運用になります。配置先パスだけを残しておけば、symlink や同期、`mirror-vault` などの機能はそのまま利用可能です。
+エージェント設定の `agent_config_repo` を省略した場合、その repo は手動で clone する運用になります。配置先パスだけを残しておけば、symlink や同期はそのまま利用可能です。
 vault は `services.memex.initializeVault` で作成することも可能ですが、有効にはしません。先に空フォルダが作成されると clone が失敗するためです。
 
 clone 対象の repo がなく、`lan_ssh_key` が入っておらず、ユーザーとホストの `secrets` も空なら、age 鍵は不要です。pomu にはほかのホストへ ssh で接続するコンポーネントが入っていて、`lan_ssh_key` が鍵を置くため、repo の clone を行わない場合でも age 鍵が必要です。
