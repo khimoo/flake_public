@@ -12,7 +12,6 @@ OverlayShell {
     // Hub の「オーバーレイ」欄は Hub 自身を表示しないので、name "hub" は RightColumn.qml と揃える。
     ManagedApp { name: "hub"; label: "Hub"; command: ["qs-hub-run", "card.qml"] }
     ManagedApp { name: "twindesk"; label: "TwinDesk"; command: ["twindesk", "--ozone-platform=wayland"] }
-    ManagedApp { name: "sticky"; label: "付箋"; command: ["com.vixalien.sticky"] }
     ManagedApp { name: "thunderbird"; label: "Thunderbird"; command: ["thunderbird"] }
 
     ManagedApp {
@@ -27,5 +26,5 @@ OverlayShell {
         label: "Slack"
         command: ["slack", "--ozone-platform=wayland", "--enable-wayland-ime", "--wayland-text-input-version=3"]
     }
-    ManagedApp { name: "qml-media-pinboard"; label: "Media Pinboard"; command: ["qml-media-pinboard"] }
+    ManagedApp { name: "qml-media-pinboard"; label: "Media Pinboard"; command: ["qml-media-pinboard", "--text-editor", "ng-pin-edit %f"] }
 }

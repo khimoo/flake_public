@@ -1,5 +1,5 @@
 # 道具: キー 1 回で開閉する全画面オーバーレイ（qml-overlay-compositor）。中は入れ子の Wayland コンポジタで、
-# Quickshell ハブ、付箋、Thunderbird、Discord、Slack、下書き、TwinDesk、Media Pinboard のウィンドウをカードとして並べる
+# Quickshell ハブ、Thunderbird、Discord、Slack、下書き、TwinDesk、Media Pinboard のウィンドウをカードとして並べる
 # （modules/home-manager/gui/qml-overlay/shell.qml）。
 # 通知は外側の Niri に常駐する Quickshell（notifications.qml）が受け、オーバーレイを閉じていても右上にポップアップを出す。
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.star の qml_overlay を quickshell_hub に替える。
@@ -71,8 +71,19 @@ def user_config(user, dotfiles_mode, ng):
         {"draft_lua": file("draft.lua", repoText(_DRAFT_DIR + "/draft.lua"))},
         repoText(_DRAFT_DIR + "/draft.sh"),
     )
+    pin_edit = shellApp(
+        "ng-pin-edit",
+        [ng.package],
+        repoText(_DRAFT_DIR + "/ng-pin-edit.sh"),
+    )
+    pin_script = file("ng-pin.py", repoText(_DRAFT_DIR + "/ng-pin.py"))
+    pin = shellApp(
+        "ng-pin",
+        [pkg("python3"), pin_edit],
+        concat("exec python3 ", pin_script, "\n"),
+    )
     return {"home": {
-        "home.packages": [draft],
+        "home.packages": [draft, pin_edit, pin],
         ("xdg", "configFile", "qml-overlay-compositor", "source"): outOfStoreLink(
             user.home + "/" + dotfiles_mode.links_rel + "/qml-overlay"
         ),
@@ -100,5 +111,5 @@ def writes(niri_config, dotfiles_mode, gui_apps):
             checkout_rel = _SHELL_DIR,
             order = 25,
         ),
-        write(gui_apps, launched_elsewhere = ["sticky-notes", "thunderbird", "discord", "twindesk-tray"]),
+        write(gui_apps, launched_elsewhere = ["thunderbird", "discord", "twindesk-tray"]),
     ]

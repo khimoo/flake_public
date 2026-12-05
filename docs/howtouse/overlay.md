@@ -20,19 +20,23 @@ Hub カードが表示できる状態なら、開くと Hub の検索欄にそ�
 |---|---|
 | Hub | [Quickshell ハブ](niri.md#ハブ) を通常のウィンドウとして開いたもの |
 | TwinDesk | [TwinDesk](twindesk.md) 本体のウィンドウ。接続や設定もここで操作できる |
-| 付箋、Thunderbird、Discord | それぞれのアプリ。Discord は Wayland で起動する |
+| Thunderbird、Discord | それぞれのアプリ。Discord は Wayland で起動する |
 | Slack | 入れ子のコンポジタに Wayland ネイティブで起動する Slack |
-| Media Pinboard | 画像・動画・ファイルを並べておくボード。`Ctrl+O` でファイルを追加する |
+| Media Pinboard | 付箋・画像・動画・ファイルを並べておくボード。`Ctrl+O` でファイルを追加する |
 | 下書き | `draft` コマンド。Wayland の [ng](neovim/ng.md) で `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を開く |
 
 従来の `Mod+N` のフローティング下書きは有効にしていません。以前に保存した下書きは `${XDG_STATE_HOME:-$HOME/.local/state}/ng-draft/draft.md` に残り、下書きカードには自動で移りません。
 
 下書きの ng では、`:q` と `:wq`（`:x` と `!` 付きも同じ）でウィンドウを閉じず、ファイルを保存してオーバーレイを閉じます。ng を本当に終了するときは `:wqa` を使います。この動作は `draft` から起動した ng だけのもので、`ng .` で開く通常の ng には影響しません。
 
+付箋を新しく作るには `ng-pin` を実行し、本文を入力して `:wq` で閉じます。空白だけなら破棄します。本文がある場合は `${XDG_STATE_HOME:-$HOME/.local/state}/qml-media-pinboard/notes/` に保存し、Media Pinboard がカードとして取り込みます。
+
+Media Pinboard で付箋を新規作成または編集するときも、小さな ng ウィンドウが開きます。入力モードで `Ctrl+J` を押すと skkeleton が有効になります。`:wq` で保存してウィンドウを閉じます。
+
 カードはウィンドウが表示されたときに作られ、閉じると消えます。起動中のアプリのために空のカードは表示しません。カードはタイトルバーのドラッグで動かし、縁のドラッグで大きさを変えます。
 配置はウィンドウの `app_id` をキーに `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/layout.json` に保存します。旧設定のカード ID が `app_id` と違う場合は、配置が引き継がれません。`qml-overlay-ctl reset-layout` で自動配置に戻り、`qml-overlay-ctl reclaim` で外したモニターにあったカードを今の画面に移します。
 
-TwinDesk、付箋、Thunderbird、Discord、Slack はオーバーレイが起動します。外側の Niri で二重起動しないよう、ログイン時の autostart と `nirinit` の復元から外しています。TwinDesk の「Open at login」もオフにしておきます。
+TwinDesk、Thunderbird、Discord、Slack はオーバーレイが起動します。外側の Niri で二重起動しないよう、ログイン時の autostart と `nirinit` の復元から外しています。TwinDesk の「Open at login」もオフにしておきます。
 外側で先に起動している単一インスタンスのアプリは、内側から起動してもカードに出ません。その場合は外側のアプリを終了してから、Hub のピルで起動するか `systemctl --user restart qml-overlay-compositor.service` を実行します。TwinDesk はウィンドウを閉じてもトレイに残るので、トレイメニューから終了します。Slack のブラウザ認証では、ブラウザで `slack://` リンクを開く前にカード側の Slack を起動しておきます。
 
 ## アプリを起動、終了する
@@ -62,7 +66,7 @@ nix flake update qml-overlay-compositor qml-media-pinboard
 ## 全画面のハブに戻す
 
 [desktop.star](../../config/elements/desktop.star) の `requires` の `qml_overlay` を `quickshell_hub` に替えて `switch` します。
-ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、付箋、Thunderbird、Discord の autostart も戻ります。Slack は自動起動しないので、必要なときに通常のランチャーから開きます。
+ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、Thunderbird、Discord の autostart も戻ります。Slack は自動起動しないので、必要なときに通常のランチャーから開きます。
 
 ## 適用後に確認する
 

@@ -1,5 +1,4 @@
--- ng では SDL の IME を使い、ターミナルでは従来の skkeleton を使う。
-if vim.g.ng then
+if vim.g.ng and not vim.g.ng_pin then
     return {}
 end
 

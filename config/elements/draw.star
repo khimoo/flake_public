@@ -1,5 +1,5 @@
 # 利用目的（趣味）: 絵や図を描く。
-requires = ["inkscape", "temp_storage", "use_ai_agents"]
+requires = ["inkscape", "use_ai_agents"]
 
 def writes(gui_apps):
     return [

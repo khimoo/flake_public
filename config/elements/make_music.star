@@ -1,5 +1,5 @@
 # 利用目的（趣味）: 音楽を作る・耳コピする。
-requires = ["music_production", "temp_storage", "use_ai_agents", "mimikopi"]
+requires = ["music_production", "use_ai_agents", "mimikopi"]
 
 def writes(gui_apps):
     return [
