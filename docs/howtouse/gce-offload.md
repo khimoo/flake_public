@@ -1,5 +1,7 @@
 # Google Cloud（GCE）へのビルド・xsaved のオフロードとローカル復帰
 
+> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `config/hosts/nixos-gce.toml` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](../architecture/xsaved-oci.md)）。
+
 Google Cloud のウェルカムクレジット（無料トライアル）期間中、Google Compute Engine（GCE）上の NixOS VM（`nixos-gce`）に Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved`（常駐検索サーバー）を移して動かし、期間終了前に `nixos-desktop` へ戻す手順です。
 
 設計ドキュメント: [GCE オフロードの設計](../architecture/gce-offload.md)
@@ -45,7 +47,7 @@ Google Cloud のウェルカムクレジット（無料トライアル）期間�
    `serve_remote_desktop` は、GUI アプリを waypipe で手元に表示するときのサーバ役です。使い方は [Tailscale](tailscale.md#外出先からデスクトップの-gui-アプリを使うwaypipe) を参照してください。
 
    ※ `serve_workspace` を GCE に移した場合、`program_on_home_server` を選ぶホスト（`nixos-spin713`）の `agent_offload_notes` の接続先も `gce-ts` に変わります。
-2. [config/hosts/nixos-gce.toml](../../config/hosts/nixos-gce.toml) の `pomu` の `purposes` に `"serve_builds"` と `"serve_workspace"` を追加します（Nested Virtualization を有効にした N2D 等の場合は `"serve_kvm_builds"` と、ハードウェアプロファイルへの `"local_kvm"` も追加できます）。
+2. config/hosts/nixos-gce.toml（削除済み） の `pomu` の `purposes` に `"serve_builds"` と `"serve_workspace"` を追加します（Nested Virtualization を有効にした N2D 等の場合は `"serve_kvm_builds"` と、ハードウェアプロファイルへの `"local_kvm"` も追加できます）。
    ```toml
    # nixos-gce.toml（抜粋）
    purposes = [
@@ -80,7 +82,7 @@ xsaved は `nixos-oci` へ移します。`nixos-gce` から切り替える手順
 
 ## 4. NixOS 構成の自動更新（`auto_upgrade`）
 
-[config/hosts/nixos-gce.toml](../../config/hosts/nixos-gce.toml) で `auto_upgrade`（[auto_upgrade.star](../../config/elements/auto_upgrade.star)）を有効にすると、NixOS の `system.autoUpgrade` により毎日 03:00（JST、最大 15 分のランダム遅延あり）に `github:khimoo/flake_public#nixos-gce` から自動で `nixos-rebuild switch` を実行します。カーネル更新があっても自動再起動はしません（`allowReboot = false`）。
+config/hosts/nixos-gce.toml（削除済み） で `auto_upgrade`（[auto_upgrade.star](../../config/elements/auto_upgrade.star)）を有効にすると、NixOS の `system.autoUpgrade` により毎日 03:00（JST、最大 15 分のランダム遅延あり）に `github:khimoo/flake_public#nixos-gce` から自動で `nixos-rebuild switch` を実行します。カーネル更新があっても自動再起動はしません（`allowReboot = false`）。
 
 - **初回反映**: `auto_upgrade` を有効にする最初の 1 回は手元から適用します。
   ```sh
