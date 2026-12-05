@@ -1,3 +1,5 @@
+requires = ["github_git_protocol"]
+
 def config(host):
     users = {}
     sudo = []

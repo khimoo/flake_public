@@ -309,7 +309,9 @@ xh GET https://api.example.com/users \
 
 ## gh
 
-GitHub CLI。
+GitHub CLI。`gh repo clone owner/repo` の既定は SSH です。一方、Git に `https://github.com/` から始まる URL を渡した場合、clone や fetch は HTTPS のままで、push だけ SSH に切り替わります。リポジトリに `pushurl` を明示している場合はそちらが優先されます。
+
+適用後も `gh config get git_protocol --host github.com` が `https` を返す場合は、以前のホスト別設定が既定値より優先されています。`gh config set git_protocol ssh --host github.com` で揃えられます。SSH 接続には GitHub に登録済みの鍵が必要です。この設定で鍵を配布することはありません。
 
 ```bash
 gh pr create                   # PR 作成

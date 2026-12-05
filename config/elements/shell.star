@@ -1,5 +1,5 @@
 # 目的: 端末での作業。bash と、その上で使う CLI の道具。
-requires = ["yazi", "nix_index"]
+requires = ["yazi", "nix_index", "github_git_protocol"]
 
 def user_config():
     return {"home": {
@@ -7,7 +7,6 @@ def user_config():
             pkg("curl"),
             pkg("fastfetch"),
             pkg("python3"),  # agents-private のスキルと scripts/check.sh が直接呼ぶ。
-            pkg("gh"),
             pkg("fd"),
             pkg("ripgrep"),
             pkg("jq"),

@@ -1,4 +1,6 @@
 # 目的: git と、その周りの道具（lazygit、delta）。名前とメールは git_identity が入れる。
+requires = ["github_git_protocol"]
+
 def user_config():
     home = {
         "programs.lazygit.enable": True,
@@ -14,7 +16,6 @@ def user_config():
             # delta を lazygit の中のページャーとして使う。
             "git": {"diffRenderers": [{"command": "delta --dark --paging=never", "colorArg": "always"}]},
         },
-        "programs.git.enable": True,
         "programs.git.lfs.enable": True,
         "programs.git.settings.init.defaultBranch": "main",
         "programs.git.settings.merge.conflictstyle": "zdiff3",
