@@ -615,11 +615,11 @@
     "xsaved": {
       "flake": false,
       "locked": {
-        "lastModified": 1796483089,
-        "narHash": "sha256-poeV7gJwPWGggHv+NqtomD2dYvzi0akhbfHphvRFDg4=",
+        "lastModified": 1796493063,
+        "narHash": "sha256-9mjvQeMl2AS532xbhmG1/u+00eAeEXr3E+twATqMOKM=",
         "owner": "khimoo",
         "repo": "xsaved",
-        "rev": "d6e9fb9af662632f89b0df90cb052459abb9f20c",
+        "rev": "29029f8980980d1e282f629d09cf1f7c73651fcf",
         "type": "github"
       },
       "original": {
