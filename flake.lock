@@ -453,11 +453,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796485243,
-        "narHash": "sha256-kOYAHQbRWaqn/QSsPW3v0V/TFo9Wr9H1oDPY2BzjMQ4=",
+        "lastModified": 1796529214,
+        "narHash": "sha256-DJGlRg2crnZvm2E83kwx2XGhVH+hh7u1UvIoeJJaRBQ=",
         "owner": "khimoo",
         "repo": "qml-overlay-compositor",
-        "rev": "7ba2d89340dbccce36474c62ab5c5734844cffcd",
+        "rev": "f75648594d9c0706a815b1811199b342bb665bab",
         "type": "github"
       },
       "original": {
