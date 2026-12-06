@@ -76,14 +76,8 @@ def user_config(user, dotfiles_mode, ng):
         [ng.package],
         repoText(_DRAFT_DIR + "/ng-pin-edit.sh"),
     )
-    pin_script = file("ng-pin.py", repoText(_DRAFT_DIR + "/ng-pin.py"))
-    pin = shellApp(
-        "ng-pin",
-        [pkg("python3"), pin_edit],
-        concat("exec python3 ", pin_script, "\n"),
-    )
     return {"home": {
-        "home.packages": [draft, pin_edit, pin],
+        "home.packages": [draft, pin_edit],
         ("xdg", "configFile", "qml-overlay-compositor", "source"): outOfStoreLink(
             user.home + "/" + dotfiles_mode.links_rel + "/qml-overlay"
         ),
