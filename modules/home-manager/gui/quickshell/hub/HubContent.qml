@@ -62,7 +62,7 @@ Item {
 
     readonly property string effectiveMode: parsedQuery.mode
     readonly property string searchTerm: parsedQuery.term
-    readonly property bool needsWindowList: hubOpen && (effectiveMode === "windows" || (effectiveMode === "all" && searchTerm.length > 0))
+    readonly property bool needsWindowList: hubOpen && (effectiveMode === "windows" || effectiveMode === "notify" || (effectiveMode === "all" && searchTerm.length > 0))
 
     readonly property var itemsModel: computeItems()
 
@@ -72,7 +72,7 @@ Item {
         cardActiveChanged();
     }
 
-    // Window.active はカードのフォーカスを表し、オーバーレイの表示状態とは別なので、開閉は制御ソケットに問い合わせる。
+    // Window.active はウィンドウのフォーカスを表し、オーバーレイの表示状態とは別なので、開閉は Niri のイベントで追う。
     property bool overlayVisible: !embedded
     property bool overlaySearchFocusRestored: false
     onOverlayVisibleChanged: {
@@ -81,30 +81,32 @@ Item {
             return;
         }
         if (!wsProc.running) wsProc.running = true;
+        // オーバーレイを閉じている間に開閉されたウィンドウを、次の一覧で拾い直す。
+        openGeneration++;
+        windowsLoaded = false;
+        refreshWindows();
         restoreOverlaySearchFocus();
     }
 
-    Socket {
-        id: overlayControl
-        path: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/qml-overlay-compositor/control.sock"
-        onConnectionStateChanged: {
-            if (!connected) return;
-            write("status\n");
-            flush();
-        }
-        parser: SplitParser {
+    Process {
+        id: overlayEvents
+        command: ["niri", "msg", "--json", "event-stream"]
+        running: hubWin.embedded
+        stdout: SplitParser {
             onRead: line => {
-                hubWin.overlayVisible = line === "visible";
-                overlayControl.connected = false;
+                if (line.indexOf("OverlayOpenedOrClosed") === -1) return;
+                try {
+                    hubWin.overlayVisible = JSON.parse(line).OverlayOpenedOrClosed.is_open === true;
+                } catch (e) {}
             }
         }
+        onExited: if (hubWin.embedded) overlayEventsRestart.restart()
     }
 
     Timer {
-        interval: 1000
-        running: hubWin.embedded
-        repeat: true
-        onTriggered: overlayControl.connected = true
+        id: overlayEventsRestart
+        interval: 2000
+        onTriggered: overlayEvents.running = true
     }
 
     function openHub() {
@@ -149,7 +151,7 @@ Item {
             overlaySearchFocusRestored = false;
             return;
         }
-        // 表示状態のポーリングを待たずに検索欄へフォーカスする。
+        // 表示状態のイベントを待たずに検索欄へフォーカスする。
         restoreOverlaySearchFocus();
         // ウィンドウ側のフォーカス更新がまだ終わっていなければ、次のイベントループで再試行する。
         Qt.callLater(restoreOverlaySearchFocus);
@@ -446,17 +448,20 @@ Item {
             var wins = [];
             for (var wi = 0; wi < niriWindows.length; wi++) {
                 var w = niriWindows[wi];
+                if (w.app_id === "org.quickshell" && w.title === "Hub") continue;
                 var wTitle = w.title || "";
                 var wApp = w.app_id || "";
                 var hay = (wTitle + " " + wApp).toLowerCase();
                 if (lower.length === 0 || hay.indexOf(lower) !== -1) {
+                    var isInOverlay = Boolean(w.is_in_overlay);
                     var wsIdx = wsMap[w.workspace_id] || 0;
                     wins.push({
                         kind: "window",
                         title: wTitle || wApp,
                         subtitle: wApp,
-                        badge: "WS " + wsIdx,
+                        badge: isInOverlay ? "Overlay" : ("WS " + wsIdx),
                         wsIdx: wsIdx,
+                        isInOverlay: isInOverlay,
                         payload: w.id
                     });
                 }
@@ -579,6 +584,18 @@ Item {
         return list;
     }
 
+    function hasOverlayWindow(appName) {
+        if (!appName) return false;
+        var target = String(appName).toLowerCase();
+        for (var i = 0; i < niriWindows.length; i++) {
+            var w = niriWindows[i];
+            if (!w.is_in_overlay) continue;
+            var appId = String(w.app_id || "").toLowerCase();
+            if (appId === target || appId.endsWith("." + target) || String(w.title || "").toLowerCase() === target) return true;
+        }
+        return false;
+    }
+
     function activateItem(item) {
         if (!item) return;
         if (item.kind === "app") {
@@ -594,7 +611,7 @@ Item {
             closeHub();
         } else if (item.kind === "window") {
             Launch.run(["niri", "msg", "action", "focus-window", "--id", String(item.payload)]);
-            closeHub();
+            if (!item.isInOverlay) closeHub();
         } else if (item.kind === "file") {
             Launch.run(["xdg-open", item.payload]);
             closeHub();
@@ -612,7 +629,8 @@ Item {
             closeHub();
         } else if (item.kind === "notify") {
             store.invokeDefault(item.payload);
-            closeHub();
+            // オーバーレイのアプリは自分のウィンドウを xdg-activation で前に出すので、ここで閉じると競合する。
+            if (!hasOverlayWindow(item.payload && item.payload.appName)) closeHub();
         }
     }
 

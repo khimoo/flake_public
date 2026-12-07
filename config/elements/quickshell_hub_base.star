@@ -1,5 +1,5 @@
 # 部品: Quickshell ハブ（統合スタートメニュー兼通知ハブ）の QML と、ハブが呼ぶ補助スクリプト。
-# ハブをどう起動するかは quickshell_hub（全画面の layer-shell）か qml_overlay（オーバーレイのカード）が決める。
+# ハブをどう起動するかは quickshell_hub（全画面の layer-shell）か niri_overlay（Niri のオーバーレイ）が決める。
 # Home Manager を使わないユーザー（mase）は /etc/xdg/quickshell/hub/ を読み、
 # Home Manager を使うユーザーは checkout の live symlink（~/.config/quickshell/hub）を読む。
 # terminal_exec は、Terminal=true のアプリを端末の中で開くために HubContent.qml が呼ぶ xdg-terminal-exec を用意する。
@@ -19,11 +19,8 @@ _HUB_FILES = [
     "HubWindow.qml",
     "HubFloatingWindow.qml",
     "Launch.qml",
-    "NotificationBridge.qml",
-    "NotificationMirror.qml",
     "shell.qml",
-    "card.qml",
-    "notifications.qml",
+    "overlay.qml",
 ]
 
 _CLIPHIST_STORE_SH = """set -euo pipefail

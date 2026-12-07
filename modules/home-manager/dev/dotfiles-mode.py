@@ -142,15 +142,11 @@ def reload_target(reload_kind):
     elif reload_kind == "kitty":
         signal_kitty_reload()
     elif reload_kind == "quickshell":
-        # ハブは quickshell_hub なら quickshell-hub.service、qml_overlay なら通知のサービスとオーバーレイの中の
-        # カードで動く。入っていないユニットの restart は失敗するだけなので、両方を試す。
+        # ハブは quickshell_hub なら quickshell-hub.service、niri_overlay なら quickshell-overlay-hub.service で動く。
+        # 入っていないユニットの restart は失敗するだけなので、両方を試す。
         if shutil.which("systemctl"):
-            for unit in ("quickshell-hub.service", "quickshell-notifications.service"):
+            for unit in ("quickshell-hub.service", "quickshell-overlay-hub.service"):
                 run_cmd(["systemctl", "--user", "restart", "--no-block", unit])
-        # カードの qs は ManagedApp が異常終了として起動し直す。
-        if shutil.which("pkill"):
-            run_cmd(["pkill", "-f", "--", "quickshell/hub/card\\.qml"])
-
 
 def item_status(links_dir, item):
     link_path = pathlib.Path(links_dir) / item["name"]

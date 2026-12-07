@@ -6,8 +6,8 @@ needs = ["nixos_system"]
 
 _CONFIG_FILE = "modules/home-manager/gui/niri/config.kdl"
 
-def accept(input = [], binds = [], startup = [], window_rules = [], layer_rules = [], workspaces = [], outputs = [], switch_events = [], environment = {}):
-    return struct(input = input, binds = binds, startup = startup, window_rules = window_rules, layer_rules = layer_rules, workspaces = workspaces, outputs = outputs, switch_events = switch_events, environment = environment)
+def accept(input = [], binds = [], recent_windows_binds = [], startup = [], window_rules = [], layer_rules = [], workspaces = [], outputs = [], switch_events = [], overlay = [], environment = {}):
+    return struct(input = input, overlay = overlay, binds = binds, recent_windows_binds = recent_windows_binds, startup = startup, window_rules = window_rules, layer_rules = layer_rules, workspaces = workspaces, outputs = outputs, switch_events = switch_events, environment = environment)
 
 def _quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -31,9 +31,10 @@ def _generated(xkb, incoming):
         "XMODIFIERS": "@im=fcitx",
     }
     input_nodes = [_xkb(xkb)]
-    startup, window_rules, layer_rules, workspaces, outputs, switch_events = [], [], [], [], [], []
+    startup, window_rules, layer_rules, workspaces, outputs, switch_events, overlay, recent_windows_binds = [], [], [], [], [], [], [], []
     for value in contributions:
         binds += value.binds
+        recent_windows_binds += value.recent_windows_binds
         input_nodes += value.input
         startup += value.startup
         window_rules += value.window_rules
@@ -41,6 +42,7 @@ def _generated(xkb, incoming):
         workspaces += value.workspaces
         outputs += value.outputs
         switch_events += value.switch_events
+        overlay += value.overlay
         for name in sorted(value.environment):
             if name in environment and environment[name] != value.environment[name]:
                 fail("niri_config: environment " + name + " is written with different values")
@@ -63,6 +65,14 @@ def _generated(xkb, incoming):
         parts.append(_block("binds", binds))
     if switch_events:
         parts.append(_block("switch-events", switch_events))
+    if overlay:
+        parts.append(_block("overlay", overlay))
+    if recent_windows_binds:
+        parts.append(
+            "recent-windows {\n    binds {\n"
+            + "".join(["        " + node + "\n" for node in recent_windows_binds])
+            + "    }\n}\n"
+        )
     for argv in startup:
         parts.append("spawn-at-startup " + " ".join([_quote(a) for a in argv]) + "\n")
     for node in workspaces + outputs + window_rules + layer_rules:

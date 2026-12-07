@@ -1,7 +1,7 @@
 # Niri のセッション
 
 使い方: [Niri](../howtouse/niri.md) / [キーの変換](../howtouse/keyboard-layers.md)
-実装: [desktop.star](../../config/elements/desktop.star) / [niri_config.star](../../config/elements/niri_config.star) / [display_layout.star](../../config/elements/display_layout.star) / [qml_overlay.star](../../config/elements/qml_overlay.star) / [quickshell_hub_base.star](../../config/elements/quickshell_hub_base.star) / [パッケージ](../../packages/niri/default.nix)
+実装: [desktop.star](../../config/elements/desktop.star) / [niri_config.star](../../config/elements/niri_config.star) / [display_layout.star](../../config/elements/display_layout.star) / [niri_overlay.star](../../config/elements/niri_overlay.star) / [quickshell_hub_base.star](../../config/elements/quickshell_hub_base.star) / [niri.star](../../config/elements/niri.star)
 
 ## ログイン画面と共通サービスを GNOME から外す
 
@@ -24,7 +24,7 @@ COSMIC の portal で画面共有の映像が流れなかったときは、`xdg-
 
 ## 常駐サービスとホーム設定の境界
 
-オーバーレイ（`qml-overlay-compositor`）、通知（`quickshell-notifications`）、`cliphist-watch`、`swayidle`、`kanshi` などの常駐サービスはシステムが提供するユーザーユニットで起動し、Home Manager に同名のデーモンを作らない。`swaylock` には設定ファイルを明示して、パッケージの既定の探索先に依存させない。単機能 UI（`waybar` / `swaync` / `vicinae`）と簡易スクラッチパッド（`niri_ng_draft` / `niri_floating_toggle`）の定義は比較・ロールバック用に `config/elements/` へ残し、[単体検証用のホスト](../../tests/hosts/test-niri-modular.toml)でのみ選ぶ。
+オーバーレイのハブと通知（`quickshell-overlay-hub`）、`cliphist-watch`、`swayidle`、`kanshi` などの常駐サービスはシステムが提供するユーザーユニットで起動し、Home Manager に同名のデーモンを作らない。`swaylock` には設定ファイルを明示して、パッケージの既定の探索先に依存させない。単機能 UI（`waybar` / `swaync` / `vicinae`）と簡易スクラッチパッド（`niri_ng_draft` / `niri_floating_toggle`）の定義は比較・ロールバック用に `config/elements/` へ残し、[単体検証用のホスト](../../tests/hosts/test-niri-modular.toml)でのみ選ぶ。
 
 一方、Niri の設定ファイルは Home Manager 側（`~/.config/niri/config.kdl` と `~/.config/niri/generated.kdl`）へ一本化し、`/etc/niri/` のシステム既定は置かない。Niri を使う別ユーザー（`mase` 等）も各ユーザーの Home Manager で環境を管理する方針とし、基本操作のキー割り当てや見た目までシステムとホームで二重管理しない。個人の Niri、Quickshell ハブ、kanshi の設定は [Dev モード](../howtouse/dotfiles-mode.md) 経由の symlink とし、既定は Nix store、ライブ編集・GUI 保存時のみ各ユーザーの checkout へ切り替える（`switch` 時に自動で Nix store へ戻る）。
 
@@ -46,15 +46,19 @@ COSMIC の portal で画面共有の映像が流れなかったときは、`xdg-
 
 XDG Autostart は `xdg-desktop-autostart.target` に統一する。`niri.service` がこれを要求する。dex を追加すると二重起動になる。アプリを直接 systemd サービスにしない理由と背景ワークスペースは [既定アプリ](default-apps.md) を参照。
 
-## Niri の main を固定する
+## Niri は khimoo/niri の overlay ブランチを使う
 
-[パッケージ](../../packages/niri/default.nix) は、nixpkgs の Niri 26.04 のレシピを引き継ぎ、ソースを `niri-wm/niri@0e0d706c3bb7efec978ae4d16190a1c85755dbea`（2026-11-28 の main）に差し替える。ハブを Super 単押しで開くのに、修飾キー単独のバインドとリリース時のバインド（[PR #3621](https://github.com/niri-wm/niri/pull/3621)、`75db0a3c` で 2026-10-25 にマージ）が必要で、26.04 にはどちらもないため。
+[niri.star](../../config/elements/niri.star) は flake の入力 `niri`（`github:khimoo/niri/overlay`、`flake.lock` で `84e17c94` に固定）のパッケージを使い、`nixpkgs` を追従させる。このブランチは `niri-wm/niri@0e0d706c3bb7efec978ae4d16190a1c85755dbea`（2026-11-28 の main）を含み、その上にオーバーレイ（`overlay` の節、`open-in-overlay` のウィンドウルール、`toggle-overlay` などのアクションと IPC、`recent-windows` の `scope="overlay"`）を足している。
 
-PR #3621 を含むタグ付きリリース（26.04 の次のリリース）が、`flake.lock` で固定した nixpkgs の `pkgs.niri` に入ったら標準パッケージへ戻す。そのときは `packages/niri` を削除し、[niri.star](../../config/elements/niri.star) の参照を `pkg("niri")` に変え、`niri-config-syntax` で生成 KDL を読めることを確かめる。リリースまでに構文が変わる可能性がある。
+`335b91aa` は IPC のウィンドウ情報に2つのフィールドを足している（`niri-ipc/src/lib.rs`）。`Window.overlay_output` は、`is_in_overlay` が `true` のときにそのウィンドウを持つオーバーレイのモニターのコネクタ名（`DP-1` など）で、それ以外は `null` である。オーバーレイのウィンドウには `workspace_id` が無いので、これが無いとどのモニターにあるかが分からない。`WindowLayout.column_display` は、タイルのウィンドウが入っている列の表示（`"Normal"` か `"Tabbed"`）で、フローティングのウィンドウでは `null` である。
+
+ハブを Super 単押しで開くのに、修飾キー単独のバインドとリリース時のバインド（[PR #3621](https://github.com/niri-wm/niri/pull/3621)、`75db0a3c` で 2026-10-25 にマージ）が要る。26.04 にはどちらもない。オーバーレイは niri-wm/niri のどのリリースにもない。
+
+nixpkgs の `pkgs.niri` には、オーバーレイが niri-wm/niri に取り込まれ、それを含むリリースが `flake.lock` で固定した nixpkgs に入るまで戻せない。オーバーレイをやめて戻すときは、`desktop` を `quickshell_hub` に替えてから、[niri.star](../../config/elements/niri.star) の参照を `pkg("niri")` に変え、`niri-config-syntax` で生成 KDL を読めることを確かめる。
 
 ## Super 単押しは Niri のリリースバインドで受ける
 
-オーバーレイは `Mod pass-through=false { release { spawn "qml-overlay-ctl" "toggle"; }; }` で開閉する。リリースだけのバインドは、Mod を押している間にほかのキーかマウスボタンを押すと実行されないので、`Mod+H` などと共存できる。リリースだけのバインドは既定でアプリにも Mod のキーイベントを渡す。`pass-through=false` で止め、ハブを開く操作をフォーカス中のアプリに渡さない（固定した commit の [Key Bindings](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/docs/wiki/Configuration:-Key-Bindings.md)）。
+オーバーレイは `Mod pass-through=false { release { toggle-overlay; }; }` で開閉する。リリースだけのバインドは、Mod を押している間にほかのキーかマウスボタンを押すと実行されないので、`Mod+H` などと共存できる。リリースだけのバインドは既定でアプリにも Mod のキーイベントを渡す。`pass-through=false` で止め、ハブを開く操作をフォーカス中のアプリに渡さない（固定した commit の [Key Bindings](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/docs/wiki/Configuration:-Key-Bindings.md)）。
 
 keyd の `overload(meta, f24)` で Super 単押しを F24 に変える案は退けた。keyd が Super の押下・解放の間に Ctrl（修飾キーのガード）と F24 を挟むので、Windows VM（`sdl-freerdp`）で右 Alt の直後に Super を単押ししても、Windows には Super の単押しとして伝わらない。
 
@@ -62,18 +66,32 @@ keyd の `overload(meta, f24)` で Super 単押しを F24 に変える案は退�
 
 keyd 2.6.0 では、`layer(meta)` の単押しにガードの Ctrl は付かない。デスクトップの ◇ + 右 Alt（ターボの切り替え）では、Super を離すときに Ctrl が挟まる。この Ctrl で Niri のリリースバインドが取り消され、ハブは開かない（[keyboard.c](https://github.com/rvaiya/keyd/blob/v2.6.0/src/keyboard.c) の `OP_LAYER` と `update_mods`、`keyd` の `test-io` で確認）。
 
-## オーバーレイにハブとアプリをカードで並べる
+## オーバーレイにハブとアプリを置く
 
-[qml_overlay.star](../../config/elements/qml_overlay.star) は、`qml-overlay-compositor`（入れ子の Wayland コンポジタを全画面の layer-shell に出すアプリ）をユーザーサービスで常駐させ、`Super` 単押しで開閉する。[shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) の `ManagedApp` は起動だけを担当し、`OverlayShell` が表示されたウィンドウごとにカードを作る。
+[niri_overlay.star](../../config/elements/niri_overlay.star) は、Niri のオーバーレイ（モニターごとに通常のワークスペースとは別に持つ、横スクロールの列）に、ハブと常駐アプリのウィンドウを置く。アプリは `spawn-at-startup` で起動し、`open-in-overlay` のウィンドウルールでオーバーレイに置く。`overlay` の節の `default-focus-app-id "org.quickshell"` で、開いたときにハブへフォーカスを移す。
 
-Quickshell ハブは作り直さず、中身を [HubContent.qml](../../modules/home-manager/gui/quickshell/hub/HubContent.qml) に移し、外枠だけを2つ持つ。全画面の layer-shell の [HubWindow.qml](../../modules/home-manager/gui/quickshell/hub/HubWindow.qml) は `quickshell_hub` が、通常のウィンドウの [HubFloatingWindow.qml](../../modules/home-manager/gui/quickshell/hub/HubFloatingWindow.qml) はオーバーレイのカードが使う。ハブの QML と補助スクリプトは両者が共有する [quickshell_hub_base.star](../../config/elements/quickshell_hub_base.star) に置き、`desktop` の `requires` の1語で切り替えられるようにした。
+オーバーレイのウィンドウは Niri が管理する普通のウィンドウなので、ハブから開くアプリ、ダイアログ、通知のポップアップは、どれも同じ `WAYLAND_DISPLAY` の上に出る。通常のワークスペースに新しいウィンドウが開くか、そこのウィンドウにフォーカスが移ると、Niri がオーバーレイを閉じる（`7027a805` の `src/layout/mod.rs` の `add_window` と `activate_window`）。そのため Media Pinboard の付箋の編集画面（`ng-pin-edit`）にも `open-in-overlay` を付け、開いてもオーバーレイが閉じないようにしている。
 
-ハブのカードの Quickshell は入れ子のコンポジタに接続するので、外側の Niri には窓を出せない。通知ポップアップはオーバーレイを閉じていても見えなければならないので、通知サーバーとポップアップは外側に常駐する別の Quickshell（`notifications.qml`）に分けた。D-Bus の `org.freedesktop.Notifications` を持てるのは1プロセスだけなので、カードの `Notify` タブは、通知のプロセスが書く `$XDG_RUNTIME_DIR/qs-hub-notify/state.json` を読み、操作をソケットで送る（[NotificationBridge.qml](../../modules/home-manager/gui/quickshell/hub/NotificationBridge.qml) と [NotificationMirror.qml](../../modules/home-manager/gui/quickshell/hub/NotificationMirror.qml)）。
+Quickshell ハブは作り直さず、中身を [HubContent.qml](../../modules/home-manager/gui/quickshell/hub/HubContent.qml) に移し、外枠だけを2つ持つ。全画面の layer-shell の [HubWindow.qml](../../modules/home-manager/gui/quickshell/hub/HubWindow.qml) は `quickshell_hub` が、通常のウィンドウの [HubFloatingWindow.qml](../../modules/home-manager/gui/quickshell/hub/HubFloatingWindow.qml) はオーバーレイが使う。ハブの QML と補助スクリプトは両者が共有する [quickshell_hub_base.star](../../config/elements/quickshell_hub_base.star) に置き、`desktop` の `requires` の1語で切り替えられるようにした。オーバーレイのハブ、通知サーバー、ポップアップは1つの Quickshell（[overlay.qml](../../modules/home-manager/gui/quickshell/hub/overlay.qml)）で動く。
 
-カードの中から起動したプロセスは、入れ子のコンポジタの `WAYLAND_DISPLAY` を受け継ぐ。ハブから開くアプリやダイアログはオーバーレイを閉じた後に使うので、[Launch.qml](../../modules/home-manager/gui/quickshell/hub/Launch.qml) が `OUTER_WAYLAND_DISPLAY` に替えて起動する。
+ハブのウィンドウには、オーバーレイの開閉が `configure` でもキーボードのフォーカスでも伝わらない。ハブは `niri msg --json event-stream` の `OverlayOpenedOrClosed` で開閉を追い、閉じている間は右カラムの明るさなどの読み取りを止める。開いたときにはウィンドウ一覧を読み直す。ハブの `Notify` タブから通知を開くとき、送り主のアプリのウィンドウがオーバーレイにあれば、そのアプリが xdg-activation で自分のウィンドウを前に出すので、ハブはオーバーレイを閉じない。閉じると、そのアクティベーションと競合する。
 
-カードのウィンドウには、オーバーレイの開閉が `configure` でもキーボードのフォーカスでも伝わらない。カードのハブは開閉状態をオーバーレイの制御ソケットに1秒ごとに問い合わせ、閉じている間は右カラムの明るさなどの読み取りを止める。
+TwinDesk、付箋、Thunderbird、Discord は単一インスタンスのアプリで、先に起動したプロセスがあると、後からの起動はそのプロセスに処理を渡して終わる。そのため `niri_overlay` は `gui_apps` に `launched_elsewhere` を寄与し、これらの autostart を止める。`niri-session-restore` も、これらのアプリとハブを通常のワークスペースでは起動し直さない。`quickshell_hub` に戻すと autostart が戻り、TwinDesk は従来どおりトレイで起動する。Slack は `gui_apps` に起動設定を登録しない。
 
-TwinDesk、付箋、Thunderbird、Discord は単一インスタンスのアプリで、外側で先に起動していると、内側の起動は外側のインスタンスに処理を渡して終わる。そのため `qml_overlay` は `gui_apps` に `launched_elsewhere` を寄与し、これらの autostart を止める。`nirinit` も復元対象から外す。`quickshell_hub` に戻すと autostart が戻り、TwinDesk は従来どおりトレイで起動する。Slack は `gui_apps` に起動設定を登録せず、`nirinit` でも以前のウィンドウを復元しない。
+flake の入力 `qml-media-pinboard` は `nixpkgs` を追従させ、ハブの Quickshell と同じ Qt を使う。
 
-flake の入力 `qml-overlay-compositor` と `qml-media-pinboard` は `nixpkgs` を追従させる。Nix でビルドしたコンポジタ本体は Qt の環境変数（`QT_PLUGIN_PATH` など）を設定したラッパーから起動し、その値がカードの Quickshell や Media Pinboard に引き継がれるので、Qt を揃えないとプラグインを読めないおそれがある。
+## ウィンドウの配置を保存して戻す
+
+[restore_desktop_session.star](../../config/elements/restore_desktop_session.star) が入れる `niri-session-restore`（[session-restore.py](../../modules/home-manager/gui/niri/session-restore.py)）は、通常のワークスペースとオーバーレイの両方のウィンドウの並びを `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存し、次のログインで戻す。Niri とは `$NIRI_SOCKET` の Unix ソケットで、1行1つの JSON の要求と応答をやり取りする（`335b91aa` の `niri-ipc/src/socket.rs` と同じ形式）。
+
+- **保存する内容**: モニターごとに、通常のワークスペース（`idx` と名前）とオーバーレイのそれぞれで、列を左から、列の中のウィンドウを上から記録する。列ごとに表示（`normal` か `tabbed`）と幅、縦に並べた `normal` の列ではウィンドウごとの高さ、フローティングのウィンドウは幅と高さを持つ。ウィンドウは `app_id` で見分け、ハブ（`org.quickshell`）だけはタイトルも記録する。幅と高さは `window_size`（枠線を含まない大きさ）を使う。`SetColumnWidth` と `SetWindowHeight` の `SetFixed` が枠線を含まない大きさを受け取るので（`335b91aa` の `src/layout/scrolling.rs`）、`tile_size` を保存すると、保存と復元を繰り返すたびに枠線の分だけ広がる。
+- **起動コマンド**: 通常のワークスペースのウィンドウには、`$XDG_DATA_HOME` と `$XDG_DATA_DIRS` の `applications` から探した `.desktop` の `Exec=` を `launch_command` として残す。ファイル名、大文字小文字を無視したファイル名、`StartupWMClass` の順に探し、`NoDisplay=true` の項目はほかに候補が無いときだけ使う。`Terminal=true` なら `xdg-terminal-exec` を前に付ける。オーバーレイのウィンドウは `niri_overlay` の `spawn-at-startup` が起動するので、起動コマンドを持たない。
+- **起動しないアプリ**: `restore_desktop_session.star` の `skip_spawn_apps` に挙げたアプリ（オーバーレイか XDG Autostart がログイン時に起動するものと、二重に起動すると困る常駐アプリ）は、保存した数に足りなくても起動しない。開いていれば並べ直す。
+- **ホストで分岐しない**: モニターを `make`、`model`、`serial` の組で見分ける（`make` と `model` が両方空のときだけコネクタ名を使う）。保存では接続中のモニターの記録だけを差し替えるので、外したモニターや別のディスプレイ構成で保存した配置は残り、復元では接続中のモニターの記録だけを使う。
+- **ローカルの状態として持つ**: ウィンドウの並びは使っているうちに変わる状態なので、リポジトリにも [Dev モード](../howtouse/dotfiles-mode.md) にも置かない。ファイルは一時ファイルに書いてから `rename` で置き換え、mode は `0600` にする。
+- **空の状態で上書きしない**: ログアウト時の Niri は、サービスが止まる前にウィンドウを閉じる。ウィンドウが1つも無い状態は保存しないので、前回の配置が消えない。
+- **ログイン時に1回だけ戻す**: `niri-session-restore.service` は `niri.service` の `Wants=` から起動し、`run` で復元してから保存を続ける。`systemd.user.services` に置くと Home Manager の `sd-switch` が `switch` のたびに起動し直して並べ直すので、`xdg.configFile` で unit を置く。`ConditionEnvironment=NIRI_SOCKET` で、ローカルの Niri のセッションだけで動く。
+- **起動と待ち合わせ**: 通常のワークスペースのアプリは、開いている数が保存した数より少ない分だけ `Spawn` で起動する。EventStream でウィンドウの開閉を追い、オーバーレイのウィンドウ、起動したアプリ、最初から開いていたアプリがそろってから `--settle` 秒待つ。`--wait-timeout` 秒（既定 25 秒）たってもそろわなければ、開いているウィンドウだけを並べる。
+- **並べ直す手順**: 保存したウィンドウに、いまあるウィンドウを1つずつ割り当てる（同じワークスペース、同じモニターの順に優先）。通常のワークスペースのウィンドウは `MoveWindowToMonitor` と `MoveWindowToWorkspace`（名前があれば名前、無ければ `idx`）で移し、オーバーレイのウィンドウは `MoveWindowToMonitor` で別のモニターのオーバーレイへ移す。フローティングとタイルを切り替え、保存した列と中身が一致しない複数ウィンドウの列から、下のウィンドウを `ExpelWindowFromColumn` で1つずつ出す。最後に列ごとに、先頭のウィンドウの列を `MoveColumnToIndex` で目的の位置に置き、残りのウィンドウの列をその右隣に移して `ConsumeWindowIntoColumn` で取り込み、表示、高さ、幅を設定する。既に正しい列は取り込みを飛ばすので、2回実行しても同じ配置になる。
+- **オーバーレイの開閉**: Niri はオーバーレイが開いている間の `MoveWindowToWorkspace` を無視するので（`335b91aa` の `src/input/mod.rs`）、先にオーバーレイを閉じて通常のワークスペースを並べ、次にオーバーレイを並べる。オーバーレイのウィンドウへの `FocusWindow` はオーバーレイを開くので、実行前に閉じていたら最後に `CloseOverlay` で閉じ、開いていたらハブにフォーカスを戻す。
+- **保存の間隔**: `run` は EventStream のワークスペースとウィンドウの変化が2秒落ち着いたら保存する。内容が前回と同じなら書かない。EventStream が切れても Niri が動いていればつなぎ直し、Niri が終わればサービスも終わる。

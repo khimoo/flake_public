@@ -216,8 +216,7 @@ class DotfilesModeTest(unittest.TestCase):
                 [
                     ["kanshictl", "reload"],
                     ["systemctl", "--user", "restart", "--no-block", "quickshell-hub.service"],
-                    ["systemctl", "--user", "restart", "--no-block", "quickshell-notifications.service"],
-                    ["pkill", "-f", "--", "quickshell/hub/card\\.qml"],
+                    ["systemctl", "--user", "restart", "--no-block", "quickshell-overlay-hub.service"],
                 ],
             )
 

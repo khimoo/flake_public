@@ -18,7 +18,7 @@ let
   desktopUser = desktop.home-manager.users.pomu;
   spin713 = inputs.self.nixosConfigurations.nixos-spin713.config;
   spin713User = spin713.home-manager.users.pomu;
-  overlayReleaseBind = ''Mod pass-through=false { release { spawn "qml-overlay-ctl" "toggle"; }; }'';
+  overlayReleaseBind = "Mod pass-through=false { release { toggle-overlay; }; }";
 in
 {
   # Niri のデスクトップ一式。Niri の設定は Home Manager 側へ集約し、XKB と keyd の正本を揃えることを確かめる。
@@ -53,7 +53,8 @@ in
         assert lib.hasInfix ''include "generated.kdl"'' personal;
         # 節は1つずつ。同じ節が2つあると Niri は設定を読まない。
         assert count "input {\n" generated == 1;
-        assert count "binds {\n" generated == 1;
+        assert count "\nbinds {\n" generated == 1;
+        assert count "recent-windows {\n" generated == 1;
         assert count "environment {\n" generated == 1;
         assert lib.hasInfix ''layout "us"; variant "altgr-intl"'' generated;
         assert lib.hasInfix ''xcursor-theme "Adwaita"'' generated;
@@ -62,42 +63,47 @@ in
         assert lib.hasInfix "Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }"
           personal;
         assert lib.hasInfix overlayReleaseBind generated;
-        assert lib.hasInfix ''Mod+D { spawn "qml-overlay-ctl" "toggle"; }'' generated;
-        assert lib.hasInfix ''Mod+Tab { spawn "qml-overlay-ctl" "focus-next"; }'' generated;
-        assert lib.hasInfix ''Mod+Shift+Tab { spawn "qml-overlay-ctl" "focus-prev"; }'' generated;
+        assert lib.hasInfix "Mod+D { toggle-overlay; }" generated;
+        assert lib.hasInfix "Mod+Shift+D { toggle-window-overlay; }" generated;
+        assert lib.hasInfix "Alt+Tab { next-window; }" generated;
+        assert lib.hasInfix "Alt+Shift+Tab { previous-window; }" generated;
+        assert lib.hasInfix ''Mod+Tab { next-window scope="overlay"; }'' generated;
+        assert lib.hasInfix ''Mod+Shift+Tab { previous-window scope="overlay"; }'' generated;
         assert !(lib.hasInfix "qs-hub-toggle" generated);
-        assert builtins.any (p: (p.pname or "") == "qml-overlay-compositor") host.environment.systemPackages;
-        assert builtins.any (p: (p.name or "") == "qs-hub-notify-ctl") host.environment.systemPackages;
+        assert count "overlay {\n" generated == 1;
+        assert lib.hasInfix ''default-focus-app-id "org.quickshell"'' generated;
+        assert lib.hasInfix "draw-border-with-background false" generated;
+        # オーバーレイに置くウィンドウはどれも画面共有から隠す。
+        assert count "open-in-overlay true" generated == 8;
+        assert count "open-in-overlay true\n    block-out-from \"screencast\"" generated == 8;
+        assert lib.hasInfix ''match app-id=r#"^org\.quickshell$"# title=r#"^Hub$"#'' generated;
+        assert lib.hasInfix ''match app-id=r#"^ng-pin-edit$"#'' generated;
+        assert lib.hasInfix ''spawn-at-startup "qml-media-pinboard" "--text-editor" "ng-pin-edit %f"'' generated;
+        assert lib.hasInfix ''spawn-at-startup "draft"'' generated;
         # 端末は terminal_exec が決め、Mod+Return とハブは xdg-terminal-exec を通して開く。
         assert lib.hasInfix ''Mod+Return { spawn "xdg-terminal-exec"; }'' personal;
         assert host.environment.etc."xdg/xdg-terminals.list".text == "kitty.desktop\n";
         assert builtins.any (p: (p.pname or "") == "xdg-terminal-exec") host.environment.systemPackages;
         assert builtins.any (p: (p.pname or "") == "kitty") host.environment.systemPackages;
-        assert lib.hasInfix ''match namespace="^qml-overlay-compositor$"'' generated;
         assert lib.hasInfix ''match namespace="^quickshell-hub-notifications$"'' generated;
         assert lib.hasInfix ''block-out-from "screencast"'' generated;
         assert !(lib.hasInfix ''workspace "main"'' generated);
         assert !(lib.hasInfix ''workspace "background"'' generated);
         # 生成設定に個人のホームパスを埋め込まない。
         assert !(lib.hasInfix "/home/" generated);
-        assert host.environment.etc ? "xdg/quickshell/hub/card.qml";
-        assert host.environment.etc ? "xdg/quickshell/hub/notifications.qml";
+        assert host.environment.etc ? "xdg/quickshell/hub/overlay.qml";
         assert host.environment.etc ? "xdg/quickshell/hub/HubContent.qml";
         assert host.environment.etc ? "xdg/quickshell/hub/RightColumn.qml";
         assert host.environment.etc ? "xdg/quickshell/hub/NotificationStore.qml";
-        assert host.environment.etc ? "xdg/qml-overlay-compositor/shell.qml";
         assert host.programs.twindesk.enable;
         assert !(alice.xdg.configFile ? "autostart/twindesk-tray.desktop");
         assert lib.hasInfix " --hidden\n" hubOnly.xdg.configFile."autostart/twindesk-tray.desktop".text;
         assert host.services.upower.enable;
         assert !(host.systemd.user.services ? quickshell-hub);
-        assert host.systemd.user.services.qml-overlay-compositor.wantedBy == [ "graphical-session.target" ];
-        assert !host.systemd.user.services.qml-overlay-compositor.enableDefaultPath;
-        assert host.systemd.user.services.quickshell-notifications.wantedBy == [ "graphical-session.target" ];
-        assert !host.systemd.user.services.quickshell-notifications.enableDefaultPath;
-        assert lib.hasSuffix " notifications.qml" host.systemd.user.services.quickshell-notifications.serviceConfig.ExecStart;
-        assert host.systemd.user.services.quickshell-notifications.serviceConfig.RuntimeDirectory == "qs-hub-notify";
-        assert host.systemd.user.services.quickshell-notifications.serviceConfig.RuntimeDirectoryMode == "0700";
+        assert !(host.systemd.user.services ? quickshell-notifications);
+        assert host.systemd.user.services.quickshell-overlay-hub.wantedBy == [ "graphical-session.target" ];
+        assert !host.systemd.user.services.quickshell-overlay-hub.enableDefaultPath;
+        assert lib.hasSuffix "/bin/qs-hub-run overlay.qml" host.systemd.user.services.quickshell-overlay-hub.serviceConfig.ExecStart;
         assert host.systemd.user.services.cliphist-watch.wantedBy == [ "graphical-session.target" ];
         assert !host.systemd.user.services.cliphist-watch.enableDefaultPath;
         assert host.systemd.user.services.kanshi.wantedBy == [ "graphical-session.target" ];
@@ -164,7 +170,8 @@ in
         assert alice.xdg.configFile ? "niri/config.kdl";
         assert alice.xdg.configFile."niri/generated.kdl".text == generated;
         assert alice.xdg.configFile ? "quickshell/hub";
-        assert alice.xdg.configFile ? "qml-overlay-compositor";
+        assert hasLauncher alice "draft";
+        assert hasLauncher alice "ng-pin-edit";
         assert alice.xdg.configFile ? "kanshi";
         assert alice.dconf.settings."network/cycles/wdisplays".save-kanshi-config;
         assert alice.gtk.enable && alice.gtk.colorScheme == "dark";
@@ -200,8 +207,9 @@ in
         "niri_config"
         "gui_apps"
         "nm_applet"
-        "qml_overlay"
+        "niri_overlay"
         "quickshell_hub_base"
+        "restore_desktop_session"
         "stay_awake"
         "swaybg"
         "swayidle"
@@ -235,6 +243,15 @@ in
         assert desktop.environment.etc ? "kanshi/config";
         assert desktopUser.xdg.configFile ? "kanshi";
         assert spin713User.xdg.configFile ? "kanshi";
+        # 配置の保存と復元は Dev モードでもハブでもなく、ローカルの状態だけを持つ user service が受け持つ。
+        assert builtins.all (
+          user:
+          user.xdg.configFile ? "systemd/user/niri-session-restore.service"
+          && user.xdg.configFile."systemd/user/niri.service.d/30-niri-session-restore.conf".text
+            == "[Unit]\nWants=niri-session-restore.service\n"
+          && !(user.systemd.user.services ? niri-session-restore)
+          && builtins.any (p: (p.name or "") == "niri-session-restore") user.home.packages
+        ) [ desktopUser spin713User ];
         assert lib.hasInfix overlayReleaseBind
           desktopUser.xdg.configFile."niri/generated.kdl".text;
         assert lib.hasInfix overlayReleaseBind
@@ -253,7 +270,7 @@ in
           && builtins.any (p: (p.pname or "") == "ng") user.home.packages
         ) [ desktop spin713 ];
         assert !(lib.hasInfix "/home/" desktopUser.xdg.configFile."niri/generated.kdl".text);
-        # 単一インスタンスのアプリはオーバーレイのカードが起動し、外側の Niri では起動しない。
+        # 単一インスタンスのアプリはオーバーレイの spawn-at-startup が起動し、XDG Autostart では起動しない。
         assert !(desktopUser.xdg.configFile ? "autostart/sticky-notes.desktop");
         assert !(desktopUser.xdg.configFile ? "autostart/thunderbird.desktop");
         assert !(desktopUser.xdg.configFile ? "autostart/discord.desktop");
@@ -264,16 +281,15 @@ in
           host:
           let
             user = host.home-manager.users.pomu;
-            shellQml = etc host "xdg/qml-overlay-compositor/shell.qml";
+            generated = user.xdg.configFile."niri/generated.kdl".text;
           in
           !(user.xdg.configFile ? "autostart/slack.desktop")
           && !(user.home.file ? ".local/share/applications/slack.desktop")
           && user.xdg.mimeApps.defaultApplications."x-scheme-handler/slack" == [ "slack.desktop" ]
           && builtins.any (p: (p.pname or "") == "slack") user.home.packages
           && builtins.any (p: (p.pname or "") == "qml-media-pinboard") host.environment.systemPackages
-          && lib.hasInfix ''name: "slack"'' shellQml
-          && lib.hasInfix ''command: ["slack", "--ozone-platform=wayland"'' shellQml
-          && lib.hasInfix ''name: "qml-media-pinboard"'' shellQml
+          && lib.hasInfix ''spawn-at-startup "slack" "--ozone-platform=wayland"'' generated
+          && lib.hasInfix ''match app-id=r#"(?i)^slack$"#'' generated
         ) [ desktop spin713 ];
         assert desktop.services.xserver.xkb.layout == "us" && desktop.services.xserver.xkb.variant == "altgr-intl";
         assert spin713.services.xserver.xkb.layout == "us" && spin713.services.xserver.xkb.variant == "altgr-intl";
@@ -283,16 +299,16 @@ in
         assert lib.hasInfix "systemctl suspend"
           spin713.systemd.user.services.swayidle.serviceConfig.ExecStart;
         pkgs.runCommand "niri-hosts" { } ''
-          for unit in ${desktopUser.xdg.configFile."systemd/user/nirinit.service".source} ${spin713User.xdg.configFile."systemd/user/nirinit.service".source}; do
-            launcher=$(sed -n 's/^ExecStart=//p' "$unit")
-            config=$(sed -n 's/^exec .* --config //p' "$launcher")
-            grep -Eq '^apps = \[.*"twindesk"' "$config"
-            grep -Eq '^apps = \[.*"Slack"' "$config"
-            grep -Eq '^apps = \[.*"slack"' "$config"
-            if grep -Eiq '^"slack" = ' "$config"; then
-              echo "Slack must not be launched by nirinit" >&2
-              exit 1
-            fi
+          for unit in ${desktopUser.xdg.configFile."systemd/user/niri-session-restore.service".source} ${spin713User.xdg.configFile."systemd/user/niri-session-restore.service".source}; do
+            grep -qx 'After=niri.service' "$unit"
+            grep -qx 'Requisite=niri.service' "$unit"
+            grep -qx 'PartOf=niri.service' "$unit"
+            grep -qx 'ConditionEnvironment=NIRI_SOCKET' "$unit"
+            grep -qx 'UMask=0077' "$unit"
+            exec_start=$(sed -n 's/^ExecStart=//p' "$unit")
+            set -- $exec_start
+            [ "$2" = --config ] && [ "$4" = run ]
+            ${pkgs.jq}/bin/jq -e '.skip_spawn_apps as $s | all("discord", "Slack", "slack", "thunderbird", "twindesk", "org.quickshell", "draft", "qml-media-pinboard", "ng-pin-edit"; . as $a | $s | index($a))' "$3" >/dev/null
           done
           echo "niri hosts passed" > "$out"
         ''
@@ -378,7 +394,7 @@ in
         "niri_config"
         "niri_floating_toggle"
         "niri_ng_draft"
-        "qml_overlay"
+        "niri_overlay"
         "quickshell_hub"
         "quickshell_hub_base"
         "desktop"
@@ -450,6 +466,22 @@ in
     })
     // {
       elements = [ "quickshell_hub_base" ];
+    };
+
+  niri-session-restore =
+    (lib.lazyDerivation {
+      derivation =
+        pkgs.runCommand "niri-session-restore"
+          {
+            nativeBuildInputs = [ pkgs.python3 ];
+          }
+          ''
+            NIRI_SESSION_RESTORE_SCRIPT=${../../modules/home-manager/gui/niri/session-restore.py} python -W error::ResourceWarning ${../niri-session-restore.py}
+            touch "$out"
+          '';
+    })
+    // {
+      elements = [ "restore_desktop_session" ];
     };
 
   kanshi-switch =

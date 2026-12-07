@@ -1,0 +1,678 @@
+import importlib.util
+import json
+import os
+import pathlib
+import socket
+import stat
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+SCRIPT_PATH = pathlib.Path(
+    os.environ.get(
+        "NIRI_SESSION_RESTORE_SCRIPT",
+        str(pathlib.Path(__file__).resolve().parent.parent / "modules/home-manager/gui/niri/session-restore.py"),
+    )
+)
+SPEC = importlib.util.spec_from_file_location("niri_session_restore", SCRIPT_PATH)
+MOD = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MOD)
+
+DELL = {"make": "Dell Inc.", "model": "U2723QE", "serial": "ABC123"}
+BOE = {"make": "BOE", "model": "NE135A1M", "serial": None}
+SKIP = ["discord", "thunderbird", "org.quickshell", "draft", "slack"]
+
+
+def ws(wid):
+    return ("ws", wid)
+
+
+def ov(output):
+    return ("overlay", output)
+
+
+class FakeNiri:
+    """Niri のレイアウトを、置き場所（ワークスペースかモニターのオーバーレイ）ごとの列と浮動ウィンドウで持つ。"""
+
+    def __init__(self, outputs, workspaces):
+        self.outputs = outputs
+        self.workspaces = [
+            {"id": i, "idx": idx, "name": name, "output": out, "is_active": idx == 1, "is_focused": False,
+             "is_urgent": False, "active_window_id": None}
+            for i, (out, idx, name) in enumerate(workspaces, start=1)
+        ]
+        self.places = {ov(name): {"columns": [], "floating": {}} for name in outputs}
+        self.places.update({ws(w["id"]): {"columns": [], "floating": {}} for w in self.workspaces})
+        self.apps = {}
+        self.heights = {}
+        self.float_pos = {}
+        self.focused = None
+        self.overlay_open = False
+        self.actions = []
+        self.spawn_opens = {}
+        self.lock = threading.RLock()
+        self.subscribers = []
+        self.next_id = 1
+
+    # --- 状態の組み立て ---
+
+    def new_id(self, app_id, title):
+        wid = self.next_id
+        self.next_id += 1
+        self.apps[wid] = (app_id, title)
+        return wid
+
+    def add_column(self, place, apps, width=800, display="Normal"):
+        ids = [self.new_id(a, t) for a, t in apps]
+        self.places[place]["columns"].append({"ids": ids, "width": width, "display": display})
+        return ids
+
+    def add_floating(self, place, app_id, title=None, size=(400, 300), pos=(10.0, 20.0)):
+        wid = self.new_id(app_id, title)
+        self.places[place]["floating"][wid] = list(size)
+        self.float_pos[wid] = [float(pos[0]), float(pos[1])]
+        return wid
+
+    def broadcast(self, event):
+        for conn in list(self.subscribers):
+            try:
+                conn.sendall((json.dumps(event) + "\n").encode())
+            except OSError:
+                self.subscribers.remove(conn)
+
+    def open_window(self, place, app_id, title=None):
+        with self.lock:
+            [wid] = self.add_column(place, [(app_id, title)])
+            self.broadcast({"WindowOpenedOrChanged": {"window": self.window(wid)}})
+        return wid
+
+    def close_window(self, wid):
+        with self.lock:
+            place, ci, _ = self.locate(wid)
+            self.take(wid)
+            del self.apps[wid]
+            self.broadcast({"WindowClosed": {"id": wid}})
+
+    # --- 問い合わせ ---
+
+    def locate(self, wid):
+        for key, place in self.places.items():
+            for ci, col in enumerate(place["columns"]):
+                if wid in col["ids"]:
+                    return key, ci, col["ids"].index(wid)
+            if wid in place["floating"]:
+                return key, None, None
+        raise KeyError(wid)
+
+    def window(self, wid):
+        app_id, title = self.apps[wid]
+        key, ci, row = self.locate(wid)
+        if ci is None:
+            w, h = self.places[key]["floating"][wid]
+            pos = self.float_pos.get(wid, [0.0, 0.0])
+            layout = {"pos_in_scrolling_layout": None, "tile_size": [w + 4.0, h + 4.0], "window_size": [w, h],
+                      "window_offset_in_tile": [2.0, 2.0], "tile_pos_in_workspace_view": list(pos),
+                      "column_display": None}
+        else:
+            col = self.places[key]["columns"][ci]
+            h = self.heights.get(wid, 1000)
+            layout = {"pos_in_scrolling_layout": [ci + 1, row + 1], "tile_size": [col["width"] + 4.0, h + 4.0],
+                      "window_size": [col["width"], h], "window_offset_in_tile": [2.0, 2.0],
+                      "tile_pos_in_workspace_view": None, "column_display": col["display"]}
+        overlay = key[0] == "overlay"
+        return {
+            "id": wid, "app_id": app_id, "title": title, "pid": None, "is_floating": ci is None,
+            "is_focused": wid == self.focused, "is_urgent": False, "focus_timestamp": None,
+            "is_in_overlay": overlay, "overlay_output": key[1] if overlay else None,
+            "workspace_id": None if overlay else key[1], "layout": layout,
+        }
+
+    def all_windows(self):
+        return [self.window(wid) for wid in sorted(self.apps)]
+
+    def outputs_reply(self):
+        return {name: dict(info, name=name, modes=[], current_mode=0, logical=None) for name, info in self.outputs.items()}
+
+    def layout(self, place):
+        """テストで見比べる形: 列ごとの (app_id, ...) と表示方法と幅、浮動ウィンドウの app_id。"""
+        p = self.places[place]
+        return (
+            [(tuple(self.apps[w][0] for w in c["ids"]), c["display"], c["width"]) for c in p["columns"]],
+            sorted(self.apps[w][0] for w in p["floating"]),
+        )
+
+    # --- 操作 ---
+
+    def focused_column(self):
+        key, ci, _ = self.locate(self.focused)
+        return self.places[key]["columns"], ci
+
+    def take(self, wid):
+        key, ci, _ = self.locate(wid)
+        place = self.places[key]
+        if ci is None:
+            return key, place["floating"].pop(wid)
+        col = place["columns"][ci]
+        col["ids"].remove(wid)
+        if not col["ids"]:
+            del place["columns"][ci]
+        return key, col["width"]
+
+    def put(self, wid, key, size):
+        if isinstance(size, list):
+            self.places[key]["floating"][wid] = size
+        else:
+            self.places[key]["columns"].append({"ids": [wid], "width": size, "display": "Normal"})
+
+    def ws_on(self, output, idx=None, name=None):
+        for w in self.workspaces:
+            if (name is not None and w["name"] == name) or (name is None and w["output"] == output and w["idx"] == idx):
+                return w
+        raise AssertionError(f"no workspace {output} {idx} {name}")
+
+    def output_of(self, key):
+        if key[0] == "overlay":
+            return key[1]
+        return next(w["output"] for w in self.workspaces if w["id"] == key[1])
+
+    def act(self, name, f):
+        self.actions.append((name, f))
+        if name == "FocusWindow":
+            self.focused = f["id"]
+            self.overlay_open = self.locate(f["id"])[0][0] == "overlay"
+        elif name == "CloseOverlay":
+            self.overlay_open = False
+        elif name == "OpenOverlay":
+            self.overlay_open = True
+        elif name == "Spawn":
+            app_id = f["command"][0]
+            if app_id in self.spawn_opens:
+                threading.Timer(0.05, self.open_window, args=(self.spawn_opens[app_id], app_id)).start()
+        elif name == "MoveColumnToIndex":
+            cols, ci = self.focused_column()
+            col = cols.pop(ci)
+            cols.insert(min(f["index"], len(cols) + 1) - 1, col)
+        elif name == "ConsumeWindowIntoColumn":
+            cols, ci = self.focused_column()
+            if ci + 1 < len(cols):
+                right = cols[ci + 1]
+                cols[ci]["ids"].append(right["ids"].pop(0))
+                if not right["ids"]:
+                    del cols[ci + 1]
+        elif name == "ExpelWindowFromColumn":
+            cols, ci = self.focused_column()
+            if len(cols[ci]["ids"]) > 1:
+                wid = cols[ci]["ids"].pop()
+                cols.insert(ci + 1, {"ids": [wid], "width": cols[ci]["width"], "display": "Normal"})
+        elif name == "SetColumnDisplay":
+            cols, ci = self.focused_column()
+            cols[ci]["display"] = f["display"]
+        elif name == "SetColumnWidth":
+            cols, ci = self.focused_column()
+            cols[ci]["width"] = f["change"]["SetFixed"]
+        elif name in ("SetWindowWidth", "SetWindowHeight"):
+            key, ci, _ = self.locate(f["id"])
+            value = f["change"]["SetFixed"]
+            if ci is None:
+                self.places[key]["floating"][f["id"]][0 if name == "SetWindowWidth" else 1] = value
+            elif name == "SetWindowHeight":
+                self.heights[f["id"]] = value
+            else:
+                self.places[key]["columns"][ci]["width"] = value
+        elif name == "MoveWindowToMonitor":
+            key, size = self.take(f["id"])
+            dest = ov(f["output"]) if key[0] == "overlay" else ws(self.ws_on(f["output"], idx=1)["id"])
+            self.put(f["id"], dest, size)
+        elif name == "MoveWindowToWorkspace":
+            # Niri はオーバーレイが開いている間、この操作を無視する。
+            if self.overlay_open:
+                return
+            ref = f["reference"]
+            key = self.locate(f["window_id"])[0]
+            target = self.ws_on(self.output_of(key), idx=ref.get("Index"), name=ref.get("Name"))
+            _, size = self.take(f["window_id"])
+            self.put(f["window_id"], ws(target["id"]), size)
+        elif name == "MoveWindowToFloating":
+            key, width = self.take(f["id"])
+            self.places[key]["floating"][f["id"]] = [width, self.heights.pop(f["id"], 1000)]
+            self.float_pos.setdefault(f["id"], [0.0, 0.0])
+        elif name == "MoveFloatingWindow":
+            pos = self.float_pos.setdefault(f["id"], [0.0, 0.0])
+            if "SetFixed" in f["x"]:
+                pos[0] = float(f["x"]["SetFixed"])
+            if "SetFixed" in f["y"]:
+                pos[1] = float(f["y"]["SetFixed"])
+        elif name == "MoveWindowToTiling":
+            key, size = self.take(f["id"])
+            self.float_pos.pop(f["id"], None)
+            self.put(f["id"], key, size[0])
+        else:
+            raise AssertionError(f"unexpected action {name}")
+
+    def handle(self, req):
+        with self.lock:
+            if req == "Outputs":
+                return {"Ok": {"Outputs": self.outputs_reply()}}
+            if req == "Workspaces":
+                return {"Ok": {"Workspaces": self.workspaces}}
+            if req == "Windows":
+                return {"Ok": {"Windows": self.all_windows()}}
+            if req == "OverlayState":
+                return {"Ok": {"OverlayState": {"open": self.overlay_open}}}
+            if isinstance(req, dict) and "Action" in req:
+                [(name, fields)] = req["Action"].items()
+                self.act(name, fields)
+                if name not in ("FocusWindow", "Spawn", "CloseOverlay", "OpenOverlay"):
+                    self.broadcast({"WindowLayoutsChanged": {"changes": []}})
+                return {"Ok": "Handled"}
+        return {"Err": f"unsupported request {req!r}"}
+
+
+class FakeNiriServer:
+    def __init__(self, niri, path):
+        self.niri = niri
+        self.path = path
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(path)
+        self.sock.listen()
+        self.subscribed = threading.Event()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.client, args=(conn,), daemon=True).start()
+
+    def client(self, conn):
+        reader = conn.makefile("r", encoding="utf-8")
+        try:
+            for line in reader:
+                req = json.loads(line)
+                if req == "EventStream":
+                    with self.niri.lock:
+                        conn.sendall(b'{"Ok":"Handled"}\n')
+                        conn.sendall((json.dumps({"WorkspacesChanged": {"workspaces": self.niri.workspaces}}) + "\n").encode())
+                        conn.sendall((json.dumps({"WindowsChanged": {"windows": self.niri.all_windows()}}) + "\n").encode())
+                        self.niri.subscribers.append(conn)
+                    self.subscribed.set()
+                    continue
+                conn.sendall((json.dumps(self.niri.handle(req)) + "\n").encode())
+        except OSError:
+            pass
+        reader.close()
+        conn.close()
+
+    def drop_streams(self):
+        with self.niri.lock:
+            for conn in self.niri.subscribers:
+                conn.shutdown(socket.SHUT_RDWR)
+            self.niri.subscribers.clear()
+
+    def close(self):
+        self.sock.close()
+        self.drop_streams()
+
+
+class Env:
+    def __init__(self, niri):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.server = FakeNiriServer(niri, str(self.root / "niri.sock"))
+        self.state = self.root / "state" / "niri-session" / "session.json"
+        self.config = self.root / "config.json"
+        self.config.write_text(json.dumps({"skip_spawn_apps": SKIP}), encoding="utf-8")
+        self.apps = self.root / "data" / "applications"
+        self.apps.mkdir(parents=True)
+        for app_id in ("firefox", "kitty", "discord"):
+            self.desktop(f"{app_id}.desktop", f"Exec={app_id} %U\n")
+
+    def desktop(self, name, body):
+        (self.apps / name).write_text("[Desktop Entry]\nType=Application\nName=x\n" + body, encoding="utf-8")
+
+    def env(self):
+        return {
+            "NIRI_SOCKET": self.server.path,
+            "XDG_STATE_HOME": str(self.root / "state"),
+            "XDG_DATA_HOME": str(self.root / "data"),
+            "XDG_DATA_DIRS": str(self.root / "none"),
+        }
+
+    def run(self, *args):
+        with mock.patch.dict(os.environ, self.env()):
+            return MOD.main(["niri-session-restore", "--config", str(self.config), *args])
+
+    def saved(self):
+        return json.loads(self.state.read_text(encoding="utf-8"))
+
+    def write_state(self, outputs):
+        self.state.parent.mkdir(parents=True, exist_ok=True)
+        self.state.write_text(json.dumps({"version": 1, "outputs": outputs}), encoding="utf-8")
+
+    def close(self):
+        self.server.close()
+        self.tmp.cleanup()
+
+
+def two_monitor_niri():
+    niri = FakeNiri({"DP-1": DELL, "eDP-1": BOE}, [("DP-1", 1, None), ("DP-1", 2, "chat"), ("eDP-1", 1, None)])
+    hub = niri.add_column(ov("DP-1"), [("org.quickshell", "Hub")], width=880)
+    niri.heights[hub[0]] = 620
+    niri.add_column(ov("DP-1"), [("thunderbird", "Inbox"), ("discord", "Discord")], width=1200, display="Tabbed")
+    stack = niri.add_column(ov("DP-1"), [("draft", "draft.md"), ("slack", "Slack")], width=700)
+    niri.heights[stack[0]] = 400
+    niri.heights[stack[1]] = 600
+    niri.add_floating(ov("DP-1"), "ng-pin-edit", "pin", size=(500, 320), pos=(50.0, 516.0))
+    niri.add_column(ov("eDP-1"), [("twindesk", "TwinDesk")], width=900)
+    niri.add_column(ws(1), [("firefox", "Mozilla Firefox")], width=1100)
+    niri.add_column(ws(1), [("kitty", "a"), ("kitty", "b")], width=600, display="Tabbed")
+    vstack = niri.add_column(ws(2), [("firefox", "docs"), ("kitty", "c")], width=900)
+    niri.heights[vstack[0]] = 300
+    niri.heights[vstack[1]] = 700
+    niri.add_floating(ws(2), "discord", "Discord", size=(640, 480), pos=(120.0, 80.0))
+    niri.add_column(ws(3), [("kitty", "laptop")], width=500)
+    return niri
+
+
+EXPECTED_DP1 = {
+    **DELL,
+    "connector": "DP-1",
+    "normal_workspaces": [
+        {"idx": 1, "name": None, "columns": [
+            {"display": "normal", "width": 1100, "windows": [{"app_id": "firefox", "launch_command": ["firefox"], "height": 1000}]},
+            {"display": "tabbed", "width": 600, "windows": [
+                {"app_id": "kitty", "launch_command": ["kitty"], "height": 1000},
+                {"app_id": "kitty", "launch_command": ["kitty"], "height": 1000},
+            ]},
+        ], "floating": []},
+        {"idx": 2, "name": "chat", "columns": [
+            {"display": "normal", "width": 900, "windows": [
+                {"app_id": "firefox", "launch_command": ["firefox"], "height": 300},
+                {"app_id": "kitty", "launch_command": ["kitty"], "height": 700},
+            ]},
+        ], "floating": [{"app_id": "discord", "width": 640, "height": 480, "x": 120.0, "y": 80.0}]},
+    ],
+    "overlay": {
+        "columns": [
+            {"display": "normal", "width": 880, "windows": [{"app_id": "org.quickshell", "title": "Hub", "height": 620}]},
+            {"display": "tabbed", "width": 1200, "windows": [
+                {"app_id": "thunderbird", "height": 1000},
+                {"app_id": "discord", "height": 1000},
+            ]},
+            {"display": "normal", "width": 700, "windows": [
+                {"app_id": "draft", "height": 400},
+                {"app_id": "slack", "height": 600},
+            ]},
+        ],
+        "floating": [{"app_id": "ng-pin-edit", "width": 500, "height": 320, "x": 50.0, "y": 516.0}],
+    },
+}
+EXPECTED_EDP1 = {
+    **BOE,
+    "connector": "eDP-1",
+    "normal_workspaces": [
+        {"idx": 1, "name": None, "columns": [
+            {"display": "normal", "width": 500, "windows": [{"app_id": "kitty", "launch_command": ["kitty"], "height": 1000}]},
+        ], "floating": []},
+    ],
+    "overlay": {"columns": [{"display": "normal", "width": 900, "windows": [{"app_id": "twindesk", "height": 1000}]}], "floating": []},
+}
+
+
+class DesktopEntryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.user = pathlib.Path(self.tmp.name) / "user"
+        self.system = pathlib.Path(self.tmp.name) / "system"
+        self.user.mkdir()
+        self.system.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def entry(self, base, name, body):
+        (base / name).write_text("[Desktop Entry]\nType=Application\nName=x\n" + body, encoding="utf-8")
+
+    def command(self, app_id):
+        return MOD.DesktopIndex([self.user, self.system]).command(app_id)
+
+    def test_exec_field_codes_are_stripped(self):
+        self.entry(self.system, "org.gnome.Nautilus.desktop", 'Exec=nautilus --new-window %U --icon=%i "%f" %c %k %%x\n')
+        self.assertEqual(self.command("org.gnome.Nautilus"), ["nautilus", "--new-window", "--icon=", "%x"])
+
+    def test_terminal_entries_run_through_xdg_terminal_exec(self):
+        self.entry(self.system, "btop.desktop", "Exec=btop\nTerminal=true\n")
+        self.assertEqual(self.command("btop"), ["xdg-terminal-exec", "btop"])
+
+    def test_case_insensitive_name_and_startup_wm_class_match(self):
+        self.entry(self.system, "Slack.desktop", "Exec=slack -s %U\n")
+        self.entry(self.system, "code.desktop", "Exec=code %F\nStartupWMClass=Code\n")
+        self.assertEqual(self.command("slack"), ["slack", "-s"])
+        self.assertEqual(self.command("Code"), ["code"])
+
+    def test_user_entry_shadows_system_entry(self):
+        self.entry(self.user, "firefox.desktop", "Exec=firefox --wayland\n")
+        self.entry(self.system, "firefox.desktop", "Exec=firefox\n")
+        self.assertEqual(self.command("firefox"), ["firefox", "--wayland"])
+
+    def test_no_display_entry_is_used_only_without_another_match(self):
+        self.entry(self.system, "foo.desktop", "Exec=foo-hidden\nNoDisplay=true\n")
+        self.assertEqual(self.command("foo"), ["foo-hidden"])
+        self.entry(self.system, "bar-app.desktop", "Exec=foo-visible\nStartupWMClass=foo\n")
+        self.assertEqual(self.command("foo"), ["foo-visible"])
+
+    def test_unknown_app_has_no_command(self):
+        self.assertIsNone(self.command("nothing"))
+
+
+class SaveTest(unittest.TestCase):
+    def setUp(self):
+        self.niri = two_monitor_niri()
+        self.env = Env(self.niri)
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_save_records_normal_workspaces_and_overlay_per_monitor(self):
+        self.assertEqual(self.env.run("save"), 0)
+        self.assertEqual(self.env.saved(), {"version": 1, "outputs": [EXPECTED_EDP1, EXPECTED_DP1]})
+        self.assertEqual(stat.S_IMODE(self.env.state.stat().st_mode), 0o600)
+
+    def test_save_keeps_disconnected_monitors_and_replaces_connected_ones(self):
+        other = {"make": "LG", "model": "27GL850", "serial": "X1", "connector": "HDMI-A-1",
+                 "normal_workspaces": [], "overlay": {"columns": [], "floating": []}}
+        stale_dell = dict(EXPECTED_DP1, normal_workspaces=[], connector="DP-3")
+        self.env.write_state([other, stale_dell])
+        self.assertEqual(self.env.run("save"), 0)
+        self.assertEqual(self.env.saved()["outputs"], [EXPECTED_EDP1, EXPECTED_DP1, other])
+
+    def test_save_with_zero_windows_keeps_previous_file(self):
+        self.env.write_state([EXPECTED_DP1])
+        before = self.env.state.read_text(encoding="utf-8")
+        for wid in list(self.niri.apps):
+            self.niri.close_window(wid)
+        self.assertEqual(self.env.run("save"), 0)
+        self.assertEqual(self.env.state.read_text(encoding="utf-8"), before)
+
+    def test_state_path_override(self):
+        custom = self.env.root / "custom.json"
+        self.assertEqual(self.env.run("save", "--state", str(custom)), 0)
+        self.assertTrue(custom.is_file())
+        self.assertFalse(self.env.state.exists())
+
+
+def scrambled_niri():
+    """two_monitor_niri と同じウィンドウを、モニター、ワークスペース、列、浮動を崩して並べたもの。"""
+    niri = FakeNiri({"DP-1": DELL, "eDP-1": BOE}, [("DP-1", 1, None), ("DP-1", 2, "chat"), ("eDP-1", 1, None)])
+    niri.add_column(ov("eDP-1"), [("draft", "draft.md"), ("org.quickshell", "Hub")], width=500)
+    niri.add_column(ov("DP-1"), [("twindesk", "TwinDesk")], width=400)
+    niri.add_floating(ov("DP-1"), "slack", "Slack")
+    niri.add_column(ov("DP-1"), [("discord", "Discord")], width=300)
+    niri.add_column(ov("DP-1"), [("ng-pin-edit", "pin")], width=300)
+    niri.add_column(ov("eDP-1"), [("thunderbird", "Inbox")], width=300)
+    niri.add_column(ws(3), [("kitty", "a"), ("firefox", "x")], width=300)
+    niri.add_floating(ws(1), "discord", "Discord")
+    return niri
+
+
+class RestoreTest(unittest.TestCase):
+    def setUp(self):
+        self.niri = scrambled_niri()
+        self.env = Env(self.niri)
+        self.env.write_state([EXPECTED_DP1, EXPECTED_EDP1])
+        self.niri.spawn_opens = {"firefox": ws(3), "kitty": ws(3)}
+
+    def tearDown(self):
+        self.env.close()
+
+    def spawned(self):
+        return [f["command"] for name, f in self.niri.actions if name == "Spawn"]
+
+    def test_restore_spawns_missing_normal_apps_and_rebuilds_every_place(self):
+        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        # 保存は firefox 2、kitty 4。開いていたのは各 1 なので、足りない分だけ起動する。
+        self.assertEqual(sorted(map(tuple, self.spawned())), [("firefox",)] + [("kitty",)] * 3)
+        self.assertEqual(self.niri.layout(ws(1)), (
+            [(("firefox",), "Normal", 1100), (("kitty", "kitty"), "Tabbed", 600)],
+            [],
+        ))
+        self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
+        self.assertEqual(self.niri.layout(ws(3)), ([(("kitty",), "Normal", 500)], []))
+        stack = self.niri.places[ws(2)]["columns"][0]["ids"]
+        self.assertEqual([self.niri.heights[w] for w in stack], [300, 700])
+        self.assertEqual(list(self.niri.places[ws(2)]["floating"].values()), [[640, 480]])
+        ws2_float_id = next(iter(self.niri.places[ws(2)]["floating"]))
+        self.assertEqual(self.niri.float_pos[ws2_float_id], [120.0, 80.0])
+        self.assertEqual(self.niri.layout(ov("DP-1")), (
+            [
+                (("org.quickshell",), "Normal", 880),
+                (("thunderbird", "discord"), "Tabbed", 1200),
+                (("draft", "slack"), "Normal", 700),
+            ],
+            ["ng-pin-edit"],
+        ))
+        hub_id = self.niri.places[ov("DP-1")]["columns"][0]["ids"][0]
+        self.assertEqual(self.niri.heights[hub_id], 620)
+        ov_float_id = next(iter(self.niri.places[ov("DP-1")]["floating"]))
+        self.assertEqual(self.niri.float_pos[ov_float_id], [50.0, 516.0])
+        self.assertEqual(self.niri.layout(ov("eDP-1")), ([(("twindesk",), "Normal", 900)], []))
+        overlay_stack = self.niri.places[ov("DP-1")]["columns"][2]["ids"]
+        self.assertEqual([self.niri.heights[w] for w in overlay_stack], [400, 600])
+        self.assertFalse(self.niri.overlay_open)
+        self.assertEqual(self.niri.actions[-1], ("CloseOverlay", {}))
+
+    def test_skipped_and_overlay_apps_are_never_spawned(self):
+        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        names = {c[0] for c in self.spawned()}
+        self.assertTrue(names.isdisjoint(set(SKIP) | {"twindesk", "ng-pin-edit"}))
+
+    def test_open_overlay_ends_focused_on_hub(self):
+        self.niri.overlay_open = True
+        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        hub = next(w for w, (a, t) in self.niri.apps.items() if t == "Hub")
+        self.assertTrue(self.niri.overlay_open)
+        self.assertEqual(self.niri.actions[-1], ("FocusWindow", {"id": hub}))
+        self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
+
+    def test_restore_is_idempotent(self):
+        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        first = {k: self.niri.layout(k) for k in self.niri.places}
+        self.niri.actions.clear()
+        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        self.assertEqual({k: self.niri.layout(k) for k in self.niri.places}, first)
+        self.assertEqual(self.spawned(), [])
+
+    def test_restore_without_matching_monitor_does_nothing(self):
+        self.niri.outputs = {"DP-1": {"make": "LG", "model": "X", "serial": "1"}, "eDP-1": {"make": "LG", "model": "Y", "serial": "2"}}
+        self.assertEqual(self.env.run("restore"), 0)
+        self.assertEqual(self.niri.actions, [])
+
+    def test_restore_without_state_file_does_nothing(self):
+        self.env.state.unlink()
+        self.assertEqual(self.env.run("restore", "--wait"), 0)
+        self.assertEqual(self.niri.actions, [])
+
+
+class WaitTest(unittest.TestCase):
+    def setUp(self):
+        self.niri = FakeNiri({"DP-1": DELL}, [("DP-1", 1, None)])
+        self.env = Env(self.niri)
+        self.env.write_state([{
+            **DELL, "connector": "DP-1", "normal_workspaces": [],
+            "overlay": {"columns": [
+                {"display": "normal", "width": 880, "windows": [{"app_id": "org.quickshell", "title": "Hub"}]},
+                {"display": "normal", "width": 700, "windows": [{"app_id": "draft"}]},
+            ], "floating": []},
+        }])
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_wait_arranges_after_late_windows_arrive(self):
+        def open_later():
+            self.env.server.subscribed.wait(5)
+            self.niri.open_window(ov("DP-1"), "draft")
+            time.sleep(0.05)
+            self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+
+        threading.Thread(target=open_later, daemon=True).start()
+        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        self.assertEqual(self.niri.layout(ov("DP-1"))[0], [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700)])
+
+    def test_wait_times_out_and_arranges_what_arrived(self):
+        self.niri.add_column(ov("DP-1"), [("draft", None)], width=300)
+        start = time.monotonic()
+        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "0.3", "--settle", "0.1"), 0)
+        self.assertLess(time.monotonic() - start, 3)
+        self.assertEqual(self.niri.layout(ov("DP-1"))[0], [(("draft",), "Normal", 700)])
+
+
+class RunTest(unittest.TestCase):
+    def test_run_restores_then_saves_after_changes_settle_and_exits_with_niri(self):
+        niri = two_monitor_niri()
+        env = Env(niri)
+        try:
+            result = {}
+
+            def target():
+                with mock.patch.dict(os.environ, env.env()):
+                    result["code"] = MOD.main([
+                        "niri-session-restore", "--config", str(env.config), "run",
+                        "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2",
+                    ])
+
+            thread = threading.Thread(target=target, daemon=True)
+            thread.start()
+            self.assertTrue(env.server.subscribed.wait(5))
+            niri.open_window(ws(3), "kitty", "new")
+            niri.open_window(ws(3), "kitty", "newer")
+
+            def edp_columns():
+                try:
+                    saved = env.saved()
+                except (OSError, ValueError):
+                    return None
+                edp = next(o for o in saved["outputs"] if o["connector"] == "eDP-1")
+                return len(edp["normal_workspaces"][0]["columns"])
+
+            deadline = time.monotonic() + 5
+            while edp_columns() != 3 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertEqual(edp_columns(), 3)
+            env.close()
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(result["code"], 0)
+        finally:
+            try:
+                env.close()
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    unittest.main()

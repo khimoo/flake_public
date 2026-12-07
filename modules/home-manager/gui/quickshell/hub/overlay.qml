@@ -1,6 +1,7 @@
+//@ pragma UseQApplication
 import Quickshell
 
-// オーバーレイを使う構成で、外側の Niri に常駐して通知を受けるプロセス。
+// Niri のオーバーレイに置くハブ。通知の受信とポップアップも同じプロセスが持つ。
 ShellRoot {
     NotificationStore {
         id: notifStore
@@ -10,7 +11,7 @@ ShellRoot {
         store: notifStore
     }
 
-    NotificationBridge {
+    HubFloatingWindow {
         store: notifStore
     }
 }

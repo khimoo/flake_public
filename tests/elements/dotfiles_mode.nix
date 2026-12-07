@@ -60,7 +60,6 @@ in
             }
             check_link ${desktopUser.xdg.configFile."niri/config.kdl".source} /home/pomu/.local/state/dotfiles-mode/links/niri
             check_link ${desktopUser.xdg.configFile."quickshell/hub".source} /home/pomu/.local/state/dotfiles-mode/links/quickshell
-            check_link ${desktopUser.xdg.configFile."qml-overlay-compositor".source} /home/pomu/.local/state/dotfiles-mode/links/qml-overlay
             check_link ${desktopUser.xdg.configFile."kanshi".source} /home/pomu/.local/state/dotfiles-mode/links/kanshi
             check_link ${desktopUser.xdg.configFile."kitty/kitty.conf".source} /home/pomu/.local/state/dotfiles-mode/links/kitty
             check_link ${desktopUser.xdg.configFile."nvim".source} /home/pomu/.local/state/dotfiles-mode/links/nvim
@@ -91,8 +90,8 @@ in
                         assert item["dev"] == "/home/pomu/sagyo/memex-nix/skeleton"
                         assert os.path.isfile(os.path.join(item["store"], "Home.md"))
 
-            inspect_bin(sys.argv[1], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "memex", "nvim"])
-            inspect_bin(sys.argv[2], ["niri", "quickshell", "qml-overlay", "kanshi", "kitty", "memex", "nvim"])
+            inspect_bin(sys.argv[1], ["niri", "quickshell", "kanshi", "kitty", "memex", "nvim"])
+            inspect_bin(sys.argv[2], ["niri", "quickshell", "kanshi", "kitty", "memex", "nvim"])
             inspect_bin(sys.argv[3], ["kitty", "nvim"])
             PY
             touch "$out"
@@ -105,7 +104,6 @@ in
         "neovim"
         "niri_config"
         "kitty"
-        "qml_overlay"
         "quickshell_hub_base"
         "display_layout"
       ];

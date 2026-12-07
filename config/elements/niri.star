@@ -1,8 +1,8 @@
-# Super の単押しをリリースバインドで扱える版を固定する。
+# Super 単押しのリリースバインドとオーバーレイ（niri_overlay）を持つ khimoo/niri の overlay ブランチを使う。
 needs = ["nixos_system"]
 
 def public():
-    return {"package": repoPkg("packages/niri")}
+    return {"package": inputPkg("niri", "default")}
 
 # XDG Autostart（gui_apps の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
 # systemd が実行する。dex を足すと同じアプリが二重に起動するので入れない。
@@ -11,7 +11,7 @@ def public():
 def config():
     return {"nixos": {
         "programs.niri.enable": True,
-        "programs.niri.package": repoPkg("packages/niri"),
+        "programs.niri.package": inputPkg("niri", "default"),
         # programs.niri は既定で Nautilus を D-Bus にだけ登録する（xdg-desktop-portal-gnome のファイル選択用）。
         # ファイル選択は COSMIC の portal に任せるので外す。
         "programs.niri.useNautilus": False,

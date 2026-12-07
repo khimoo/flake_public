@@ -18,6 +18,6 @@ FloatingWindow {
         hostWindow: win
         embedded: true
         Window.onActiveChanged: content.cardActiveChanged()
-        onDismissRequested: Quickshell.execDetached(["qml-overlay-ctl", "hide"])
+        onDismissRequested: Quickshell.execDetached(["niri", "msg", "action", "close-overlay"])
     }
 }

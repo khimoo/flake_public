@@ -11,7 +11,7 @@ sudo nixos-rebuild switch --flake .#nixos-desktop
 spin713 では構成名を `nixos-spin713` にする。ビルドは既存の設定でデスクトップへ回る。
 初回は再起動して仮想カメラ用のカーネルモジュールを読み込む。
 
-1. `Super` 単押しで[オーバーレイ](overlay.md)を開き、TwinDesk のカードを使う。オーバーレイを使わない構成では、ログイン時に `twindesk --hidden` で起動するのでトレイアイコンから開く。どちらの構成でも「Open at login」は二重起動を避けるためオフにする。
+1. `Super` 単押しで[オーバーレイ](overlay.md)を開き、オーバーレイにある TwinDesk のウィンドウを使う。オーバーレイを使わない構成では、ログイン時に `twindesk --hidden` で起動するのでトレイアイコンから開く。どちらの構成でも「Open at login」は二重起動を避けるためオフにする。
 2. Android に [v3.2.1 の Full APK](https://github.com/InukaAsith/TwinDesk/releases/download/v3.2.1/TwinDesk-3.2.1-full.apk) をインストールして開く（3.2 以降の新機能は PC と Android の両方を 3.2.1 以上にすると有効になる）。
 3. 最初は同じ家庭内 Wi-Fi に接続する。Android の `Connect` → `Nearby` から PC を選ぶか、PC に表示した QR コードを読み取り、ペアリングする。
 4. 通知、SMS、画面操作など、使う機能の権限を Android 側で許可する。
@@ -24,7 +24,7 @@ USB 接続や Android アプリの個別表示には、Android の開発者向�
 ## 更新と無効化
 
 バージョンは [flake.nix](../../flake.nix) の `twindesk.url` で選び、`nix flake update twindesk` と再適用で更新する。
-無効化する場合は [personal_pc.star](../../config/elements/personal_pc.star) と [qml_overlay.star](../../config/elements/qml_overlay.star) の `requires` から `twindesk` を外し、[shell.qml](../../modules/home-manager/gui/qml-overlay/shell.qml) からも TwinDesk の起動行を外して再適用する。
+無効化する場合は [personal_pc.star](../../config/elements/personal_pc.star) と [niri_overlay.star](../../config/elements/niri_overlay.star) の `requires` から `twindesk` を外し、同じファイルの `_STARTUP` と `_WINDOWS` からも TwinDesk の行を外して再適用する。
 
 ## Nix パッケージと udev の補完
 

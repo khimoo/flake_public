@@ -1,6 +1,6 @@
 # 目的: 自分で操作する PC のデスクトップ（ログイン画面、Niri、オーバーレイとハブ、ロック、トレイ、音、背景、ディスプレイの配置、見た目）。
 # 比較・ロールバック用の未使用要素は tests/hosts/test-niri-modular.toml でのみ選ぶ。
-requires = ["greetd", "cosmic_files", "keyd", "niri_config", "qml_overlay", "swaylock", "swayidle", "nm_applet", "blueman_applet", "audio_controls", "swaybg", "display_layout", "desktop_appearance"]
+requires = ["greetd", "cosmic_files", "keyd", "niri_config", "niri_overlay", "swaylock", "swayidle", "nm_applet", "blueman_applet", "audio_controls", "swaybg", "display_layout", "desktop_appearance"]
 needs = ["nixos_system"]
 
 def config(gui):

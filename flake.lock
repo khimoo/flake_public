@@ -222,6 +222,27 @@
         "type": "github"
       }
     },
+    "niri": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796576197,
+        "narHash": "sha256-3jdEg6+K+byFyWtnoPFhjPiqNg0OO0QoA8s0nmXQ+vg=",
+        "owner": "khimoo",
+        "repo": "niri",
+        "rev": "84e17c9490a5ef2b26059c62c77724226abd67fe",
+        "type": "github"
+      },
+      "original": {
+        "owner": "khimoo",
+        "ref": "overlay",
+        "repo": "niri",
+        "type": "github"
+      }
+    },
     "nix-index-database": {
       "inputs": {
         "nixpkgs": [
@@ -433,36 +454,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796526722,
-        "narHash": "sha256-4BmgXutaHmiL2l29n0xhUjixydnE+QuZ68/S+UyLsLM=",
+        "lastModified": 1796609752,
+        "narHash": "sha256-eJXSmDEK8sFam6kO7MhauE82/fUvBfhUGGxjwsvaXVk=",
         "owner": "khimoo",
         "repo": "qml-media-pinboard",
-        "rev": "04b669a77aca79a5eba8cee03e019c12af8db629",
+        "rev": "33ba417b88d5715b64861bd5e003a6daf0990795",
         "type": "github"
       },
       "original": {
         "owner": "khimoo",
         "repo": "qml-media-pinboard",
-        "type": "github"
-      }
-    },
-    "qml-overlay-compositor": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796531209,
-        "narHash": "sha256-MNMVF0qnYPCn0I2dWKVvHNBjpRzSACGn3eQn0PsBXRg=",
-        "owner": "khimoo",
-        "repo": "qml-overlay-compositor",
-        "rev": "91efb79a942b1ab89e852e0f5c2d6778a1151327",
-        "type": "github"
-      },
-      "original": {
-        "owner": "khimoo",
-        "repo": "qml-overlay-compositor",
         "type": "github"
       }
     },
@@ -491,6 +492,7 @@
         "llm-agents": "llm-agents",
         "memex-nix": "memex-nix",
         "musnix": "musnix",
+        "niri": "niri",
         "nix-index-database": "nix-index-database",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs_3",
@@ -498,7 +500,6 @@
         "nixvirt": "nixvirt",
         "pstack-t3": "pstack-t3",
         "qml-media-pinboard": "qml-media-pinboard",
-        "qml-overlay-compositor": "qml-overlay-compositor",
         "rnote": "rnote",
         "rustowl": "rustowl",
         "skk-jisyo": "skk-jisyo",

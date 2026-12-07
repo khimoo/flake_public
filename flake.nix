@@ -71,12 +71,11 @@
       url = "github:InukaAsith/TwinDesk/v3.2.1";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
-    # nixpkgs を揃えるのは、オーバーレイの中で起動する Quickshell に本体の Qt のプラグインのパスが引き継がれるため。
-    qml-overlay-compositor = {
-      url = "github:khimoo/qml-overlay-compositor";
+    # Super 単押しのリリースバインドとオーバーレイを持つ Niri（docs/architecture/niri.md）。
+    niri = {
+      url = "github:khimoo/niri/overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # オーバーレイと同じ Qt を使う。
     qml-media-pinboard = {
       url = "github:khimoo/qml-media-pinboard";
       inputs.nixpkgs.follows = "nixpkgs";
