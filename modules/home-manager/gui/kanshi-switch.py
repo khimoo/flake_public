@@ -1,3 +1,4 @@
+import contextlib
 import glob
 import json
 import os
@@ -111,7 +112,7 @@ def format_scfg_word(word):
 
 
 def tokenize_line(line):
-    """libscfg / kanshi 1.8.0 の1行をトークン列と末尾の '{' / '}' の有無に分解する。"""
+    """libscfg / kanshi 1.9.0 の1行をトークン列と末尾の '{' / '}' の有無に分解する。"""
     stripped = line.lstrip(" \t")
     if not stripped or stripped.startswith("#"):
         return [], False, False
@@ -326,19 +327,66 @@ def promote_profile_block(config_text, name):
     return "".join(rem_lines[:insert_at]) + target_text + "\n" + "".join(rem_lines[insert_at:])
 
 
+def runtime_dir():
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    return pathlib.Path(runtime) / "kanshi" if runtime else None
+
+
+def sync_runtime_config(config_path):
+    rdir = runtime_dir()
+    if rdir is None:
+        return False
+    try:
+        text = pathlib.Path(config_path).read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    selected_file = rdir / "selected"
+    try:
+        selected = selected_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        selected = ""
+    if selected:
+        promoted = promote_profile_block(text, selected)
+        if promoted is None:
+            selected_file.unlink(missing_ok=True)
+        else:
+            text = promoted
+    atomic_write_text(rdir / "config", text)
+    return True
+
+
+def record_selection(config_path, name):
+    rdir = runtime_dir()
+    if rdir is None:
+        return False
+    atomic_write_text(rdir / "selected", name + "\n")
+    return sync_runtime_config(config_path)
+
+
 def get_current_profile():
     proc = run_cmd(["kanshictl", "status"])
     if proc.returncode != 0:
         return False, None
-    try:
-        data = json.loads(proc.stdout or "{}")
-    except json.JSONDecodeError:
-        return True, None
-    current = data.get("current_profile")
-    return True, (str(current) if current else None)
+    out = proc.stdout or ""
+    if out.lstrip().startswith("{"):
+        try:
+            current = json.loads(out).get("current_profile")
+        except (json.JSONDecodeError, AttributeError):
+            return True, None
+        return True, (str(current) if current else None)
+    for line in out.splitlines():
+        key, sep, value = line.partition(":")
+        if sep and key.strip() == "Current profile":
+            value = value.strip()
+            return True, (value if value and value != "(none)" else None)
+    return True, None
 
 
-def switch_profile(name, silent=False):
+def switch_profile(config_path, name, silent=False):
+    # kanshictl switch の選択は再接続で失われるため、実効設定の先頭にも置いて再接続後に適用させる。
+    persisted = record_selection(config_path, name)
+    if persisted:
+        reload_kanshi(config_path, silent=True)
     proc = run_cmd(["kanshictl", "switch", name])
     if proc.returncode == 0:
         if not silent:
@@ -347,7 +395,10 @@ def switch_profile(name, silent=False):
     if not silent:
         err = (proc.stderr or proc.stdout or "").strip()
         if "does not match" in err:
-            notify("プロファイルを切り替えられません", f"「{name}」は現在のモニター構成に一致しません")
+            body = f"「{name}」は現在のモニター構成に一致しません"
+            if persisted:
+                body += "（一致する構成になったときに適用します）"
+            notify("プロファイルを切り替えられません", body)
         elif "not found" in err.lower():
             notify("プロファイルが見つかりません", name)
         else:
@@ -355,7 +406,8 @@ def switch_profile(name, silent=False):
     return 1
 
 
-def reload_kanshi(silent=False):
+def reload_kanshi(config_path, silent=False):
+    sync_runtime_config(config_path)
     proc = run_cmd(["kanshictl", "reload"])
     if proc.returncode == 0:
         if not silent:
@@ -365,6 +417,23 @@ def reload_kanshi(silent=False):
         err = (proc.stderr or proc.stdout or "").strip()
         notify("kanshi の再読み込みに失敗しました", err)
     return 1
+
+
+@contextlib.contextmanager
+def kanshi_service_paused():
+    """wdisplays の編集中に kanshi.service が出力を書き換えないよう止め、終了時に必ず再開する。
+
+    再開した kanshi は実効設定の先頭から一致するプロファイルを適用するため、呼び出し側は
+    ブロック内で正本と実効設定を更新しておけば、再開後に reload や switch を呼ばなくてよい。
+    """
+    active = run_cmd(["systemctl", "--user", "is-active", "--quiet", "kanshi.service"]).returncode == 0
+    if active:
+        run_cmd(["systemctl", "--user", "stop", "kanshi.service"])
+    try:
+        yield active
+    finally:
+        if active:
+            run_cmd(["systemctl", "--user", "start", "kanshi.service"])
 
 
 def run_fuzzel_index(entries, prompt, mesg, select_idx=None):
@@ -444,20 +513,26 @@ def create_profile_flow(config_path, explicit_name=None):
         notify("同名のプロファイルが既にあります", f"「{name}」を変えるには編集を使ってください")
         return 1
 
-    draft_text = run_wdisplays_isolated("")
-    block_text = extract_named_block(draft_text, name)
+    with kanshi_service_paused() as paused:
+        draft_text = run_wdisplays_isolated("")
+        block_text = extract_named_block(draft_text, name)
+        if block_text is not None:
+            try:
+                current_text = pathlib.Path(config_path).read_text(encoding="utf-8")
+            except OSError:
+                current_text = ""
+            atomic_write_text(config_path, append_profile_block(current_text, block_text))
+            record_selection(config_path, name)
+
     if block_text is None:
-        reload_kanshi(silent=True)
+        if not paused:
+            reload_kanshi(config_path, silent=True)
         notify("プロファイル作成をキャンセルしました", "wdisplays で Apply されませんでした")
         return 0
 
-    try:
-        current_text = pathlib.Path(config_path).read_text(encoding="utf-8")
-    except OSError:
-        current_text = ""
-    atomic_write_text(config_path, append_profile_block(current_text, block_text))
-    reload_kanshi(silent=True)
-    switch_profile(name, silent=True)
+    if not paused:
+        reload_kanshi(config_path, silent=True)
+        switch_profile(config_path, name, silent=True)
     notify("プロファイルを作成しました", name)
     return 0
 
@@ -506,27 +581,28 @@ def edit_profile_flow(config_path, explicit_name=None):
         return 1
 
     # 編集対象の配置から始められるよう先に切り替える（現在の接続構成と一致しない場合はそのまま開く）。
-    switch_profile(name, silent=True)
-    draft_text = run_wdisplays_isolated(original_block)
-    if draft_text == original_block:
-        reload_kanshi(silent=True)
-        return 0
+    switch_profile(config_path, name, silent=True)
+    status = "unchanged"
+    with kanshi_service_paused() as paused:
+        draft_text = run_wdisplays_isolated(original_block)
+        if draft_text != original_block:
+            new_block = extract_named_block(draft_text, name)
+            if new_block is None:
+                status = "failed"
+            else:
+                atomic_write_text(config_path, replace_profile_block(current_text, name, new_block))
+                sync_runtime_config(config_path)
+                status = "updated"
 
-    new_block = extract_named_block(draft_text, name)
-    if new_block is None:
-        reload_kanshi(silent=True)
+    if not paused:
+        reload_kanshi(config_path, silent=True)
+        if status == "updated":
+            switch_profile(config_path, name, silent=True)
+    if status == "failed":
         notify("プロファイル更新に失敗しました", name)
         return 1
-
-    updated = replace_profile_block(current_text, name, new_block)
-    if updated is None:
-        notify("プロファイルが見つかりません", name)
-        return 1
-
-    atomic_write_text(config_path, updated)
-    reload_kanshi(silent=True)
-    switch_profile(name, silent=True)
-    notify("プロファイルを更新しました", name)
+    if status == "updated":
+        notify("プロファイルを更新しました", name)
     return 0
 
 
@@ -563,7 +639,7 @@ def delete_profile_flow(config_path, explicit_name=None):
         return 1
 
     atomic_write_text(config_path, updated)
-    reload_kanshi(silent=True)
+    reload_kanshi(config_path, silent=True)
     notify("プロファイルを削除しました", name)
     return 0
 
@@ -603,7 +679,7 @@ def set_default_profile_flow(config_path, explicit_name=None):
 
     if updated != current_text:
         atomic_write_text(config_path, updated)
-        reload_kanshi(silent=True)
+        reload_kanshi(config_path, silent=True)
     notify("起動時の既定プロファイルを設定しました", name)
     return 0
 
@@ -665,7 +741,7 @@ def run_picker(config_path):
 
     action, target, _ = entries[idx]
     if action == "switch":
-        return switch_profile(target)
+        return switch_profile(config_path, target)
     if action == "create":
         return create_profile_flow(config_path)
     if action == "set_default":
@@ -675,7 +751,7 @@ def run_picker(config_path):
     if action == "delete":
         return delete_profile_flow(config_path)
     if action == "reload":
-        return reload_kanshi()
+        return reload_kanshi(config_path)
     if action == "wdisplays_temp":
         spawn_detached(["wdisplays", "--no-kanshi"])
         return 0
@@ -708,6 +784,11 @@ def main(argv):
         }
         print(json.dumps(payload, ensure_ascii=False))
         return 0
+    if args == ["--sync-runtime"]:
+        sync_runtime_config(config_path)
+        return 0
+    if args in (["--reload"], ["--reload", "--quiet"]):
+        return reload_kanshi(config_path, silent=len(args) == 2)
     if args[0] == "--create" and len(args) <= 2:
         return create_profile_flow(config_path, args[1] if len(args) == 2 else None)
     if args[0] == "--set-default" and len(args) <= 2:
@@ -717,10 +798,10 @@ def main(argv):
     if args[0] == "--delete" and len(args) <= 2:
         return delete_profile_flow(config_path, args[1] if len(args) == 2 else None)
     if len(args) == 1 and not args[0].startswith("-"):
-        return switch_profile(args[0])
+        return switch_profile(config_path, args[0])
 
     print(
-        "usage: kanshi-switch [--config <path>] [--list | --status-json | --create [name] | --set-default [name] | --edit [name] | --delete [name] | <profile>]",
+        "usage: kanshi-switch [--config <path>] [--list | --status-json | --sync-runtime | --reload [--quiet] | --create [name] | --set-default [name] | --edit [name] | --delete [name] | <profile>]",
         file=sys.stderr,
     )
     return 2

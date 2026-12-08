@@ -19,6 +19,9 @@ mimikopi_data_subvolume = "@mimikopi"
 mimikopi_hsa_override = "10.3.0"
 windows_vm_domain = "win11"
 windows_vm_images_subvolume = "@vm"
+# ゲーム実行中に GameMode が適用するこのマシン固有の GPU / CPU 最適化値（config/elements/gamemode.star）。
+# RX 6600 は /sys/class/drm/card1（card0 は起動初期の simpledrm）、物理接続は NUMA Node 1（CPU 8-15, 24-31）。
+gamemode = { gpu_device = 1, amd_performance_level = "high", pin_cores = "8-15,24-31" }
 
 [[users]]
 name = "pomu"

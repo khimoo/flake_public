@@ -10,6 +10,13 @@ profile dual {
 	output "iiyama Corporation PL2083H 1127640202473" enable mode 1600x900@60.000Hz position 1265,3844 scale 1 transform normal
 }
 
+profile single {
+	output "Eizo Nanao Corporation EV2736W 0x04D035AE" enable mode 2560x1440@59.951Hz position 2865,3304 scale 1 transform normal
+	output "PNP(ROW) AAA Unknown" disable
+	output "Sony VPL-HW20 0x01010101" disable
+	output "iiyama Corporation PL2083H 1127640202473" disable
+}
+
 profile main {
 	output "Eizo Nanao Corporation EV2736W 0x04D035AE" enable mode 2560x1440@59.951Hz position 2865,3304 scale 1 transform normal
 	output "PNP(ROW) AAA Unknown" enable mode 1920x1080@60.000Hz position 5425,4026 scale 1 transform normal

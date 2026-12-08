@@ -2,17 +2,25 @@
 # Home Manager ユーザーは ~/.config/kanshi を checkout への live symlink にし、wdisplays の
 # "Save to kanshi Config" で保存したプロファイルを即座に反映しつつ Git で宣言的に管理する。
 # Home Manager を使わないユーザー（mase）や checkout 未配置時は /etc/kanshi/config へフォールバックする。
-# 設計根拠（wdisplays 1.3.0・kanshi 1.8.0 の挙動）は docs/architecture/niri.md を参照。
+# kanshi は正本を選択中のプロファイルが先頭になるよう並べ替えた $XDG_RUNTIME_DIR/kanshi/config を読む。
+# 設計根拠（wdisplays 1.3.0・kanshi 1.9.0 の挙動）は docs/architecture/niri.md を参照。
 needs = ["nixos_system"]
 
 _KANSHI_DIR = "modules/home-manager/gui/kanshi"
 
-_KANSHI_SESSION_SH = """set -euo pipefail
+_KANSHI_SESSION_SH = """if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+  kanshi-switch --sync-runtime
+  exec kanshi --config "$XDG_RUNTIME_DIR/kanshi/config"
+fi
 config_home="${XDG_CONFIG_HOME:-${HOME:+$HOME/.config}}"
 if [ -n "$config_home" ] && [ -r "$config_home/kanshi/config" ]; then
   exec kanshi --config "$config_home/kanshi/config"
 fi
 exec kanshi --config /etc/kanshi/config
+"""
+
+_KANSHICTL_RELOAD_SH = """kanshi-switch --sync-runtime
+exec kanshictl reload
 """
 
 _KANSHI_SWITCH_DESKTOP = """[Desktop Entry]
@@ -27,13 +35,14 @@ Keywords=display;monitor;screen;kanshi;wdisplays;profile;ディスプレイ;モ�
 """
 
 def config():
-    kanshi_session = shellApp("kanshi-session", [pkg("kanshi")], _KANSHI_SESSION_SH)
     switch_script = file("kanshi-switch.py", repoText("modules/home-manager/gui/kanshi-switch.py"))
     kanshi_switch = shellApp(
         "kanshi-switch",
-        [pkg("python3"), pkg("kanshi"), pkg("wdisplays"), pkg("fuzzel"), pkg("libnotify")],
+        [pkg("python3"), pkg("kanshi"), pkg("wdisplays"), pkg("fuzzel"), pkg("libnotify"), pkg("systemd")],
         concat("exec python3 ", switch_script, ' "$@"\n'),
     )
+    kanshi_session = shellApp("kanshi-session", [pkg("kanshi"), kanshi_switch], _KANSHI_SESSION_SH)
+    kanshictl_reload = shellApp("kanshictl-reload", [pkg("kanshi"), kanshi_switch], _KANSHICTL_RELOAD_SH)
     switch_desktop = command(
         "kanshi-switch-desktop",
         concat(
@@ -58,7 +67,7 @@ def config():
             "unitConfig": {"ConditionEnvironment": "WAYLAND_DISPLAY"},
             "serviceConfig": {
                 "ExecStart": concat(kanshi_session, "/bin/kanshi-session"),
-                "ExecReload": concat(exe("kanshi", "kanshictl"), " reload"),
+                "ExecReload": concat(kanshictl_reload, "/bin/kanshictl-reload"),
                 "Restart": "on-failure",
                 "RestartSec": 2,
             },

@@ -214,11 +214,29 @@ class DotfilesModeTest(unittest.TestCase):
             self.assertEqual(
                 calls,
                 [
-                    ["kanshictl", "reload"],
+                    ["kanshi-switch", "--reload", "--quiet"],
                     ["systemctl", "--user", "restart", "--no-block", "quickshell-hub.service"],
                     ["systemctl", "--user", "restart", "--no-block", "quickshell-overlay-hub.service"],
                 ],
             )
+
+    def test_kanshi_reload_falls_back_to_kanshictl_without_kanshi_switch(self):
+        calls = []
+
+        def fake_run(argv):
+            calls.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        def fake_which(name):
+            return None if name == "kanshi-switch" else f"/usr/bin/{name}"
+
+        with (
+            mock.patch.object(MOD, "run_cmd", side_effect=fake_run),
+            mock.patch.object(MOD.shutil, "which", side_effect=fake_which),
+        ):
+            MOD.reload_target("kanshi")
+
+        self.assertEqual(calls, [["kanshictl", "reload"]])
 
 
 if __name__ == "__main__":

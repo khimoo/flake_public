@@ -1,0 +1,48 @@
+{
+  lib,
+  pkgs,
+  system,
+  helpers,
+  ...
+}:
+let
+  inherit (helpers) inputs;
+  desktop = inputs.self.nixosConfigurations.nixos-desktop.config;
+  gamemodeIni = builtins.readFile desktop.environment.etc."gamemode.ini".source;
+  extraPkgNames = map (p: p.pname or p.name) desktop.programs.steam.extraPackages;
+in
+{
+  steam-contracts =
+    (lib.lazyDerivation {
+      derivation = (
+        if system != "x86_64-linux" then
+          pkgs.runCommand "steam-contracts-skipped" { } "touch $out"
+        else
+          assert desktop.programs.steam.enable;
+          assert desktop.programs.gamemode.enable;
+          assert desktop.programs.gamescope.enable;
+          assert desktop.programs.gamescope.capSysNice;
+          assert desktop.programs.gamescope.enableWsi;
+          assert builtins.elem "gamemode" desktop.users.users.pomu.extraGroups;
+          assert builtins.elem "ntsync" desktop.boot.kernelModules;
+          assert lib.hasInfix ''KERNEL=="ntsync"'' desktop.services.udev.extraRules;
+          assert builtins.elem "gamemode" extraPkgNames;
+          assert builtins.elem "mangohud" extraPkgNames;
+          assert builtins.elem "numactl" extraPkgNames;
+          assert lib.hasInfix "renice=10" gamemodeIni;
+          assert lib.hasInfix "gpu_device=1" gamemodeIni;
+          assert lib.hasInfix "amd_performance_level=high" gamemodeIni;
+          assert lib.hasInfix "pin_cores=8-15,24-31" gamemodeIni;
+          pkgs.runCommand "steam-contracts" { } ''
+            echo "steam contracts passed" > "$out"
+          ''
+      );
+    })
+    // {
+      elements = [
+        "gamemode"
+        "steam"
+      ];
+      hosts = [ "nixos-desktop" ];
+    };
+}

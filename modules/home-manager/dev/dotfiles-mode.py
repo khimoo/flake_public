@@ -137,7 +137,10 @@ def reload_target(reload_kind):
         if shutil.which("niri"):
             run_cmd(["niri", "msg", "action", "load-config-file"])
     elif reload_kind == "kanshi":
-        if shutil.which("kanshictl"):
+        # kanshi は正本ではなく kanshi-switch が書き出す実効設定を読むため、先にそれを更新させる。
+        if shutil.which("kanshi-switch"):
+            run_cmd(["kanshi-switch", "--reload", "--quiet"])
+        elif shutil.which("kanshictl"):
             run_cmd(["kanshictl", "reload"])
     elif reload_kind == "kitty":
         signal_kitty_reload()
