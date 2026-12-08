@@ -13,12 +13,7 @@
     <access mode='shared'/>
   </memoryBacking>
   <vcpu placement='static'>16</vcpu>
-  <iothreads>2</iothreads>
-  <cputune>
-    <emulatorpin cpuset='0-1,16-17'/>
-    <iothreadpin iothread='1' cpuset='2'/>
-    <iothreadpin iothread='2' cpuset='3'/>
-  </cputune>
+  <iothreads>1</iothreads>
   <resource>
     <partition>/machine</partition>
   </resource>

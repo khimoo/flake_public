@@ -1,7 +1,7 @@
 # デスクトップの Windows VM の設計
 
 使い方: [デスクトップの Windows VM](../howtouse/windows-vm.md)
-実装: [windows_vm.star](../../config/elements/windows_vm.star)、[windows_vm_gui.star](../../config/elements/windows_vm_gui.star)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
+実装: [windows_vm.star](../../config/elements/windows_vm.star)、[windows_vm_gui.star](../../config/elements/windows_vm_gui.star)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
 
 nixos-desktop の libvirt VM（`win11`）は、VM の中の MotionPro（Array Networks の SSL VPN クライアント）と mstsc で会社 PC に接続するときと、たまに Windows を使うときに起動する。
 画面は SPICE ではなくホストの FreeRDP から RDP で表示し、VM は使うときだけランチャー（`windows-vm`）で起動する。
@@ -95,6 +95,16 @@ NixOS の既定の `suspend` は、VM のメモリを `/var/lib/libvirt/qemu/sav
 
 VM の IP は libvirt の DHCP で割り当てられ、変わりうるので、ランチャーは問い合わせのたびに引き直す。
 libvirt の NSS モジュールで VM の名前を引けるようにする案は、一つのスクリプトのためにシステムの名前解決を変えることになるので採らない。
+
+## CPU のピン留めをしない
+
+[win11.xml](../../hosts/nixos-desktop/win11.xml) では `<cputune>`（`vcpupin`、`emulatorpin`、`iothreadpin`）を指定せず、vCPU・エミュレータ・IOThread の割り当てをすべてホストのスケジューラに任せる。
+
+ホスト側で VM 専用のコアを分離しておらず、ブラウザ、ビルド、GameMode（[nixos-desktop.toml](../../config/hosts/nixos-desktop.toml) の `pin_cores`）が同じ CPU を使うため、vCPU を特定コアに固定するとホスト側の負荷と重なったときに空きコアへ逃がせない。
+
+また、libvirt 12.8.0（QEMU ドライバ、Linux 6.18.66 cgroup v2）では、`<vcpupin>` と `<vcpu cpuset>` を省略して `<emulatorpin>` だけを書くと、文書（`formatdomain.html` の `vcpupin` 節）の「vCPU は既定で全物理 CPU にピン留めされる」という記述に反して、全 vCPU スレッドが `<emulatorpin>` のコアだけに閉じ込められる。
+libvirt は `libvirt/vcpu*/cpuset.cpus` には全 CPU を設定するが、QEMU 起動時に設定した `<emulatorpin>` の `sched_setaffinity` マスクを vCPU スレッドが引き継ぎ、`<vcpupin>` がないとそのマスクを上書きしないためである。
+16 vCPU が少数のコアに押し込められるとスピンロック保持者のプリエンプションが連鎖して極端に遅くなるので、`emulatorpin` だけを書く形も取らない。
 
 ## 止め忘れの通知と二重起動
 
