@@ -12,7 +12,7 @@ import time
 
 HUB_APP_ID = "org.quickshell"
 HUB_TITLE = "Hub"
-STATE_VERSION = 1
+STATE_VERSION = 2
 FIELD_CODES = ("%f", "%F", "%u", "%U", "%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m")
 SAVE_EVENTS = frozenset({
     "WorkspacesChanged",
@@ -98,12 +98,19 @@ def load_config(path):
 
 
 def load_state(path):
+    empty = {"version": STATE_VERSION, "topologies": []}
     try:
         data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"version": STATE_VERSION, "outputs": []}
-    if not isinstance(data, dict) or data.get("version") != STATE_VERSION or not isinstance(data.get("outputs"), list):
-        return {"version": STATE_VERSION, "outputs": []}
+        return empty
+    if not isinstance(data, dict):
+        return empty
+    if data.get("version") == 1 and isinstance(data.get("outputs"), list):
+        # version 1 は無効にしたモニターも空のまま記録していた。ウィンドウのあるモニターだけを1つの構成とみなす。
+        used = [e for e in data["outputs"] if isinstance(e, dict) and window_count(e) > 0]
+        return {"version": STATE_VERSION, "topologies": [{"outputs": used}] if used else []}
+    if data.get("version") != STATE_VERSION or not isinstance(data.get("topologies"), list):
+        return empty
     return data
 
 
@@ -248,6 +255,21 @@ def entry_key(entry):
     return output_key(entry.get("make"), entry.get("model"), entry.get("serial"), entry.get("connector"))
 
 
+def enabled_outputs(outputs):
+    """kanshi などで無効にしたモニターも Outputs に残り、current_mode が null になる。"""
+    return {name: o for name, o in outputs.items() if o.get("current_mode") is not None}
+
+
+def topology_id(entries):
+    return tuple(sorted(entry_key(e) for e in entries))
+
+
+def saved_topology(state, outputs):
+    """有効なモニターの組とちょうど同じ組で保存した記録。無ければ None。"""
+    want = tuple(sorted(output_key(o.get("make"), o.get("model"), o.get("serial"), n) for n, o in outputs.items()))
+    return next((t["outputs"] for t in state["topologies"] if topology_id(t["outputs"]) == want), None)
+
+
 def is_tiled(window):
     return window["layout"].get("pos_in_scrolling_layout") is not None
 
@@ -327,15 +349,17 @@ def window_count(entry):
 
 
 def merge_state(existing, snapshots):
-    """接続中のモニターの記録だけを差し替え、外したモニターや別の構成で保存した記録は残す。"""
-    merged = {entry_key(e): e for e in existing.get("outputs", [])}
-    for snap in snapshots:
-        merged[entry_key(snap)] = snap
-    return {"version": STATE_VERSION, "outputs": [merged[k] for k in sorted(merged)]}
+    """いまのモニター構成の記録だけを差し替え、別の構成で保存した記録は残す。"""
+    merged = {topology_id(t["outputs"]): t for t in existing["topologies"]}
+    merged[topology_id(snapshots)] = {"outputs": sorted(snapshots, key=entry_key)}
+    return {"version": STATE_VERSION, "topologies": [merged[k] for k in sorted(merged)]}
 
 
 def save_state(niri, path, launch):
-    snaps = snapshot(niri.outputs(), niri.workspaces(), niri.windows(), launch)
+    outputs = enabled_outputs(niri.outputs())
+    if not outputs:
+        return False
+    snaps = snapshot(outputs, niri.workspaces(), niri.windows(), launch)
     # ログアウト時の Niri はデーモンより先にウィンドウを閉じる。そのときの空の状態で前回の配置を消さない。
     if sum(window_count(s) for s in snaps) == 0:
         return False
@@ -350,13 +374,15 @@ def save_state(niri, path, launch):
 # --- 復元 -------------------------------------------------------------------
 
 
-def connected_places(state, outputs):
+def topology_places(state, outputs):
+    outputs = enabled_outputs(outputs)
+    entries = saved_topology(state, outputs) if outputs else None
+    if entries is None:
+        return []
     live = {output_key(o.get("make"), o.get("model"), o.get("serial"), name): name for name, o in outputs.items()}
     places = []
-    for entry in state.get("outputs", []):
-        name = live.get(entry_key(entry))
-        if name is None:
-            continue
+    for entry in entries:
+        name = live[entry_key(entry)]
         for ws in entry.get("normal_workspaces", []):
             places.append({"output": name, "workspace": {"idx": ws["idx"], "name": ws.get("name")}, **ws})
         overlay = entry.get("overlay", {})
@@ -670,7 +696,7 @@ def reconcile(niri, places):
 
 
 def restore(niri, sock_path, state, config, wait, wait_timeout, settle):
-    places = connected_places(state, niri.outputs())
+    places = topology_places(state, niri.outputs())
     if not places:
         return
     slots = slots_of(places)
@@ -680,14 +706,47 @@ def restore(niri, sock_path, state, config, wait, wait_timeout, settle):
         expected = expected_slots(places, slots, windows, spawned)
         if not wait_for_windows(sock_path, places, expected, wait_timeout, settle):
             log("待っている間にそろわなかったウィンドウがあります。そろった分だけ並べます")
+        # 待っている間に kanshi が最初のプロファイルを当て、モニターを無効にしていることがある。
+        places = topology_places(state, niri.outputs())
+        if not places:
+            return
     was_open = niri.overlay_open()
     # Niri はオーバーレイが開いている間の MoveWindowToWorkspace を無視するので、先に閉じる。
     if was_open:
         niri.action("CloseOverlay")
     reconcile(niri, [p for p in places if p["workspace"] is not None])
     reconcile(niri, [p for p in places if p["workspace"] is None])
+    return_focus(niri, was_open)
+
+
+def align_overlay(niri, state):
+    """オーバーレイだけを、いまのモニター構成で保存した配置に並べ直す。
+
+    通常のワークスペースは、Niri がモニターを外すと別のモニターへ移し、つなぎ直すと元のモニターへ戻す。
+    オーバーレイは外したモニターの分が残りのモニターへ1列ずつ移され、つなぎ直しても戻らない。
+    """
+    places = [p for p in topology_places(state, niri.outputs()) if p["workspace"] is None]
+    if not places:
+        return False
+    windows = niri.windows()
+    live = {
+        p["output"]: arrange([w for w in windows if w.get("is_in_overlay") and w.get("overlay_output") == p["output"]])
+        for p in places
+    }
+    if all(live[p["output"]] == {"columns": p["columns"], "floating": p["floating"]} for p in places):
+        return False
+    was_open = niri.overlay_open()
+    focused = next((w["id"] for w in windows if w.get("is_focused") and not w.get("is_in_overlay")), None)
+    reconcile(niri, places)
+    return_focus(niri, was_open, focused)
+    return True
+
+
+def return_focus(niri, was_open, normal_window=None):
     if not was_open:
         niri.action("CloseOverlay")
+        if normal_window is not None and find_window(niri.windows(), normal_window) is not None:
+            niri.action("FocusWindow", id=normal_window)
         return
     hub = next(
         (w for w in niri.windows() if w.get("is_in_overlay") and w.get("app_id") == HUB_APP_ID and w.get("title") == HUB_TITLE),
@@ -710,7 +769,7 @@ def cmd_save(args, config):
 
 def cmd_restore(args, config):
     state = load_state(args.state)
-    if not state["outputs"]:
+    if not state["topologies"]:
         return 0
     path = socket_path()
     niri = Niri(path)
@@ -737,25 +796,69 @@ def save_once(path, state_path, launch):
         niri.close()
 
 
-def run_saver(path, state_path, launch, debounce):
+def align_once(path, state_path):
+    """有効なモニターが無い（切り替えの途中）ときは何もせず False を返す。"""
+    niri = Niri(path)
+    try:
+        if not enabled_outputs(niri.outputs()):
+            return False
+        align_overlay(niri, load_state(state_path))
+        return True
+    finally:
+        niri.close()
+
+
+def enabled_names(path):
+    try:
+        niri = Niri(path)
+    except OSError:
+        return None
+    try:
+        return set(enabled_outputs(niri.outputs()))
+    except (NiriError, OSError, ValueError):
+        return None
+    finally:
+        niri.close()
+
+
+def workspace_outputs(event):
+    """Niri は有効なモニターごとに必ずワークスペースを持つので、その出力名の組でモニター構成の変化を知る。"""
+    if "WorkspacesChanged" not in event:
+        return None
+    return {ws.get("output") for ws in event["WorkspacesChanged"]["workspaces"]} - {None}
+
+
+def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=None):
     while True:
         try:
             stream = EventStream(path)
         except OSError:
             return
         try:
-            due = None
+            # (時刻, "save" か "topology")。構成が変わったら保存を取り消す。整列前に保存すると、
+            # Niri が寄せ集めたオーバーレイでその構成の記録を上書きしてしまう。
+            pending = None
             while True:
-                timeout = None if due is None else due - time.monotonic()
-                if timeout is not None and timeout <= 0:
-                    due = None
-                    save_once(path, state_path, launch)
+                if pending is not None and pending[0] <= time.monotonic():
+                    kind = pending[1]
+                    pending = None
+                    if kind == "save":
+                        save_once(path, state_path, launch)
+                    elif align_once(path, state_path):
+                        pending = (time.monotonic() + debounce, "save")
                     continue
-                events = stream.read(3600 if timeout is None else timeout)
+                events = stream.read(3600 if pending is None else pending[0] - time.monotonic())
                 if events is None:
                     break
-                if any(next(iter(e), None) in SAVE_EVENTS for e in events):
-                    due = time.monotonic() + debounce
+                for event in events:
+                    names = workspace_outputs(event)
+                    if names is None:
+                        continue
+                    if outputs_seen is not None and names != outputs_seen:
+                        pending = (time.monotonic() + topology_settle, "topology")
+                    outputs_seen = names
+                if (pending is None or pending[1] == "save") and any(next(iter(e), None) in SAVE_EVENTS for e in events):
+                    pending = (time.monotonic() + debounce, "save")
         except (NiriError, OSError, ValueError) as exc:
             log(f"イベントの読み取りを続けられません: {exc}")
         finally:
@@ -771,7 +874,7 @@ def cmd_run(args, config):
         cmd_restore(argparse.Namespace(**{**vars(args), "wait": True}), config)
     except (NiriError, OSError) as exc:
         log(f"復元できませんでした: {exc}")
-    run_saver(path, args.state, Launcher(config["skip_spawn_apps"]), args.debounce)
+    run_saver(path, args.state, Launcher(config["skip_spawn_apps"]), args.debounce, args.topology_settle, enabled_names(path))
     return 0
 
 
@@ -788,6 +891,7 @@ def main(argv):
         p.add_argument("--settle", type=float, default=1.5)
     p_restore.add_argument("--wait", action="store_true", help="保存したウィンドウが開くまで待つ")
     p_run.add_argument("--debounce", type=float, default=2.0)
+    p_run.add_argument("--topology-settle", type=float, default=0.5, help="モニター構成が変わってから並べ直すまで待つ秒数")
     for p in sub.choices.values():
         p.add_argument("--state", type=pathlib.Path, default=argparse.SUPPRESS)
         p.add_argument("--config", default=argparse.SUPPRESS)

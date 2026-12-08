@@ -42,7 +42,9 @@
 通常のワークスペースのアプリは、足りない数だけインストール済みの `.desktop` の `Exec=` で起動します。オーバーレイのアプリ、Thunderbird、Discord、Slack、Hub など、ほかの仕組みがログイン時に起動するアプリは起動せず、開いたウィンドウを並べ直すだけです。
 ブラウザーのタブや端末で実行中のコマンドは戻りません。
 
-ログイン中はウィンドウやワークスペースが変わるたびに、2秒落ち着いてから `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存します。接続しているモニターの分だけを書き換えるので、外したモニターの配置は残り、つなぎ直したときに使われます。
+ログイン中はウィンドウやワークスペースが変わるたびに、2秒落ち着いてから `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存します。
+配置は有効なモニターの組ごとに別々に保存します。kanshi で1画面と2画面を切り替えると、それぞれの組で最後に保存した配置を使います。
+ログイン中に組が変わったときは、オーバーレイだけをその組の配置に並べ直し、通常のワークスペースは Niri が元のモニターへ戻すのに任せます。初めて使う組では並べ直さず、そのときの配置を保存します。
 いまの配置をすぐ保存するときは `niri-session-restore save`、保存した配置に並べ直すときは `niri-session-restore restore` を実行します。
 
 `journalctl --user -b -u niri-session-restore.service` で復元のログを確認できます。前回の配置を破棄するときは、`systemctl --user stop niri-session-restore.service` で保存を止めてから `session.json` を削除します。

@@ -301,6 +301,7 @@ in
         pkgs.runCommand "niri-hosts" { } ''
           for unit in ${desktopUser.xdg.configFile."systemd/user/niri-session-restore.service".source} ${spin713User.xdg.configFile."systemd/user/niri-session-restore.service".source}; do
             grep -qx 'After=niri.service' "$unit"
+            grep -qx 'After=kanshi.service' "$unit"
             grep -qx 'Requisite=niri.service' "$unit"
             grep -qx 'PartOf=niri.service' "$unit"
             grep -qx 'ConditionEnvironment=NIRI_SOCKET' "$unit"

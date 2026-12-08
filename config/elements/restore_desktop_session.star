@@ -19,7 +19,7 @@ def user_config():
     # systemd.user.services にすると、HM の sd-switch が switch のたびに復元を再実行してしまう。
     unit = file("niri-session-restore.service", concat(
         "[Unit]\nDescription=Restore and save the local Niri session\n",
-        "After=niri.service\nRequisite=niri.service\nPartOf=niri.service\nConditionEnvironment=NIRI_SOCKET\n",
+        "After=niri.service\nAfter=kanshi.service\nRequisite=niri.service\nPartOf=niri.service\nConditionEnvironment=NIRI_SOCKET\n",
         "[Service]\nUMask=0077\nExecStart=", tool, "/bin/niri-session-restore --config ", config, " run\n",
     ))
     return {"home": {

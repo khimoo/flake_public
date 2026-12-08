@@ -55,6 +55,8 @@ class FakeNiri:
         self.lock = threading.RLock()
         self.subscribers = []
         self.next_id = 1
+        self.disabled = set()
+        self.home = {}
 
     # --- 状態の組み立て ---
 
@@ -87,6 +89,37 @@ class FakeNiri:
             [wid] = self.add_column(place, [(app_id, title)])
             self.broadcast({"WindowOpenedOrChanged": {"window": self.window(wid)}})
         return wid
+
+    def disable_output(self, name):
+        """Niri がモニターを外すときと同じく、ワークスペースを残りのモニターへ移し、オーバーレイを1列ずつ末尾へ寄せる。"""
+        with self.lock:
+            self.disabled.add(name)
+            dest = next(n for n in self.outputs if n not in self.disabled)
+            last = max(w["idx"] for w in self.workspaces if w["output"] == dest)
+            for w in self.workspaces:
+                if w["output"] == name:
+                    self.home[w["id"]] = (name, w["idx"])
+                    last += 1
+                    w["output"], w["idx"] = dest, last
+            src, dst = self.places[ov(name)], self.places[ov(dest)]
+            for col in src["columns"]:
+                dst["columns"] += [{"ids": [wid], "width": col["width"], "display": "Normal"} for wid in col["ids"]]
+            dst["floating"].update(src["floating"])
+            src["columns"], src["floating"] = [], {}
+            self.broadcast_layout()
+
+    def enable_output(self, name):
+        """ワークスペースは元のモニターへ戻り、オーバーレイは戻らない。"""
+        with self.lock:
+            self.disabled.discard(name)
+            for w in self.workspaces:
+                if self.home.get(w["id"], (None,))[0] == name:
+                    w["output"], w["idx"] = self.home.pop(w["id"])
+            self.broadcast_layout()
+
+    def broadcast_layout(self):
+        self.broadcast({"WorkspacesChanged": {"workspaces": self.workspaces}})
+        self.broadcast({"WindowsChanged": {"windows": self.all_windows()}})
 
     def close_window(self, wid):
         with self.lock:
@@ -133,7 +166,10 @@ class FakeNiri:
         return [self.window(wid) for wid in sorted(self.apps)]
 
     def outputs_reply(self):
-        return {name: dict(info, name=name, modes=[], current_mode=0, logical=None) for name, info in self.outputs.items()}
+        return {
+            name: dict(info, name=name, modes=[], current_mode=None if name in self.disabled else 0, logical=None)
+            for name, info in self.outputs.items()
+        }
 
     def layout(self, place):
         """テストで見比べる形: 列ごとの (app_id, ...) と表示方法と幅、浮動ウィンドウの app_id。"""
@@ -278,6 +314,7 @@ class FakeNiriServer:
         self.sock.bind(path)
         self.sock.listen()
         self.subscribed = threading.Event()
+        self.subscriptions = 0
         threading.Thread(target=self.serve, daemon=True).start()
 
     def serve(self):
@@ -299,6 +336,7 @@ class FakeNiriServer:
                         conn.sendall((json.dumps({"WorkspacesChanged": {"workspaces": self.niri.workspaces}}) + "\n").encode())
                         conn.sendall((json.dumps({"WindowsChanged": {"windows": self.niri.all_windows()}}) + "\n").encode())
                         self.niri.subscribers.append(conn)
+                        self.subscriptions += 1
                     self.subscribed.set()
                     continue
                 conn.sendall((json.dumps(self.niri.handle(req)) + "\n").encode())
@@ -349,9 +387,19 @@ class Env:
     def saved(self):
         return json.loads(self.state.read_text(encoding="utf-8"))
 
-    def write_state(self, outputs):
+    def write_state(self, *topologies):
+        self.write_raw({"version": 2, "topologies": [{"outputs": t} for t in topologies]})
+
+    def write_raw(self, data):
         self.state.parent.mkdir(parents=True, exist_ok=True)
-        self.state.write_text(json.dumps({"version": 1, "outputs": outputs}), encoding="utf-8")
+        self.state.write_text(json.dumps(data), encoding="utf-8")
+
+    def topology(self, *connectors):
+        """保存した記録のうち、指定したコネクタのモニターだけでできた構成の outputs。"""
+        for t in self.saved()["topologies"]:
+            if sorted(e["connector"] for e in t["outputs"]) == sorted(connectors):
+                return t["outputs"]
+        return None
 
     def close(self):
         self.server.close()
@@ -422,6 +470,43 @@ EXPECTED_EDP1 = {
     "overlay": {"columns": [{"display": "normal", "width": 900, "windows": [{"app_id": "twindesk", "height": 1000}]}], "floating": []},
 }
 
+SINGLE_DP1 = {
+    **EXPECTED_DP1,
+    "overlay": {
+        "columns": [
+            EXPECTED_DP1["overlay"]["columns"][0],
+            {"display": "normal", "width": 900, "windows": [{"app_id": "twindesk", "height": 1000}]},
+            *EXPECTED_DP1["overlay"]["columns"][1:],
+        ],
+        "floating": EXPECTED_DP1["overlay"]["floating"],
+    },
+}
+DUAL_DP1_OVERLAY = (
+    [
+        (("org.quickshell",), "Normal", 880),
+        (("thunderbird", "discord"), "Tabbed", 1200),
+        (("draft", "slack"), "Normal", 700),
+    ],
+    ["ng-pin-edit"],
+)
+SINGLE_DP1_OVERLAY = (
+    [
+        (("org.quickshell",), "Normal", 880),
+        (("twindesk",), "Normal", 900),
+        (("thunderbird", "discord"), "Tabbed", 1200),
+        (("draft", "slack"), "Normal", 700),
+    ],
+    ["ng-pin-edit"],
+)
+EDP1_OVERLAY = ([(("twindesk",), "Normal", 900)], [])
+
+
+def wait_until(predicate, timeout=5):
+    deadline = time.monotonic() + timeout
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return predicate()
+
 
 class DesktopEntryTest(unittest.TestCase):
     def setUp(self):
@@ -479,16 +564,35 @@ class SaveTest(unittest.TestCase):
 
     def test_save_records_normal_workspaces_and_overlay_per_monitor(self):
         self.assertEqual(self.env.run("save"), 0)
-        self.assertEqual(self.env.saved(), {"version": 1, "outputs": [EXPECTED_EDP1, EXPECTED_DP1]})
+        self.assertEqual(self.env.saved(), {"version": 2, "topologies": [{"outputs": [EXPECTED_EDP1, EXPECTED_DP1]}]})
         self.assertEqual(stat.S_IMODE(self.env.state.stat().st_mode), 0o600)
 
-    def test_save_keeps_disconnected_monitors_and_replaces_connected_ones(self):
+    def test_save_replaces_only_the_current_monitor_set(self):
         other = {"make": "LG", "model": "27GL850", "serial": "X1", "connector": "HDMI-A-1",
                  "normal_workspaces": [], "overlay": {"columns": [], "floating": []}}
-        stale_dell = dict(EXPECTED_DP1, normal_workspaces=[], connector="DP-3")
-        self.env.write_state([other, stale_dell])
+        stale = [dict(EXPECTED_EDP1, normal_workspaces=[]), dict(EXPECTED_DP1, normal_workspaces=[], connector="DP-3")]
+        self.env.write_state([other], stale)
         self.assertEqual(self.env.run("save"), 0)
-        self.assertEqual(self.env.saved()["outputs"], [EXPECTED_EDP1, EXPECTED_DP1, other])
+        self.assertEqual(self.env.saved()["topologies"], [{"outputs": [EXPECTED_EDP1, EXPECTED_DP1]}, {"outputs": [other]}])
+
+    def test_each_monitor_set_keeps_its_own_overlay(self):
+        self.assertEqual(self.env.run("save"), 0)
+        self.niri.disable_output("eDP-1")
+        self.assertEqual(self.env.run("save"), 0)
+        self.assertEqual(self.env.topology("DP-1", "eDP-1"), [EXPECTED_EDP1, EXPECTED_DP1])
+        [single] = self.env.topology("DP-1")
+        self.assertEqual(single["overlay"]["columns"][-1]["windows"], [{"app_id": "twindesk", "height": 1000}])
+
+    def test_disabled_monitor_is_not_saved(self):
+        self.niri.disabled.add("eDP-1")
+        self.assertEqual(self.env.run("save"), 0)
+        self.assertEqual(self.env.saved()["topologies"], [{"outputs": [EXPECTED_DP1]}])
+
+    def test_v1_state_becomes_the_monitor_set_that_had_windows(self):
+        empty = dict(EXPECTED_EDP1, connector="HDMI-A-1", make="LG", normal_workspaces=[],
+                     overlay={"columns": [], "floating": []})
+        self.env.write_raw({"version": 1, "outputs": [EXPECTED_DP1, empty, EXPECTED_EDP1]})
+        self.assertEqual(MOD.load_state(self.env.state), {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]})
 
     def test_save_with_zero_windows_keeps_previous_file(self):
         self.env.write_state([EXPECTED_DP1])
@@ -591,6 +695,24 @@ class RestoreTest(unittest.TestCase):
         self.assertEqual(self.env.run("restore"), 0)
         self.assertEqual(self.niri.actions, [])
 
+    def test_v1_state_restores_the_monitors_that_had_windows(self):
+        empty = dict(EXPECTED_EDP1, connector="HDMI-A-1", make="LG", normal_workspaces=[],
+                     overlay={"columns": [], "floating": []})
+        self.env.write_raw({"version": 1, "outputs": [EXPECTED_DP1, empty, EXPECTED_EDP1]})
+        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        self.assertEqual(self.niri.layout(ov("DP-1")), DUAL_DP1_OVERLAY)
+        self.assertEqual(self.niri.layout(ov("eDP-1")), EDP1_OVERLAY)
+        self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
+
+    def test_restore_uses_the_layout_saved_for_the_enabled_monitors(self):
+        self.env.write_state([EXPECTED_DP1, EXPECTED_EDP1], [SINGLE_DP1])
+        self.niri.disabled.add("eDP-1")
+        self.niri.spawn_opens = {"firefox": ws(1), "kitty": ws(1)}
+        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        self.assertEqual(self.niri.layout(ov("DP-1")), SINGLE_DP1_OVERLAY)
+        self.assertEqual(self.niri.layout(ov("eDP-1")), ([], []))
+        self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
+
     def test_restore_without_state_file_does_nothing(self):
         self.env.state.unlink()
         self.assertEqual(self.env.run("restore", "--wait"), 0)
@@ -656,7 +778,7 @@ class RunTest(unittest.TestCase):
                     saved = env.saved()
                 except (OSError, ValueError):
                     return None
-                edp = next(o for o in saved["outputs"] if o["connector"] == "eDP-1")
+                edp = next(o for o in saved["topologies"][0]["outputs"] if o["connector"] == "eDP-1")
                 return len(edp["normal_workspaces"][0]["columns"])
 
             deadline = time.monotonic() + 5
@@ -672,6 +794,109 @@ class RunTest(unittest.TestCase):
                 env.close()
             except OSError:
                 pass
+
+
+class TopologyChangeTest(unittest.TestCase):
+    """ログイン中にモニター構成が変わったら、オーバーレイだけをその構成で保存した配置に戻す。"""
+
+    def setUp(self):
+        self.niri = two_monitor_niri()
+        self.env = Env(self.niri)
+        self.env.write_state([EXPECTED_DP1, EXPECTED_EDP1], [SINGLE_DP1])
+        self.result = {}
+
+        def target():
+            with mock.patch.dict(os.environ, self.env.env()):
+                self.result["code"] = MOD.main([
+                    "niri-session-restore", "--config", str(self.env.config), "run",
+                    "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2", "--topology-settle", "0.2",
+                ])
+
+        self.thread = threading.Thread(target=target, daemon=True)
+        self.thread.start()
+        # 1本目は復元中の待ち合わせ、2本目が保存を続ける EventStream。
+        self.assertTrue(wait_until(lambda: self.env.server.subscriptions >= 2))
+        with self.niri.lock:
+            self.firefox = self.niri.places[ws(1)]["columns"][0]["ids"][0]
+            self.niri.focused = self.firefox
+            self.niri.overlay_open = False
+        self.normal = {k: self.niri.layout(k) for k in (ws(1), ws(2), ws(3))}
+
+    def tearDown(self):
+        self.env.close()
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+
+    def layout(self, place):
+        with self.niri.lock:
+            return self.niri.layout(place)
+
+    def saved_overlays(self):
+        try:
+            dual = self.env.topology("DP-1", "eDP-1")
+            single = self.env.topology("DP-1")
+        except (OSError, ValueError):
+            return None
+        if dual is None or single is None:
+            return None
+        return {e["connector"]: e["overlay"] for e in dual}, {e["connector"]: e["overlay"] for e in single}
+
+    def assert_saved_layouts_intact(self):
+        expected = ({"DP-1": EXPECTED_DP1["overlay"], "eDP-1": EXPECTED_EDP1["overlay"]}, {"DP-1": SINGLE_DP1["overlay"]})
+        time.sleep(0.5)
+        self.assertEqual(self.saved_overlays(), expected)
+
+    def assert_work_untouched(self):
+        self.assertEqual(self.niri.focused, self.firefox)
+        self.assertFalse(self.niri.overlay_open)
+        self.assertEqual({k: self.niri.layout(k) for k in (ws(1), ws(2), ws(3))}, self.normal)
+
+    def test_overlay_follows_dual_single_dual(self):
+        self.niri.disable_output("eDP-1")
+        self.assertTrue(wait_until(lambda: self.layout(ov("DP-1")) == SINGLE_DP1_OVERLAY))
+        self.assertEqual(self.niri.workspaces[2]["output"], "DP-1")
+        self.assert_saved_layouts_intact()
+        self.assertEqual(self.niri.focused, self.firefox)
+        self.assertFalse(self.niri.overlay_open)
+
+        self.niri.enable_output("eDP-1")
+        self.assertTrue(wait_until(lambda: self.layout(ov("eDP-1")) == EDP1_OVERLAY))
+        self.assertEqual(self.layout(ov("DP-1")), DUAL_DP1_OVERLAY)
+        self.assert_saved_layouts_intact()
+        self.assert_work_untouched()
+
+    def test_brief_disconnect_still_restores_dual_overlay(self):
+        self.niri.disable_output("eDP-1")
+        self.niri.enable_output("eDP-1")
+        self.assertEqual(self.layout(ov("eDP-1")), ([], []))
+        self.assertTrue(wait_until(lambda: self.layout(ov("eDP-1")) == EDP1_OVERLAY))
+        self.assertEqual(self.layout(ov("DP-1")), DUAL_DP1_OVERLAY)
+        self.assert_saved_layouts_intact()
+        self.assert_work_untouched()
+
+    def test_unknown_monitor_set_is_recorded_as_is(self):
+        self.env.write_state([EXPECTED_DP1, EXPECTED_EDP1])
+        self.niri.disable_output("eDP-1")
+        self.assertTrue(wait_until(lambda: self.env.state.exists() and self.env.topology("DP-1") is not None))
+        merged = self.layout(ov("DP-1"))
+        self.assertEqual(merged[0][-1], (("twindesk",), "Normal", 900))
+        self.assertEqual(self.env.topology("DP-1")[0]["overlay"]["columns"][-1]["windows"], [{"app_id": "twindesk", "height": 1000}])
+
+
+class AlignOverlayTest(unittest.TestCase):
+    def test_matching_overlay_sends_no_actions(self):
+        niri = two_monitor_niri()
+        env = Env(niri)
+        try:
+            client = MOD.Niri(env.server.path)
+            try:
+                state = {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]}
+                self.assertFalse(MOD.align_overlay(client, state))
+            finally:
+                client.close()
+            self.assertEqual(niri.actions, [])
+        finally:
+            env.close()
 
 
 if __name__ == "__main__":
