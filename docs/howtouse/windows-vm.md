@@ -83,6 +83,35 @@ VM 内の MotionPro から会社の PC へ RDP 接続している場合、クリ
 会社 PC 側ではクリップボードを受け付ける設定になっていますが、MotionPro が mstsc に渡す接続設定またはゲートウェイ側で制限されています。
 会社の管理ポリシーによる設定であるため、手元での回避対応は行いません。
 
+## 会社 PC への接続だけをスマホのテザリング経由にする
+
+`work_ss`（`connect_to_ss`）が有効なホストでは、名前が `tethering-` で始まる NetworkManager プロファイルが接続されると、`/etc/work-vpn-hosts` に書かれた接続先（ホスト名または IPv4 アドレス）宛ての通信だけを自動的にテザリング側へ向けます（[設計判断](../architecture/windows-vm.md#会社-vpn-の通信だけをテザリングへ流す)）。
+
+### 初回セットアップ
+
+1. `/etc/work-vpn-hosts` に MotionPro の接続先ホスト名（または IPv4 アドレス）を 1 行ずつ書きます（`#` 以降はコメント）。
+   ```sh
+   printf '%s\n' '<接続先ホスト名>' | sudo tee /etc/work-vpn-hosts >/dev/null
+   ```
+2. 通常通信がテザリングに漏れない設定で `tethering-` 始まりのプロファイルを作成します（Wi-Fi テザリングの例）。
+   ```sh
+   nmcli connection add type wifi ifname wlp6s0 con-name tethering-wifi ssid '<スマホのSSID>' \
+     wifi-sec.key-mgmt wpa-psk \
+     ipv4.method auto ipv4.never-default yes ipv6.method disabled
+   nmcli --ask connection up tethering-wifi
+   ```
+   同じ SSID の通常プロファイルが別にある場合は、自動で割り込まれないよう `nmcli connection modify '<通常プロファイル名>' connection.autoconnect no` を設定しておきます。
+
+### 普段の使い方と確認
+
+- スマホ側でテザリングをオンにすると、`tethering-wifi` が自動で接続し、`/etc/work-vpn-hosts` の宛先だけに `/32` ルートが張られます。すでに MotionPro が接続済みの場合は、MotionPro のトグルを一度オフ→オンにして張り直します。
+- 終了時はスマホ側のテザリングをオフにするだけでルートも自動削除され、元の有線回線へ戻ります。
+- 経路の確認:
+  ```sh
+  ip route get 1.1.1.1            # 通常通信は enp5s0 のまま
+  ip route get <接続先IP>         # 会社 VPN 宛てだけ wlp6s0（テザリング側）
+  ```
+
 ## VM を再作成した場合の設定
 
 Windows 側で以下の 2 点を設定します。

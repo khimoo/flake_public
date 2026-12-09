@@ -1,7 +1,7 @@
 # デスクトップの Windows VM の設計
 
 使い方: [デスクトップの Windows VM](../howtouse/windows-vm.md)
-実装: [windows_vm.star](../../config/elements/windows_vm.star)、[windows_vm_gui.star](../../config/elements/windows_vm_gui.star)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
+実装: [windows_vm.star](../../config/elements/windows_vm.star)、[windows_vm_gui.star](../../config/elements/windows_vm_gui.star)、[connect_to_ss.star](../../config/elements/connect_to_ss.star)、[work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
 
 nixos-desktop の libvirt VM（`win11`）は、VM の中の MotionPro（Array Networks の SSL VPN クライアント）と mstsc で会社 PC に接続するときと、たまに Windows を使うときに起動する。
 画面は SPICE ではなくホストの FreeRDP から RDP で表示し、VM は使うときだけランチャー（`windows-vm`）で起動する。
@@ -197,3 +197,15 @@ mstsc の接続バーから開く接続情報のほうを使う。
 会社 PC とのクリップボードは連携しない。
 会社 PC では `fDisableClip` がポリシーに設定されておらず、`WinStations\RDP-Tcp` の値も `0` で、`rdpclip` も動いていた。
 止めているのは MotionPro が mstsc に渡す接続設定かゲートウェイで、会社の管理によるものなので回避しない。
+
+## 会社 VPN の通信だけをテザリングへ流す
+
+[connect_to_ss.star](../../config/elements/connect_to_ss.star) は `networking.networkmanager.dispatcherScripts` に [work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh) を置き、接続名が `tethering-*` のプロファイルが `up` または `dhcp4-change` になったときに、`/etc/work-vpn-hosts` の各エントリを `getent ahostsv4` で引いて `/32` ルートをそのインターフェースへ向ける。
+
+`win11` 全体（`virbr0` の通信全体）をテザリングへ向ける案は採らない。VM 全体を流すと、起動後に走る Windows Update や Defender 更新の大量通信までモバイル回線に載ってしまう。MotionPro の接続先 IP だけに向ければ、ホストの通信も VM 内の更新も有線（`enp5s0`）に残る。
+
+テザリングのプロファイルには `ipv4.never-default yes` と `ipv6.method disabled` の両方を付ける。有線回線にグローバル IPv6 がなく `virbr0` も IPv4 専用のため、テザリングの IPv6 を有効のままにするとホスト側のブラウザ通信が IPv6 優先でモバイル回線へ流れる。
+
+NetworkManager 1.58.1 では `ipv4.never-default yes` のプロファイルで `IP4_GATEWAY` が空になるため、dispatcher は `DHCP4_ROUTERS` を優先してゲートウェイを読む。また、Android のテザリングは接続のたびにゲートウェイ IP を変えうるため、プロファイルの静的ルートではなく接続時の `DHCP4_ROUTERS` を使って動的に張る。
+
+Wi-Fi プロファイル自体は `networking.networkmanager.ensureProfiles` で宣言せず、ローカルの NetworkManager 状態に任せる。`flake_public` の秘密復号（[secrets.star](../../config/elements/secrets.star)）は Home Manager 側でユーザーホーム配下に置く設計で、システム（root）用の復号基盤がないためである。同じ理由で、会社の接続先ホスト名もリポジトリに書かず `/etc/work-vpn-hosts` から読み、ファイルが無いホストでは何もしない。
