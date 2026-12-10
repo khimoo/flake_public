@@ -5,7 +5,7 @@ requires = ["windows_vm", "network_manager"]
 def config():
     dispatcher = shellApp(
         "work-vpn-tethering-route",
-        [pkg("iproute2"), pkg("glibc.bin"), pkg("gawk"), pkg("coreutils")],
+        [pkg("iproute2"), pkg("getent"), pkg("gawk"), pkg("coreutils")],
         repoText("modules/nixos/work-vpn-tethering-route.sh"),
     )
     return {"nixos": {
