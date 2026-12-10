@@ -1,6 +1,6 @@
 # サーバー名は lua/features/lsp.lua が vim.lsp.enable に渡す。
 _SERVERS = [
-    ("pyright", "pyright"),
+    ("basedpyright", "basedpyright"),
     ("ruff", "ruff"),
     ("lua-language-server", "lua_ls"),
     ("nil", "nil_ls"),
