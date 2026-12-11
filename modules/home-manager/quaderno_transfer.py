@@ -21,10 +21,13 @@ import argparse
 import fcntl
 import json
 import os
+import queue
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -39,6 +42,8 @@ from quaderno_archive import (
 from quaderno_plan import latest, plan_downloads, plan_uploads
 
 SERVICE_TYPES = ["_digitalpaper._tcp.local.", "_dp_fujitsu._tcp.local."]
+# ダウンロードが転送より速いときにメモリへ PDF を溜め込みすぎないよう、パイプラインの滞留件数を制限する。
+PULL_QUEUE_SIZE = 2
 
 
 class _Finder:
@@ -227,7 +232,7 @@ def settled_pdfs(send_dir, now, ready=()):
     )
 
 
-def queue(send_dir, sources):
+def queue_files(send_dir, sources):
     """PDF を Send フォルダへコピーし、置いた名前を返す。同じ名前があれば新しいもので置き換える。"""
     names = []
     for source in sources:
@@ -334,6 +339,39 @@ def receive(paper, docs, receive_dir, state_file, remote_dir, count):
     return status
 
 
+class StatePrefetch:
+    """Quaderno の探索や送受信と並列に、自分用サーバから取り込み記録を先読みする。"""
+
+    def __init__(self, archive):
+        self._archive = archive
+        self._done = threading.Event()
+        self._value = None
+        self._error = None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        try:
+            self._value = self._archive.state()
+        except BaseException as e:
+            self._error = e
+        finally:
+            self._done.set()
+
+    def is_done(self):
+        return self._done.is_set()
+
+    def result(self):
+        self._done.wait()
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+    def cancel(self):
+        self._archive.cancel()
+        self._thread.join(timeout=1)
+
+
 def positive(text):
     value = int(text)
     if value < 1:
@@ -342,6 +380,9 @@ def positive(text):
 
 
 def main(argv):
+    if argv[1:2] == ["_pull-detached"]:
+        return run_detached_pull(argv[2:])
+
     parser = argparse.ArgumentParser(prog="quaderno", description="Quaderno と PDF を受け渡す。")
     commands = parser.add_subparsers(dest="command", required=True, metavar="{send,receive,archive}")
     background = argparse.ArgumentParser(add_help=False)
@@ -378,7 +419,7 @@ def main(argv):
         # 置き場所が無いと、送りたいときに作り方が分からない。見つからない回でも作っておく。
         job.send_dir.mkdir(parents=True, exist_ok=True)
     if args.command == "send":
-        job.ready = queue(job.send_dir, args.files)
+        job.ready = queue_files(job.send_dir, args.files)
     if args.command == "receive":
         job.receive_dir = Path(os.environ["QUADERNO_RECEIVE_DIR"])
         job.receive_state = Path(os.environ["QUADERNO_RECEIVE_STATE"])
@@ -390,6 +431,9 @@ def main(argv):
         "receive": ["receive", "send", "pull"],
         "archive": ["pull", "send"],
     }[args.command]
+    # systemd の Type=oneshot（--background）では親の終了時に cgroup 内の子プロセスが終了されるため、
+    # 対話実行の send / receive でのみ取り込みを裏プロセスへ分離する。
+    job.detach_pull = args.command in ("send", "receive") and not args.background and bool(archive)
 
     # 定期実行とコマンドが同時に Quaderno へつなぐと、PAN の接続と切断が互いを壊す。
     lock_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
@@ -398,13 +442,25 @@ def main(argv):
             fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if args.background else 0))
         except BlockingIOError:
             return 0
-        addr, raised = find(serial, timeout)
+        archive_client = SshArchive(job.archive) if (job.archive and "pull" in job.steps) else None
+        state_prefetch = StatePrefetch(archive_client) if archive_client is not None else None
+        handed_off = False
+        raised = False
         try:
+            addr, raised = find(serial, timeout)
             if addr is None:
                 return missing(job, args)
-            return transfer(addr, job)
+            status, handed_off = transfer(
+                addr, job, raised=raised, lock=lock, lock_dir=lock_dir,
+                archive=archive_client, state_prefetch=state_prefetch,
+            )
+            return status
         finally:
-            if raised:
+            if state_prefetch is not None:
+                state_prefetch.cancel()
+            if archive_client is not None:
+                archive_client.close()
+            if raised and not handed_off:
                 pan_down()
 
 
@@ -422,6 +478,7 @@ class Job:
         self.receive_state = None
         self.receive_latest = None
         self.steps = []
+        self.detach_pull = False
 
 
 def missing(job, args):
@@ -458,7 +515,97 @@ def find(serial, timeout):
     return addr, raised
 
 
-def transfer(addr, job):
+def spawn_detached_pull(payload, lock, lock_dir):
+    """ロックと PAN の後始末を子プロセスへ引き継いで、取り込みだけを裏で実行する。"""
+    fd, payload_name = tempfile.mkstemp(prefix="quaderno-pull-", suffix=".json", dir=str(lock_dir))
+    payload_path = Path(payload_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+        log_path = lock_dir / "quaderno-pull.log"
+        lock_fd = lock.fileno()
+        with open(log_path, "a", encoding="utf-8") as log_handle:
+            # マルチスレッド実行中に os.fork するとデッドロックの危険があるため、別プロセスで起動する。
+            # pass_fds でロックの FD を引き継ぐことで、親終了後も排他ロックが途切れずに保持される。
+            subprocess.Popen(
+                [
+                    sys.executable, os.path.abspath(__file__),
+                    "_pull-detached", "--lock-fd", str(lock_fd), "--payload", str(payload_path),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+                pass_fds=(lock_fd,),
+                start_new_session=True,
+                close_fds=True,
+            )
+    except OSError:
+        payload_path.unlink(missing_ok=True)
+        raise
+
+
+def run_detached_pull(argv):
+    parser = argparse.ArgumentParser(prog="quaderno _pull-detached")
+    parser.add_argument("--lock-fd", type=int, required=True)
+    parser.add_argument("--payload", type=Path, required=True)
+    args = parser.parse_args(argv)
+    raised = False
+    with os.fdopen(args.lock_fd, "a"):
+        try:
+            payload = json.loads(args.payload.read_text(encoding="utf-8"))
+            args.payload.unlink(missing_ok=True)
+            raised = bool(payload.get("raised"))
+            paper = connect(payload["addr"])
+            with SshArchive(payload["archive"]) as archive:
+                return pull(
+                    paper, payload["docs"], archive, payload["remote_root"], payload["addr"],
+                    preloaded_state=payload.get("state"),
+                )
+        finally:
+            args.payload.unlink(missing_ok=True)
+            if raised:
+                pan_down()
+
+
+def maybe_detach_pull(paper, addr, raised, docs, job, lock, lock_dir, archive, state_prefetch):
+    """取り込みを裏プロセスへ引き継ぐ。引き継いだ場合は (status, True)、この場で終わった場合は (status, False)。"""
+    preloaded_state = None
+    planned_count = None
+    if state_prefetch is not None and state_prefetch.is_done():
+        try:
+            state = state_prefetch.result()
+        except ServerUnreachable as e:
+            print("自分用サーバ {} に接続できないので、取り込みは次の機会にします。({})".format(job.archive, e))
+            return 0, False
+        except (ArchiveRefused, OSError, ValueError) as e:
+            print("自分用サーバから取り込みの記録を読めません: {}".format(e))
+            return 1, False
+        planned = plan_downloads(docs, state, job.remote_root)
+        if not planned:
+            return 0, False
+        preloaded_state = state
+        planned_count = len(planned)
+    payload = {
+        "addr": addr,
+        "raised": raised,
+        "docs": docs,
+        "state": preloaded_state,
+        "archive": job.archive,
+        "remote_root": job.remote_root,
+    }
+    try:
+        spawn_detached_pull(payload, lock, lock_dir)
+    except OSError:
+        return pull(paper, docs, archive, job.remote_root, addr,
+                    state_prefetch=state_prefetch, preloaded_state=preloaded_state), False
+    if planned_count is not None:
+        print("アーカイブ取り込み（{} 件）をバックグラウンドで続けます。".format(planned_count))
+    else:
+        print("アーカイブ取り込みをバックグラウンドで続けます。")
+    return 0, True
+
+
+def transfer(addr, job, *, raised=False, lock=None, lock_dir=None, archive=None, state_prefetch=None):
     paper = connect(addr)
     try:
         if job.exchange_remote and not paper.path_exists(job.exchange_remote):
@@ -466,70 +613,122 @@ def transfer(addr, job):
             paper.new_folder(job.exchange_remote)
             if not paper.path_exists(job.exchange_remote):
                 print("受け渡しフォルダを作れません: {}".format(job.exchange_remote))
-                return 1
+                return 1, False
             print("受け渡しフォルダを作りました: {}".format(job.exchange_remote))
         docs = paper.traverse_folder_recursively(job.listed)
     except DigitalPaperException as e:
         # フォルダはホストの値で変えられるので、設定ミスをそれと分かる形で伝える。
         print("文書フォルダが見つかりません: {} ({})".format(job.listed, e))
         print("  → ホストの quaderno_remote_root と quaderno_exchange_remote を確かめてください。")
-        return 1
+        return 1, False
     except requests.RequestException as e:
         print("文書一覧の取得中に通信が切れました: {}".format(e))
         print("  → デバイスの Wi-Fi が有効か確かめてください。")
-        return 1
+        return 1, False
     except (KeyError, ValueError) as e:
         # traverse_folder_recursively は .json()['entry_list'] を無検査で引く。
         # セッション切れなどで HTTP エラーが返ると、ここで KeyError や ValueError になる。
         print("文書一覧の取得に失敗しました: {}".format(e))
         print("  → セッションが切れている可能性があります。しばらくしてから再実行してください。")
-        return 1
+        return 1, False
     print("{} に接続しました。".format(addr))
     status = 0
+    handed_off = False
     for step in job.steps:
         if step == "pull" and job.archive:
-            status = max(status, pull(paper, docs, SshArchive(job.archive), job.remote_root, addr))
+            if job.detach_pull and lock is not None and lock_dir is not None:
+                pull_status, handed_off = maybe_detach_pull(
+                    paper, addr, raised, docs, job, lock, lock_dir, archive, state_prefetch,
+                )
+                status = max(status, pull_status)
+            else:
+                target_archive = archive if archive is not None else SshArchive(job.archive)
+                status = max(status, pull(paper, docs, target_archive, job.remote_root, addr, state_prefetch=state_prefetch))
         if step == "receive":
             status = max(status, receive(paper, docs, job.receive_dir, job.receive_state, job.exchange_remote, job.receive_latest))
         if step == "send" and job.send_dir:
             status = max(status, send(paper, job.send_dir, job.exchange_remote, docs, job.ready))
-    return status
+    return status, handed_off
 
 
-def pull(paper, docs, archive, remote_root, addr):
-    try:
-        state = archive.state()
-    except ServerUnreachable as e:
-        # 出先で自分用サーバに届かないときは、文書を Quaderno に残して次の機会に取り込む。
-        print("自分用サーバ {} に接続できないので、取り込みは次の機会にします。({})".format(archive.destination, e))
-        return 0
-    except (ArchiveRefused, OSError, ValueError) as e:
-        print("自分用サーバから取り込みの記録を読めません: {}".format(e))
-        return 1
+def pull(paper, docs, archive, remote_root, addr, *, state_prefetch=None, preloaded_state=None):
+    if preloaded_state is not None:
+        state = preloaded_state
+    else:
+        try:
+            state = state_prefetch.result() if state_prefetch is not None else archive.state()
+        except ServerUnreachable as e:
+            # 出先で自分用サーバに届かないときは、文書を Quaderno に残して次の機会に取り込む。
+            print("自分用サーバ {} に接続できないので、取り込みは次の機会にします。({})".format(archive.destination, e))
+            return 0
+        except (ArchiveRefused, OSError, ValueError) as e:
+            print("自分用サーバから取り込みの記録を読めません: {}".format(e))
+            return 1
     planned = plan_downloads(docs, state, remote_root)
     if not planned:
         return 0
 
     print("{} 件を取り込みます。".format(len(planned)))
-    for entry in planned:
-        try:
-            data = fetch(paper, entry)
-            # サーバは 1 件ごとに記録を更新する。途中で落ちても、済んだ分は次回落とし直さない。
-            placed = archive.store(entry, data)
-            print("  {}: {} ({} バイト)".format("取り込み" if placed else "取り込み済み", entry["entry_path"], len(data)))
-        except ServerUnreachable as e:
-            print("自分用サーバとの接続が切れました: {}".format(e))
-            print("  済んだ分はサーバに記録されています。次回の実行が続きから取り込みます。")
-            return 1
-        except (requests.RequestException, OSError, DigitalPaperException, ArchiveRefused, KeyError, ValueError) as e:
-            # requests: 通信断。OSError: ssh を起動できないなど。
-            # DigitalPaperException: 文書が途中で消えた、またはダウンロード内容の検証に失敗。
-            # ArchiveRefused: サーバがパスやサイズを理由に受け取りを断った。
-            # KeyError/ValueError: セッション切れ等で HTTP エラーの JSON がそのまま返った場合。
-            print("取り込みに失敗: {} ({})".format(entry["entry_path"], e))
-            print("  済んだ分はサーバに記録されています。次回の実行が続きから取り込みます。")
-            return 1
-    return 0
+    upload_queue = queue.Queue(maxsize=PULL_QUEUE_SIZE)
+    stop = threading.Event()
+    upload_error = []
+
+    def uploader():
+        while True:
+            item = upload_queue.get()
+            if item is None:
+                return
+            entry, data = item
+            try:
+                # サーバは 1 件ごとに記録を更新する。途中で落ちても、済んだ分は次回落とし直さない。
+                placed = archive.store(entry, data)
+                print("  {}: {} ({} バイト)".format("取り込み" if placed else "取り込み済み", entry["entry_path"], len(data)))
+            except ServerUnreachable as e:
+                print("自分用サーバとの接続が切れました: {}".format(e))
+                print("  済んだ分はサーバに記録されています。次回の実行が続きから取り込みます。")
+                upload_error.append(e)
+                stop.set()
+                return
+            except (OSError, ArchiveRefused, ValueError) as e:
+                print("取り込みに失敗: {} ({})".format(entry["entry_path"], e))
+                print("  済んだ分はサーバに記録されています。次回の実行が続きから取り込みます。")
+                upload_error.append(e)
+                stop.set()
+                return
+
+    worker = threading.Thread(target=uploader)
+    worker.start()
+    download_failed = False
+    try:
+        for entry in planned:
+            if stop.is_set():
+                break
+            try:
+                data = fetch(paper, entry)
+            except (requests.RequestException, OSError, DigitalPaperException, KeyError, ValueError) as e:
+                # requests: 通信断。OSError: ファイルやソケットの失敗。
+                # DigitalPaperException: 文書が途中で消えた、またはダウンロード内容の検証に失敗。
+                # KeyError/ValueError: セッション切れ等で HTTP エラーの JSON がそのまま返った場合。
+                print("取り込みに失敗: {} ({})".format(entry["entry_path"], e))
+                print("  済んだ分はサーバに記録されています。次回の実行が続きから取り込みます。")
+                download_failed = True
+                break
+            while not stop.is_set():
+                try:
+                    upload_queue.put((entry, data), timeout=0.2)
+                    break
+                except queue.Full:
+                    continue
+    finally:
+        while worker.is_alive():
+            try:
+                upload_queue.put(None, timeout=0.2)
+                break
+            except queue.Full:
+                if stop.is_set():
+                    break
+        worker.join()
+    return 1 if (download_failed or upload_error) else 0
 
 
 if __name__ == "__main__":

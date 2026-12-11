@@ -16,8 +16,12 @@ import fcntl
 import json
 import os
 import shlex
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
+import threading
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
@@ -35,31 +39,132 @@ class SshArchive:
 
     # ssh は接続や認証に失敗すると 255 で終わる。リモートのコマンドの失敗と区別する。
     SSH_FAILED = 255
+    # OpenSSH の ConnectTimeout はアドレス単位で効くため、IPv4/IPv6 の両方が返る環境では
+    # 二重に待たされる。state 取得には全体の時間上限（STATE_TIMEOUT）も併せて設ける。
+    STATE_CONNECT_TIMEOUT = 3
+    STATE_TIMEOUT = 5
+    STORE_CONNECT_TIMEOUT = 5
+    SERVER_ALIVE_INTERVAL = 15
+    SERVER_ALIVE_COUNT_MAX = 2
+    CONTROL_PERSIST = 30
 
-    def __init__(self, destination, ssh=("ssh",)):
+    def __init__(self, destination, ssh=("ssh",), *, use_control_master=None, state_timeout=STATE_TIMEOUT):
         self.destination = destination
         self.ssh = list(ssh)
+        # テスト用の偽 ssh スクリプトは ControlMaster の制御ソケットを扱わないため、
+        # 既定では本物の ssh コマンドを使うときだけ接続多重化を有効にする。
+        if use_control_master is None:
+            use_control_master = len(self.ssh) == 1 and os.path.basename(self.ssh[0]) == "ssh"
+        self._use_control_master = use_control_master
+        self._state_timeout = state_timeout
+        self._control_dir = None
+        self._control_path = None
+        self._proc = None
+        self._proc_lock = threading.Lock()
+        self._cancelled = False
 
-    def _run(self, args, data=b""):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _ensure_control_path(self):
+        if self._control_path is None:
+            # Unix ドメインソケットのパス長上限（約 104 バイト）を避けるため短い一時ディレクトリを使う。
+            self._control_dir = tempfile.mkdtemp(prefix="qssh-")
+            self._control_path = os.path.join(self._control_dir, "s")
+        return self._control_path
+
+    def _ssh_options(self, connect_timeout):
+        options = [
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout={}".format(connect_timeout),
+            "-o", "ServerAliveInterval={}".format(self.SERVER_ALIVE_INTERVAL),
+            "-o", "ServerAliveCountMax={}".format(self.SERVER_ALIVE_COUNT_MAX),
+        ]
+        if self._use_control_master:
+            options.extend([
+                "-o", "ControlMaster=auto",
+                "-o", "ControlPath={}".format(self._ensure_control_path()),
+                "-o", "ControlPersist={}".format(self.CONTROL_PERSIST),
+            ])
+        return options
+
+    def cancel(self):
+        with self._proc_lock:
+            self._cancelled = True
+            proc = self._proc
+        if proc is not None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except OSError:
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+
+    def close(self):
+        self.cancel()
+        if self._control_path is not None:
+            if os.path.exists(self._control_path):
+                try:
+                    subprocess.run(
+                        self.ssh + ["-O", "exit", "-o", "ControlPath=" + self._control_path, self.destination],
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        timeout=5,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            shutil.rmtree(self._control_dir, ignore_errors=True)
+            self._control_dir = None
+            self._control_path = None
+
+    def _run(self, args, data=b"", *, connect_timeout=STORE_CONNECT_TIMEOUT, timeout=None):
         command = " ".join(shlex.quote(a) for a in ["quaderno-archive", *args])
-        result = subprocess.run(
-            self.ssh + ["-o", "BatchMode=yes", self.destination, command],
-            input=data, capture_output=True,
-        )
-        message = result.stderr.decode(errors="replace").strip()
-        if result.returncode == self.SSH_FAILED:
+        cmd = self.ssh + self._ssh_options(connect_timeout) + [self.destination, command]
+        with self._proc_lock:
+            if self._cancelled:
+                raise ServerUnreachable("接続を取り消しました")
+            # ProxyCommand などの子プロセスがパイプを握ったまま残らないよう、独立したプロセスグループで起動する。
+            proc = subprocess.Popen(
+                cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            self._proc = proc
+        try:
+            stdout, stderr = proc.communicate(input=data, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+            proc.communicate()
+            raise ServerUnreachable("接続がタイムアウトしました ({} 秒)".format(timeout))
+        finally:
+            with self._proc_lock:
+                if self._proc is proc:
+                    self._proc = None
+        message = stderr.decode(errors="replace").strip()
+        if self._cancelled and proc.returncode != 0:
+            raise ServerUnreachable(message or "接続を取り消しました")
+        if proc.returncode == self.SSH_FAILED:
             raise ServerUnreachable(message)
-        if result.returncode != 0:
+        if proc.returncode != 0:
             raise ArchiveRefused(message)
-        return result.stdout
+        return stdout
 
     def state(self):
-        return json.loads(self._run(["state"]) or b"{}")
+        return json.loads(
+            self._run(["state"], connect_timeout=self.STATE_CONNECT_TIMEOUT, timeout=self._state_timeout) or b"{}"
+        )
 
     def store(self, entry, data):
         """置いたら True、サーバに記録済みで飛ばしたら False。"""
         out = self._run(
-            ["store", entry["entry_id"], entry["file_revision"], str(len(data)), entry["entry_path"]], data
+            ["store", entry["entry_id"], entry["file_revision"], str(len(data)), entry["entry_path"]],
+            data,
+            connect_timeout=self.STORE_CONNECT_TIMEOUT,
         )
         return out.decode().strip() == "placed"
 
