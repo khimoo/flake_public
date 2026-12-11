@@ -1,6 +1,6 @@
 # nixos-unstable からの部分的な差し替えの設計
 
-input: `flake.nix` の `nixpkgs-unstable`（今の利用者は [twindesk](../howtouse/twindesk.md) だけ）
+input: `flake.nix` の `nixpkgs-unstable`（利用者は [twindesk](../howtouse/twindesk.md) と [unstable-packages.nix](../../overlays/unstable-packages.nix)）
 
 ## 対象を絞った overlay で差し替える
 
@@ -20,8 +20,9 @@ input: `flake.nix` の `nixpkgs-unstable`（今の利用者は [twindesk](../how
 
 ## 今の対象
 
-nixos-26.11 には無い。対象ができたら `overlays/unstable-packages.nix` を作り、`lib/configurations.nix` の `overlays` に加える。
-素の `legacyPackages` には `nixpkgs.config`（`allowUnfree` など）が反映されないので、`import inputs.nixpkgs-unstable` に `prev.config` を渡して読む。
+[overlays/unstable-packages.nix](../../overlays/unstable-packages.nix) で次を差し替えている。素の `legacyPackages` には `nixpkgs.config`（`allowUnfree` など）が反映されないので、`import inputs.nixpkgs-unstable` に `prev.config` を渡して読む。
+
+- `xdg-desktop-portal-cosmic`: nixos-26.11 の 1.11.0 では Niri 上の画面共有が `ext_image_copy_capture_session_v1` の `duplicate_frame` エラー（`create_frame sent before the previous frame was destroyed`）で 1 フレーム目以降止まりポータルが落ちる（[pop-os/xdg-desktop-portal-cosmic#384](https://github.com/pop-os/xdg-desktop-portal-cosmic/issues/384)）。PR #408 を含む 1.12.0 で修正済み。nixos-26.11 に 1.12.0 以降が入ったら外す
 
 ## AI エージェントは llm-agents.nix から取る
 
