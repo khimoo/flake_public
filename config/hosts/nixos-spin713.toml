@@ -36,6 +36,7 @@ purposes = [
   "gh_oneshot_token",
   # 生活管理
   "web_procedures",
+  "write_documents",
   # 自分用サーバの画面を受け取る
   "use_remote_desktop",
   # このマシンが引き受けること
