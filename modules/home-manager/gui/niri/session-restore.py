@@ -566,10 +566,12 @@ class EventStream:
         return events
 
 
-def wait_for_windows(path, places, slots, timeout, settle):
+def wait_for_windows(path, places, slots, timeout, settle, late=None):
+    """slots がそろうまで待つ。待っている間も、late の記録に合うオーバーレイのウィンドウは開いた時点で置く。"""
     stream = EventStream(path)
     try:
         windows = {}
+        seen_normal = set()
         deadline = time.monotonic() + timeout
         settle_deadline = None
         ready = False
@@ -577,12 +579,15 @@ def wait_for_windows(path, places, slots, timeout, settle):
             end = deadline if settle_deadline is None else min(deadline, settle_deadline)
             remaining = end - time.monotonic()
             if remaining <= 0:
-                return ready
+                return ready, late
             events = stream.read(remaining)
             if events is None:
-                return ready
+                return ready, late
             for event in events:
                 apply_event(windows, event)
+                seen_normal.update(wid for wid, w in windows.items() if not w.get("is_in_overlay"))
+            if late is not None and stream.handled:
+                late = place_arrivals(path, late, windows, seen_normal)
             if not ready and stream.handled and all(
                 wid is not None for wid in assign(places, slots, list(windows.values()))
             ):
@@ -731,40 +736,61 @@ def reconcile(niri, places):
     return slots, assigned
 
 
-def restore(niri, sock_path, state, config, wait, wait_timeout, settle):
-    """並べ直したあと、オーバーレイでまだ開いていなかったウィンドウを LateOverlay で返す。"""
+def normal_places(places):
+    return [p for p in places if p["workspace"] is not None]
+
+
+def restore(niri, sock_path, state, config, wait, wait_timeout, settle, login=False):
+    """login のときは、オーバーレイを通常のワークスペースの待ち合わせより先に並べ、まだ開いていない記録を返す。
+
+    オーバーレイの記録は待ち合わせの対象にせず、待っている間とその後に開いたウィンドウを1つずつ置く。
+    """
     outputs = niri.outputs()
     places = topology_places(state, outputs)
     if not places:
         return None
+    late = None
+    if login:
+        topology = live_topology(outputs)
+        late = pending_only(align_overlay(niri, state))
+        places = normal_places(places)
     slots = slots_of(places)
     windows = niri.windows()
     spawned = spawn_missing(niri, places, slots, windows, set(config["skip_spawn_apps"]))
     if wait or spawned:
         expected = expected_slots(places, slots, windows, spawned)
-        if not wait_for_windows(sock_path, places, expected, wait_timeout, settle):
+        ready, late = wait_for_windows(sock_path, places, expected, wait_timeout, settle, late)
+        if not ready:
             log("待っている間にそろわなかったウィンドウがあります。そろった分だけ並べます")
         # 待っている間に kanshi が最初のプロファイルを当て、モニターを無効にしていることがある。
         outputs = niri.outputs()
         places = topology_places(state, outputs)
         if not places:
             return None
+        if login:
+            if live_topology(outputs) != topology:
+                late = pending_only(align_overlay(niri, state))
+            places = normal_places(places)
     was_open = niri.overlay_open()
     # Niri はオーバーレイが開いている間の MoveWindowToWorkspace を無視するので、先に閉じる。
     if was_open:
         niri.action("CloseOverlay")
-    reconcile(niri, [p for p in places if p["workspace"] is not None])
-    overlay = [p for p in places if p["workspace"] is None]
-    slots, assigned = reconcile(niri, overlay)
+    reconcile(niri, normal_places(places))
+    if not login:
+        reconcile(niri, [p for p in places if p["workspace"] is None])
     return_focus(niri, was_open)
-    late = LateOverlay(live_topology(outputs), overlay, slots, assigned)
-    return late if late.slots else None
+    return late
+
+
+def pending_only(late):
+    return late if late is not None and late.slots else None
 
 
 class LateOverlay:
-    """ログイン時の復元で開いていなかったオーバーレイの記録（slots）と、記録の位置に置いたウィンドウ（claims）。
+    """オーバーレイを並べ直したときに開いていなかった記録（slots）と、記録の位置に置いたウィンドウ（claims）。
 
-    保存はこの記録を残し、あとから開いたウィンドウはこの記録の位置へ1つずつ置く。
+    保存はこの記録を残し、あとから開いたウィンドウはこの記録の位置へ1つずつ置く。どちらも、いまのモニターの組が
+    topology と同じときだけ行う。
     """
 
     def __init__(self, topology, places, slots, assigned):
@@ -787,6 +813,26 @@ class LateOverlay:
             self.claims[w["id"]] = slot
             found.append((slot, w["id"]))
         return found
+
+    def carry(self, previous):
+        """組が変わる前にもまだ開いていなかったウィンドウの記録だけを待つ。ログイン後に閉じたウィンドウは待たない。"""
+        waiting = [(s["win"]["app_id"], s["win"].get("title")) for s in previous.slots]
+        kept = []
+        for s in self.slots:
+            ident = (s["win"]["app_id"], s["win"].get("title"))
+            if ident in waiting:
+                waiting.remove(ident)
+                kept.append(s)
+        self.slots = kept
+        return pending_only(self)
+
+
+def place_arrivals(path, late, windows, seen_normal):
+    """記録に合うウィンドウを置き、まだ待つ記録が残っていれば late を返す。"""
+    found = late.claim(windows, seen_normal)
+    if found:
+        place_once(path, late, found)
+    return pending_only(late)
 
 
 def late_position(slot, columns, claims):
@@ -851,26 +897,28 @@ def place_late(niri, late, slot, wid):
 
 
 def align_overlay(niri, state):
-    """オーバーレイだけを、いまのモニター構成で保存した配置に並べ直す。
+    """オーバーレイだけを、いまのモニター構成で保存した配置に並べ直し、開いていなかった記録を LateOverlay で返す。
 
-    通常のワークスペースは、Niri がモニターを外すと別のモニターへ移し、つなぎ直すと元のモニターへ戻す。
-    オーバーレイは外したモニターの分が残りのモニターへ1列ずつ移され、つなぎ直しても戻らない。
+    いまの組の記録が無ければ None。通常のワークスペースは、Niri がモニターを外すと別のモニターへ移し、
+    つなぎ直すと元のモニターへ戻す。オーバーレイは外したモニターの分が残りのモニターへ1列ずつ移され、
+    つなぎ直しても戻らない。
     """
-    places = [p for p in topology_places(state, niri.outputs()) if p["workspace"] is None]
+    outputs = niri.outputs()
+    places = [p for p in topology_places(state, outputs) if p["workspace"] is None]
     if not places:
-        return False
+        return None
     windows = niri.windows()
     live = {
         p["output"]: arrange([w for w in windows if w.get("is_in_overlay") and w.get("overlay_output") == p["output"]])
         for p in places
     }
     if all(live[p["output"]] == {"columns": p["columns"], "floating": p["floating"]} for p in places):
-        return False
+        return LateOverlay(live_topology(outputs), places, [], [])
     was_open = niri.overlay_open()
     focused = next((w["id"] for w in windows if w.get("is_focused") and not w.get("is_in_overlay")), None)
-    reconcile(niri, places)
+    slots, assigned = reconcile(niri, places)
     return_focus(niri, was_open, focused)
-    return True
+    return LateOverlay(live_topology(outputs), places, slots, assigned)
 
 
 def return_focus(niri, was_open, normal_window=None):
@@ -898,13 +946,13 @@ def cmd_save(args, config):
     return 0
 
 
-def restore_once(path, args, config, wait):
+def restore_once(path, args, config, wait, login=False):
     state = load_state(args.state)
     if not state["topologies"]:
         return None
     niri = Niri(path)
     try:
-        return restore(niri, path, state, config, wait, args.wait_timeout, args.settle)
+        return restore(niri, path, state, config, wait, args.wait_timeout, args.settle, login)
     finally:
         niri.close()
 
@@ -931,26 +979,24 @@ def save_once(path, state_path, launch, late=None):
 
 
 def place_once(path, late, found):
-    """記録を作ったときと違うモニター構成なら置かずに False を返す。"""
+    """記録を作ったときと違うモニター構成なら置かない。そのウィンドウは開いたものとして待つのをやめる。"""
     niri = Niri(path)
     try:
         if live_topology(niri.outputs()) != late.topology:
-            return False
+            return
         for slot, wid in found:
             place_late(niri, late, slot, wid)
-        return True
     finally:
         niri.close()
 
 
 def align_once(path, state_path):
-    """有効なモニターが無い（切り替えの途中）ときは何もせず False を返す。"""
+    """(並べ直したか, align_overlay の結果)。有効なモニターが無い（切り替えの途中）ときは何もしない。"""
     niri = Niri(path)
     try:
         if not enabled_outputs(niri.outputs()):
-            return False
-        align_overlay(niri, load_state(state_path))
-        return True
+            return False, None
+        return True, align_overlay(niri, load_state(state_path))
     finally:
         niri.close()
 
@@ -993,7 +1039,12 @@ def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=
                     pending = None
                     if kind == "save":
                         save_once(path, state_path, launch, late)
-                    elif align_once(path, state_path):
+                        continue
+                    aligned, fresh = align_once(path, state_path)
+                    if aligned:
+                        # 記録の無い組では待っている記録をそのまま持ち越し、記録のある組へ戻ったときに使う。
+                        if late is not None and fresh is not None:
+                            late = fresh.carry(late)
                         pending = (time.monotonic() + debounce, "save")
                     continue
                 events = stream.read(3600 if pending is None else pending[0] - time.monotonic())
@@ -1007,15 +1058,9 @@ def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=
                         continue
                     if outputs_seen is not None and names != outputs_seen:
                         pending = (time.monotonic() + topology_settle, "topology")
-                        # 記録の位置は構成ごとに違う。切り替え後は align_overlay がその構成の記録で並べ直す。
-                        late = None
                     outputs_seen = names
                 if late is not None and (pending is None or pending[1] == "save"):
-                    found = late.claim(windows, seen_normal)
-                    if found and not place_once(path, late, found):
-                        late = None
-                    elif not late.slots:
-                        late = None
+                    late = place_arrivals(path, late, windows, seen_normal)
                 if (pending is None or pending[1] == "save") and any(next(iter(e), None) in SAVE_EVENTS for e in events):
                     pending = (time.monotonic() + debounce, "save")
         except (NiriError, OSError, ValueError) as exc:
@@ -1031,7 +1076,7 @@ def cmd_run(args, config):
     path = socket_path()
     late = None
     try:
-        late = restore_once(path, args, config, wait=True)
+        late = restore_once(path, args, config, wait=True, login=True)
     except (NiriError, OSError) as exc:
         log(f"復元できませんでした: {exc}")
     launch = Launcher(config["skip_spawn_apps"])

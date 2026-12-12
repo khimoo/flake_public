@@ -338,11 +338,12 @@ class FakeNiriServer:
                 req = json.loads(line)
                 if req == "EventStream":
                     with self.niri.lock:
+                        # 待ち合わせがすぐ終わるとクライアントが先に閉じて送信が失敗するので、送る前に数える。
+                        self.subscriptions += 1
                         conn.sendall(b'{"Ok":"Handled"}\n')
                         conn.sendall((json.dumps({"WorkspacesChanged": {"workspaces": self.niri.workspaces}}) + "\n").encode())
                         conn.sendall((json.dumps({"WindowsChanged": {"windows": self.niri.all_windows()}}) + "\n").encode())
                         self.niri.subscribers.append(conn)
-                        self.subscriptions += 1
                     self.subscribed.set()
                     continue
                 conn.sendall((json.dumps(self.niri.handle(req)) + "\n").encode())
@@ -932,7 +933,7 @@ class LateOverlayTest(unittest.TestCase):
             with mock.patch.dict(os.environ, self.env.env()):
                 MOD.main([
                     "niri-session-restore", "--config", str(self.env.config), "run",
-                    "--wait-timeout", "0.3", "--settle", "0", "--debounce", "0.2",
+                    "--wait-timeout", "3", "--settle", "0", "--debounce", "0.2",
                 ])
 
         self.thread = threading.Thread(target=target, daemon=True)
@@ -1021,6 +1022,85 @@ class LateOverlayTest(unittest.TestCase):
             self.start(restored=expected)
 
 
+class LoginOverlayNotGatedTest(unittest.TestCase):
+    """通常のワークスペースのアプリを待っている間も、オーバーレイは開いている分から並べる。"""
+
+    def setUp(self):
+        self.niri = FakeNiri({"DP-1": DELL}, [("DP-1", 1, None)])
+        self.niri.add_column(ov("DP-1"), [("slack", None)], width=300)
+        self.niri.add_column(ov("DP-1"), [("draft", None)], width=300)
+        self.env = Env(self.niri)
+        firefox = {"idx": 1, "name": None, "columns": [
+            {"display": "normal", "width": 1100, "windows": [{"app_id": "firefox", "launch_command": ["firefox"], "height": 1000}]},
+        ], "floating": []}
+        self.env.write_state([dict(LATE_RECORD, normal_workspaces=[firefox])])
+        # firefox は起動しても開かないので、通常のワークスペースの待ち合わせは --wait-timeout まで続く。
+
+        def target():
+            with mock.patch.dict(os.environ, self.env.env()):
+                MOD.main([
+                    "niri-session-restore", "--config", str(self.env.config), "run",
+                    "--wait-timeout", "4", "--settle", "0", "--debounce", "0.2",
+                ])
+
+        self.thread = threading.Thread(target=target, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.env.close()
+        self.thread.join(10)
+        self.assertFalse(self.thread.is_alive())
+
+    def overlay(self):
+        with self.niri.lock:
+            return self.niri.layout(ov("DP-1"))[0]
+
+    def test_overlay_is_arranged_and_late_windows_placed_during_the_normal_wait(self):
+        self.assertTrue(wait_until(lambda: self.overlay() == [(("draft",), "Normal", 700), (("slack",), "Normal", 600)], timeout=2), self.overlay())
+        self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+        expected = [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
+        self.assertTrue(wait_until(lambda: self.overlay() == expected, timeout=2), self.overlay())
+        # まだ通常のワークスペースを待っている（保存用の EventStream をつないでいない）。
+        self.assertEqual(self.env.server.subscriptions, 1)
+
+
+class LateOverlayBounceTest(unittest.TestCase):
+    """まだ開いていないオーバーレイの記録は、モニターが瞬断して同じ組に戻っても自動保存で消えない。"""
+
+    def test_brief_disconnect_keeps_unopened_record_and_still_places_it(self):
+        niri = two_monitor_niri()
+        hub = niri.places[ov("DP-1")]["columns"][0]["ids"][0]
+        niri.take(hub)
+        del niri.apps[hub]
+        env = Env(niri)
+        env.write_state([EXPECTED_DP1, EXPECTED_EDP1], [SINGLE_DP1])
+        result = {}
+
+        def target():
+            with mock.patch.dict(os.environ, env.env()):
+                result["code"] = MOD.main([
+                    "niri-session-restore", "--config", str(env.config), "run",
+                    "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2", "--topology-settle", "0.2",
+                ])
+
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(wait_until(lambda: env.server.subscriptions >= 2))
+            niri.disable_output("eDP-1")
+            niri.enable_output("eDP-1")
+            self.assertTrue(wait_until(lambda: niri.layout(ov("eDP-1")) == EDP1_OVERLAY))
+            # 並べ直したあとの保存を待つ。
+            time.sleep(0.8)
+            dual = {e["connector"]: e["overlay"] for e in env.topology("DP-1", "eDP-1")}
+            self.assertEqual(dual["DP-1"], EXPECTED_DP1["overlay"])
+            niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+            self.assertTrue(wait_until(lambda: niri.layout(ov("DP-1")) == DUAL_DP1_OVERLAY), niri.layout(ov("DP-1")))
+        finally:
+            env.close()
+            thread.join(5)
+
+
 class AlignOverlayTest(unittest.TestCase):
     def test_matching_overlay_sends_no_actions(self):
         niri = two_monitor_niri()
@@ -1029,7 +1109,7 @@ class AlignOverlayTest(unittest.TestCase):
             client = MOD.Niri(env.server.path)
             try:
                 state = {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]}
-                self.assertFalse(MOD.align_overlay(client, state))
+                self.assertEqual(MOD.align_overlay(client, state).slots, [])
             finally:
                 client.close()
             self.assertEqual(niri.actions, [])
