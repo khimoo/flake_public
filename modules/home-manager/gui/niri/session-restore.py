@@ -264,9 +264,13 @@ def topology_id(entries):
     return tuple(sorted(entry_key(e) for e in entries))
 
 
+def live_topology(outputs):
+    return tuple(sorted(output_key(o.get("make"), o.get("model"), o.get("serial"), n) for n, o in enabled_outputs(outputs).items()))
+
+
 def saved_topology(state, outputs):
     """有効なモニターの組とちょうど同じ組で保存した記録。無ければ None。"""
-    want = tuple(sorted(output_key(o.get("make"), o.get("model"), o.get("serial"), n) for n, o in outputs.items()))
+    want = live_topology(outputs)
     return next((t["outputs"] for t in state["topologies"] if topology_id(t["outputs"]) == want), None)
 
 
@@ -355,14 +359,44 @@ def merge_state(existing, snapshots):
     return {"version": STATE_VERSION, "topologies": [merged[k] for k in sorted(merged)]}
 
 
-def save_state(niri, path, launch):
+def keep_late(snaps, late, windows):
+    """まだ開いていないオーバーレイのウィンドウを、保存する配置の中の記録どおりの位置に書き足す。"""
+    claims = dict(late.claims)
+    for pi, place in enumerate(late.places):
+        overlay = next((e["overlay"] for e in snaps if e["connector"] == place["output"]), None)
+        if overlay is None:
+            continue
+        columns = live_columns([w for w in windows if w.get("is_in_overlay") and w.get("overlay_output") == place["output"]])
+        for slot in late.slots:
+            if slot["place"] != pi:
+                continue
+            if slot["col"] is None:
+                overlay["floating"].append(slot["win"])
+                continue
+            marker = ("late", id(slot))
+            claims[marker] = slot
+            ci, ri = late_position(slot, columns, claims)
+            if ri is None:
+                saved = place["columns"][slot["col"]]
+                columns.insert(ci, [marker])
+                overlay["columns"].insert(ci, {"display": saved["display"], "width": saved["width"], "windows": [slot["win"]]})
+            else:
+                columns[ci].insert(ri, marker)
+                overlay["columns"][ci]["windows"].insert(ri, slot["win"])
+        overlay["floating"].sort(key=lambda e: (e["app_id"], e.get("title", "")))
+
+
+def save_state(niri, path, launch, late=None):
     outputs = enabled_outputs(niri.outputs())
     if not outputs:
         return False
-    snaps = snapshot(outputs, niri.workspaces(), niri.windows(), launch)
+    windows = niri.windows()
+    snaps = snapshot(outputs, niri.workspaces(), windows, launch)
     # ログアウト時の Niri はデーモンより先にウィンドウを閉じる。そのときの空の状態で前回の配置を消さない。
     if sum(window_count(s) for s in snaps) == 0:
         return False
+    if late is not None and topology_id(snaps) == late.topology:
+        keep_late(snaps, late, windows)
     existing = load_state(path)
     merged = merge_state(existing, snaps)
     if merged == existing:
@@ -423,6 +457,10 @@ def live_place(window, ws_by_id):
     return (ws.get("output") if ws else None), ws
 
 
+def matches(want, window):
+    return window.get("app_id") == want.get("app_id") and ("title" not in want or window.get("title") == want["title"])
+
+
 def assign(places, slots, windows, workspaces=()):
     """各置き場所に開いているウィンドウを1つずつ割り当てる。同じワークスペース、同じモニターの順に優先する。"""
     ws_by_id = {ws["id"]: ws for ws in workspaces}
@@ -435,9 +473,7 @@ def assign(places, slots, windows, workspaces=()):
             place = places[slot["place"]]
             want = slot["win"]
             for w in windows:
-                if w["id"] in used or w.get("app_id") != want.get("app_id"):
-                    continue
-                if "title" in want and w.get("title") != want["title"]:
+                if w["id"] in used or not matches(want, w):
                     continue
                 if bool(w.get("is_in_overlay")) != (place["workspace"] is None):
                     continue
@@ -686,19 +722,21 @@ def reconcile(niri, places):
     slots = slots_of(places)
     assigned = assign(places, slots, niri.windows(), niri.workspaces())
     if all(wid is None for wid in assigned):
-        return False
+        return slots, assigned
     move_to_places(niri, places, slots, assigned)
     set_floating(niri, slots, assigned)
     targets = target_columns(slots, assigned)
     expel_misgrouped(niri, places, targets)
     build_columns(niri, places, targets)
-    return True
+    return slots, assigned
 
 
 def restore(niri, sock_path, state, config, wait, wait_timeout, settle):
-    places = topology_places(state, niri.outputs())
+    """並べ直したあと、オーバーレイでまだ開いていなかったウィンドウを LateOverlay で返す。"""
+    outputs = niri.outputs()
+    places = topology_places(state, outputs)
     if not places:
-        return
+        return None
     slots = slots_of(places)
     windows = niri.windows()
     spawned = spawn_missing(niri, places, slots, windows, set(config["skip_spawn_apps"]))
@@ -707,16 +745,109 @@ def restore(niri, sock_path, state, config, wait, wait_timeout, settle):
         if not wait_for_windows(sock_path, places, expected, wait_timeout, settle):
             log("待っている間にそろわなかったウィンドウがあります。そろった分だけ並べます")
         # 待っている間に kanshi が最初のプロファイルを当て、モニターを無効にしていることがある。
-        places = topology_places(state, niri.outputs())
+        outputs = niri.outputs()
+        places = topology_places(state, outputs)
         if not places:
-            return
+            return None
     was_open = niri.overlay_open()
     # Niri はオーバーレイが開いている間の MoveWindowToWorkspace を無視するので、先に閉じる。
     if was_open:
         niri.action("CloseOverlay")
     reconcile(niri, [p for p in places if p["workspace"] is not None])
-    reconcile(niri, [p for p in places if p["workspace"] is None])
+    overlay = [p for p in places if p["workspace"] is None]
+    slots, assigned = reconcile(niri, overlay)
     return_focus(niri, was_open)
+    late = LateOverlay(live_topology(outputs), overlay, slots, assigned)
+    return late if late.slots else None
+
+
+class LateOverlay:
+    """ログイン時の復元で開いていなかったオーバーレイの記録（slots）と、記録の位置に置いたウィンドウ（claims）。
+
+    保存はこの記録を残し、あとから開いたウィンドウはこの記録の位置へ1つずつ置く。
+    """
+
+    def __init__(self, topology, places, slots, assigned):
+        self.topology = topology
+        self.places = places
+        self.slots = [s for s, wid in zip(slots, assigned) if wid is None]
+        self.claims = {wid: s for s, wid in zip(slots, assigned) if wid is not None}
+
+    def claim(self, windows, seen_normal):
+        """記録に合うオーバーレイのウィンドウを記録に結び付け、(記録, ウィンドウ ID) の組で返す。"""
+        found = []
+        for w in sorted(windows.values(), key=lambda w: w["id"]):
+            # 通常のワークスペースから移されたウィンドウは、ユーザーが置いた場所のままにする。
+            if not w.get("is_in_overlay") or w["id"] in self.claims or w["id"] in seen_normal:
+                continue
+            slot = next((s for s in self.slots if matches(s["win"], w)), None)
+            if slot is None:
+                continue
+            self.slots.remove(slot)
+            self.claims[w["id"]] = slot
+            found.append((slot, w["id"]))
+        return found
+
+
+def late_position(slot, columns, claims):
+    """遅れて開いたウィンドウを入れる位置。(列, 列の中の行) で、新しい列にするときは行が None。
+
+    いまの列の順や幅には触らず、記録で同じ列にあったウィンドウの列へ入れる。無ければ、記録で直前にあった列の右か、
+    直後にあった列の左に新しい列を作る。
+    """
+    def saved(wid):
+        s = claims.get(wid)
+        return s if s is not None and s["place"] == slot["place"] and s["col"] is not None else None
+
+    for ci, ids in enumerate(columns):
+        rows = [j for j, wid in enumerate(ids) if saved(wid) and saved(wid)["col"] == slot["col"]]
+        if rows:
+            earlier = [j for j in rows if saved(ids[j])["row"] < slot["row"]]
+            return ci, (max(earlier) + 1 if earlier else min(rows))
+    before = [(saved(wid)["col"], ci) for ci, ids in enumerate(columns) for wid in ids if saved(wid) and saved(wid)["col"] < slot["col"]]
+    if before:
+        return max(before)[1] + 1, None
+    after = [(saved(wid)["col"], ci) for ci, ids in enumerate(columns) for wid in ids if saved(wid) and saved(wid)["col"] > slot["col"]]
+    if after:
+        return min(after)[1], None
+    return len(columns), None
+
+
+def place_late(niri, late, slot, wid):
+    place = late.places[slot["place"]]
+    windows = niri.windows()
+    w = find_window(windows, wid)
+    if w is None:
+        return
+    focused = next((x for x in windows if x.get("is_focused")), None)
+    was_open = niri.overlay_open()
+    if w.get("overlay_output") != place["output"]:
+        niri.action("MoveWindowToMonitor", id=wid, output=place["output"])
+    set_floating(niri, [slot], [wid])
+    if slot["col"] is not None:
+        others = [x for x in niri.windows() if x.get("is_in_overlay") and x.get("overlay_output") == place["output"] and x["id"] != wid]
+        columns = live_columns(others)
+        ci, ri = late_position(slot, columns, late.claims)
+        niri.action("FocusWindow", id=wid)
+        if ri is None:
+            saved = place["columns"][slot["col"]]
+            niri.action("MoveColumnToIndex", index=ci + 1, focus=True)
+            niri.action("SetColumnDisplay", display="Tabbed" if saved.get("display") == "tabbed" else "Normal")
+            niri.action("SetColumnWidth", change={"SetFixed": int(saved["width"])})
+        else:
+            niri.action("MoveColumnToIndex", index=ci + 2, focus=True)
+            niri.action("FocusWindow", id=columns[ci][0])
+            niri.action("ConsumeWindowIntoColumn")
+            niri.action("FocusWindow", id=wid)
+            for _ in range(len(columns[ci]) - ri):
+                niri.action("MoveWindowUp", focus=True)
+        height = slot["win"].get("height")
+        if height:
+            niri.action("SetWindowHeight", id=wid, change={"SetFixed": int(height)})
+    if was_open and focused is not None:
+        niri.action("FocusWindow", id=focused["id"])
+    else:
+        return_focus(niri, was_open, focused["id"] if focused and not focused.get("is_in_overlay") else None)
 
 
 def align_overlay(niri, state):
@@ -767,16 +898,19 @@ def cmd_save(args, config):
     return 0
 
 
-def cmd_restore(args, config):
+def restore_once(path, args, config, wait):
     state = load_state(args.state)
     if not state["topologies"]:
-        return 0
-    path = socket_path()
+        return None
     niri = Niri(path)
     try:
-        restore(niri, path, state, config, args.wait, args.wait_timeout, args.settle)
+        return restore(niri, path, state, config, wait, args.wait_timeout, args.settle)
     finally:
         niri.close()
+
+
+def cmd_restore(args, config):
+    restore_once(socket_path(), args, config, args.wait)
     return 0
 
 
@@ -788,10 +922,23 @@ def niri_alive(path):
         return False
 
 
-def save_once(path, state_path, launch):
+def save_once(path, state_path, launch, late=None):
     niri = Niri(path)
     try:
-        save_state(niri, state_path, launch)
+        save_state(niri, state_path, launch, late)
+    finally:
+        niri.close()
+
+
+def place_once(path, late, found):
+    """記録を作ったときと違うモニター構成なら置かずに False を返す。"""
+    niri = Niri(path)
+    try:
+        if live_topology(niri.outputs()) != late.topology:
+            return False
+        for slot, wid in found:
+            place_late(niri, late, slot, wid)
+        return True
     finally:
         niri.close()
 
@@ -828,7 +975,8 @@ def workspace_outputs(event):
     return {ws.get("output") for ws in event["WorkspacesChanged"]["workspaces"]} - {None}
 
 
-def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=None):
+def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=None, late=None):
+    seen_normal = set()
     while True:
         try:
             stream = EventStream(path)
@@ -838,12 +986,13 @@ def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=
             # (時刻, "save" か "topology")。構成が変わったら保存を取り消す。整列前に保存すると、
             # Niri が寄せ集めたオーバーレイでその構成の記録を上書きしてしまう。
             pending = None
+            windows = {}
             while True:
                 if pending is not None and pending[0] <= time.monotonic():
                     kind = pending[1]
                     pending = None
                     if kind == "save":
-                        save_once(path, state_path, launch)
+                        save_once(path, state_path, launch, late)
                     elif align_once(path, state_path):
                         pending = (time.monotonic() + debounce, "save")
                     continue
@@ -851,12 +1000,22 @@ def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=
                 if events is None:
                     break
                 for event in events:
+                    apply_event(windows, event)
+                    seen_normal.update(wid for wid, w in windows.items() if not w.get("is_in_overlay"))
                     names = workspace_outputs(event)
                     if names is None:
                         continue
                     if outputs_seen is not None and names != outputs_seen:
                         pending = (time.monotonic() + topology_settle, "topology")
+                        # 記録の位置は構成ごとに違う。切り替え後は align_overlay がその構成の記録で並べ直す。
+                        late = None
                     outputs_seen = names
+                if late is not None and (pending is None or pending[1] == "save"):
+                    found = late.claim(windows, seen_normal)
+                    if found and not place_once(path, late, found):
+                        late = None
+                    elif not late.slots:
+                        late = None
                 if (pending is None or pending[1] == "save") and any(next(iter(e), None) in SAVE_EVENTS for e in events):
                     pending = (time.monotonic() + debounce, "save")
         except (NiriError, OSError, ValueError) as exc:
@@ -870,11 +1029,13 @@ def run_saver(path, state_path, launch, debounce, topology_settle, outputs_seen=
 
 def cmd_run(args, config):
     path = socket_path()
+    late = None
     try:
-        cmd_restore(argparse.Namespace(**{**vars(args), "wait": True}), config)
+        late = restore_once(path, args, config, wait=True)
     except (NiriError, OSError) as exc:
         log(f"復元できませんでした: {exc}")
-    run_saver(path, args.state, Launcher(config["skip_spawn_apps"]), args.debounce, args.topology_settle, enabled_names(path))
+    launch = Launcher(config["skip_spawn_apps"])
+    run_saver(path, args.state, launch, args.debounce, args.topology_settle, enabled_names(path), late)
     return 0
 
 

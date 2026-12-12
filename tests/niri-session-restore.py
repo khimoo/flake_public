@@ -237,6 +237,12 @@ class FakeNiri:
                 cols[ci]["ids"].append(right["ids"].pop(0))
                 if not right["ids"]:
                     del cols[ci + 1]
+        elif name == "MoveWindowUp":
+            cols, ci = self.focused_column()
+            ids = cols[ci]["ids"]
+            row = ids.index(self.focused)
+            if row > 0:
+                ids[row - 1], ids[row] = ids[row], ids[row - 1]
         elif name == "ExpelWindowFromColumn":
             cols, ci = self.focused_column()
             if len(cols[ci]["ids"]) > 1:
@@ -881,6 +887,138 @@ class TopologyChangeTest(unittest.TestCase):
         merged = self.layout(ov("DP-1"))
         self.assertEqual(merged[0][-1], (("twindesk",), "Normal", 900))
         self.assertEqual(self.env.topology("DP-1")[0]["overlay"]["columns"][-1]["windows"], [{"app_id": "twindesk", "height": 1000}])
+
+
+LATE_RECORD = {
+    **DELL, "connector": "DP-1", "normal_workspaces": [],
+    "overlay": {"columns": [
+        {"display": "normal", "width": 880, "windows": [{"app_id": "org.quickshell", "title": "Hub", "height": 620}]},
+        {"display": "tabbed", "width": 1200, "windows": [
+            {"app_id": "thunderbird", "height": 1000},
+            {"app_id": "discord", "height": 1000},
+        ]},
+        {"display": "normal", "width": 700, "windows": [{"app_id": "draft", "height": 1000}]},
+        {"display": "normal", "width": 600, "windows": [{"app_id": "slack", "height": 1000}]},
+    ], "floating": []},
+}
+LATE_FULL_OVERLAY = [
+    (("org.quickshell",), "Normal", 880),
+    (("thunderbird", "discord"), "Tabbed", 1200),
+    (("draft",), "Normal", 700),
+    (("slack",), "Normal", 600),
+]
+
+
+class LateOverlayTest(unittest.TestCase):
+    """ログイン時の待ち合わせに間に合わなかったオーバーレイのウィンドウを、開いた時点で記録どおりに置く。"""
+
+    def setUp(self):
+        self.niri = FakeNiri({"DP-1": DELL}, [("DP-1", 1, None)])
+        self.niri.add_column(ov("DP-1"), [("draft", None)], width=300)
+        self.niri.add_column(ov("DP-1"), [("slack", None)], width=300)
+        [self.kitty] = self.niri.add_column(ws(1), [("kitty", "work")], width=600)
+        self.env = Env(self.niri)
+        self.env.write_state([LATE_RECORD])
+        self.thread = None
+
+    def tearDown(self):
+        self.env.close()
+        if self.thread is not None:
+            self.thread.join(5)
+            self.assertFalse(self.thread.is_alive())
+
+    def start(self, restored=((("draft",), "Normal", 700), (("slack",), "Normal", 600))):
+        def target():
+            with mock.patch.dict(os.environ, self.env.env()):
+                MOD.main([
+                    "niri-session-restore", "--config", str(self.env.config), "run",
+                    "--wait-timeout", "0.3", "--settle", "0", "--debounce", "0.2",
+                ])
+
+        self.thread = threading.Thread(target=target, daemon=True)
+        self.thread.start()
+        # 1本目は復元中の待ち合わせ、2本目が保存を続ける EventStream。
+        self.assertTrue(wait_until(lambda: self.env.server.subscriptions >= 2))
+        self.assertTrue(wait_until(lambda: self.overlay() == list(restored)), self.overlay())
+        with self.niri.lock:
+            self.niri.focused = self.kitty
+            self.niri.overlay_open = False
+
+    def overlay(self):
+        with self.niri.lock:
+            return self.niri.layout(ov("DP-1"))[0]
+
+    def saved_overlay(self):
+        try:
+            [entry] = self.env.saved()["topologies"][0]["outputs"]
+        except (OSError, ValueError, KeyError, IndexError):
+            return None
+        return entry["overlay"]["columns"]
+
+    def user_edit(self, edit):
+        with self.niri.lock:
+            edit(self.niri.places[ov("DP-1")]["columns"])
+            self.niri.broadcast({"WindowLayoutsChanged": {"changes": []}})
+
+    def assert_work_untouched(self):
+        self.assertEqual(self.niri.focused, self.kitty)
+        self.assertFalse(self.niri.overlay_open)
+
+    def test_late_window_takes_its_saved_place_without_waiting_for_missing_apps(self):
+        self.start()
+        hub = self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+        expected = [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
+        self.assertTrue(wait_until(lambda: self.overlay() == expected), self.overlay())
+        self.assertEqual(self.niri.heights[hub], 620)
+        self.assert_work_untouched()
+
+    def test_late_windows_rejoin_their_saved_column_in_saved_order(self):
+        self.start()
+        self.niri.open_window(ov("DP-1"), "discord")
+        self.assertTrue(wait_until(lambda: self.overlay()[0] == (("discord",), "Tabbed", 1200)), self.overlay())
+        self.niri.open_window(ov("DP-1"), "thunderbird")
+        self.assertTrue(wait_until(lambda: self.overlay()[0] == (("thunderbird", "discord"), "Tabbed", 1200)), self.overlay())
+        self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+        self.assertTrue(wait_until(lambda: self.overlay() == LATE_FULL_OVERLAY), self.overlay())
+        self.assert_work_untouched()
+
+    def test_autosave_keeps_unopened_windows_and_records_user_changes(self):
+        self.start()
+        self.user_edit(lambda cols: cols[0].update(width=500))
+        record = LATE_RECORD["overlay"]["columns"]
+        expected = [record[0], record[1], dict(record[2], width=500), record[3]]
+        self.assertTrue(wait_until(lambda: self.saved_overlay() == expected), self.saved_overlay())
+
+    def test_closed_restored_window_is_not_kept_by_autosave(self):
+        self.start()
+        slack = self.niri.places[ov("DP-1")]["columns"][1]["ids"][0]
+        self.niri.close_window(slack)
+        record = LATE_RECORD["overlay"]["columns"]
+        self.assertTrue(wait_until(lambda: self.saved_overlay() == record[:3]), self.saved_overlay())
+
+    def test_late_window_leaves_user_reordering_and_widths_alone(self):
+        self.start()
+
+        def swap(cols):
+            cols[0]["width"] = 500
+            cols.reverse()
+
+        self.user_edit(swap)
+        self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+        expected = [(("slack",), "Normal", 600), (("org.quickshell",), "Normal", 880), (("draft",), "Normal", 500)]
+        self.assertTrue(wait_until(lambda: self.overlay() == expected), self.overlay())
+        self.assert_work_untouched()
+
+    def test_window_opened_between_restore_and_saver_is_placed(self):
+        original = MOD.enabled_names
+
+        def open_hub_first(path):
+            self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+            return original(path)
+
+        expected = [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
+        with mock.patch.object(MOD, "enabled_names", side_effect=open_hub_first):
+            self.start(restored=expected)
 
 
 class AlignOverlayTest(unittest.TestCase):
