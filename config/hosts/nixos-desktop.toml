@@ -37,6 +37,7 @@ purposes = [
   "draw",
   "media",
   "make_music",
+  "practice_piano",
   "game",
   "game_development",
   "communicate",

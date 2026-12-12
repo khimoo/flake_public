@@ -431,6 +431,26 @@
         "url": "https://flakehub.com/f/AshleyYakeley/NixVirt/0.6.0.tar.gz"
       }
     },
+    "piano-rhythm": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797098397,
+        "narHash": "sha256-CMMo4AVORPtsv/1QH8JT2rbQlBRTejrWP6S8v2Au1SI=",
+        "owner": "khimoo",
+        "repo": "piano-rhythm",
+        "rev": "11268ee22155eb110db87a64446771d2a6c5d5ae",
+        "type": "github"
+      },
+      "original": {
+        "owner": "khimoo",
+        "repo": "piano-rhythm",
+        "type": "github"
+      }
+    },
     "pstack-t3": {
       "flake": false,
       "locked": {
@@ -498,6 +518,7 @@
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvirt": "nixvirt",
+        "piano-rhythm": "piano-rhythm",
         "pstack-t3": "pstack-t3",
         "qml-media-pinboard": "qml-media-pinboard",
         "rnote": "rnote",

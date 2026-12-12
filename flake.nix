@@ -80,6 +80,10 @@
       url = "github:khimoo/qml-media-pinboard";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    piano-rhythm = {
+      url = "github:khimoo/piano-rhythm";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

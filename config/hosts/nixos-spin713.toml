@@ -29,6 +29,7 @@ purposes = [
   "program_on_home_server",
   "draw",
   "media",
+  "practice_piano",
   "communicate",
   "restore_desktop_session",
   "use_aiboard",
