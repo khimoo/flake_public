@@ -39,6 +39,7 @@
 | cargo のビルドの優先度 | cargo が低い優先度で動いているかの確認と設計 | [cargo-build-slice.md](./cargo-build-slice.md) |
 | cargo のコンパイルキャッシュ | worktree 間での依存クレートの再利用と確認 | [cargo-sccache.md](./cargo-sccache.md) |
 | Inkscape | 新規文書の既定の色の管理 | [inkscape.md](./inkscape.md) |
+| Blender | GPU バックエンド、Cycles の GPU、起動中の GameMode、CPU の boost の確認と性能の計測 | [blender.md](./blender.md) |
 | Graphify | コードと文書の探索 | [graphify.md](./graphify.md) |
 | エージェント設定（Claude Code / Codex） | エージェントの設定の管理と変更 | [agent-config.md](./agent-config.md) |
 | T3 Code と pstack-t3 | 重いコーディング作業をエージェントに分担させる常駐サーバと手順スキル | [t3code.md](./t3code.md) |
