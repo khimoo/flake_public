@@ -12,6 +12,10 @@ import time
 
 HUB_APP_ID = "org.quickshell"
 HUB_TITLE = "Hub"
+# 起動中だけ出て、本体のウィンドウが開くと閉じるウィンドウ（(app_id, title)）。保存せず、記録の位置も渡さない。
+# Wayland にはスプラッシュかどうかを伝える仕組みが無いので、アプリごとに題名で見分ける。
+# Discord 1.0.168 のスプラッシュは、最初の WindowOpenedOrChanged から題名が "Discord Updater" になっている。
+TRANSIENT_WINDOWS = frozenset({("discord", "Discord Updater")})
 STATE_VERSION = 2
 FIELD_CODES = ("%f", "%F", "%u", "%U", "%i", "%c", "%k", "%d", "%D", "%n", "%N", "%v", "%m")
 SAVE_EVENTS = frozenset({
@@ -278,6 +282,10 @@ def is_tiled(window):
     return window["layout"].get("pos_in_scrolling_layout") is not None
 
 
+def is_transient(window):
+    return (window.get("app_id"), window.get("title")) in TRANSIENT_WINDOWS
+
+
 def window_ident(window):
     ident = {"app_id": window["app_id"]}
     if window["app_id"] == HUB_APP_ID and window.get("title"):
@@ -293,6 +301,7 @@ def arrange(windows, launch=None):
             entry["launch_command"] = command
         return entry
 
+    windows = [w for w in windows if not is_transient(w)]
     by_column = {}
     for w in windows:
         if is_tiled(w):
@@ -458,6 +467,8 @@ def live_place(window, ws_by_id):
 
 
 def matches(want, window):
+    if is_transient(window):
+        return False
     return window.get("app_id") == want.get("app_id") and ("title" not in want or window.get("title") == want["title"])
 
 

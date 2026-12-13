@@ -90,6 +90,12 @@ class FakeNiri:
             self.broadcast({"WindowOpenedOrChanged": {"window": self.window(wid)}})
         return wid
 
+    def open_floating(self, place, app_id, title=None, size=(300, 350)):
+        with self.lock:
+            wid = self.add_floating(place, app_id, title, size=size)
+            self.broadcast({"WindowOpenedOrChanged": {"window": self.window(wid)}})
+        return wid
+
     def disable_output(self, name):
         """Niri がモニターを外すときと同じく、ワークスペースを残りのモニターへ移し、オーバーレイを1列ずつ末尾へ寄せる。"""
         with self.lock:
@@ -981,6 +987,19 @@ class LateOverlayTest(unittest.TestCase):
         self.assertTrue(wait_until(lambda: self.overlay()[0] == (("thunderbird", "discord"), "Tabbed", 1200)), self.overlay())
         self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
         self.assertTrue(wait_until(lambda: self.overlay() == LATE_FULL_OVERLAY), self.overlay())
+        self.assert_work_untouched()
+
+    def test_discord_splash_leaves_the_saved_place_to_the_main_window(self):
+        # Discord 1.0.168 は、題名 "Discord Updater" の浮動ウィンドウを先に出し、本体を開いてから閉じる。
+        self.start()
+        splash = self.niri.open_floating(ov("DP-1"), "discord", "Discord Updater")
+        self.niri.open_window(ov("DP-1"), "discord", "Discord")
+        self.assertTrue(wait_until(lambda: self.overlay()[0] == (("discord",), "Tabbed", 1200)), self.overlay())
+        with self.niri.lock:
+            self.assertEqual(MOD.arrange([self.niri.window(splash)]), {"columns": [], "floating": []})
+        self.niri.close_window(splash)
+        expected = [(("discord",), "Tabbed", 1200), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
+        self.assertTrue(wait_until(lambda: self.overlay() == expected), self.overlay())
         self.assert_work_untouched()
 
     def test_autosave_keeps_unopened_windows_and_records_user_changes(self):
