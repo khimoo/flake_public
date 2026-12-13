@@ -35,6 +35,7 @@ purposes = [
   "use_aiboard",
   "use_xsaved",
   "gh_oneshot_token",
+  "gemini_decisions",
   # 生活管理
   "web_procedures",
   "write_documents",

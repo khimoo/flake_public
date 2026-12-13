@@ -47,6 +47,7 @@ purposes = [
   "collect_xsaved",
   "xsaved_data",
   "gh_oneshot_token",
+  "gemini_decisions",
   "remote_agent_dispatch",
   "oci_agent",
   # 生活管理
