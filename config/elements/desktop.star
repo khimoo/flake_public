@@ -9,4 +9,5 @@ def config(gui):
         # Home Manager を使わないユーザー（mase）でも DejaVu へ落ちないよう、システム既定のフォントも同じ組にする。
         "fonts.packages": gui.font_packages,
         "fonts.fontconfig.defaultFonts": gui.default_fonts,
+        "fonts.fontconfig.aliases": gui.font_aliases,
     }}

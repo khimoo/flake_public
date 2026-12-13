@@ -180,11 +180,22 @@ in
           "IBM Plex Sans JP"
           "Noto Sans CJK JP"
         ];
+        assert host.fonts.fontconfig.aliases."system-ui".binding == "strong";
+        assert host.fonts.fontconfig.aliases."system-ui".prefer == host.fonts.fontconfig.defaultFonts.sansSerif;
+        assert host.fonts.fontconfig.aliases."Yu Mincho".accept == host.fonts.fontconfig.defaultFonts.serif;
+        assert host.fonts.fontconfig.aliases."Menlo".accept == host.fonts.fontconfig.defaultFonts.monospace;
         assert alice.fonts.fontconfig.defaultFonts.sansSerif == [
           "IBM Plex Sans JP"
           "Noto Sans CJK JP"
         ];
+        assert alice.fonts.fontconfig.configFile.aliases.enable;
+        assert alice.fonts.fontconfig.configFile.aliases.priority == 53;
+        assert alice.xdg.configFile ? "fontconfig/conf.d/53-hm-aliases.conf";
         pkgs.runCommand "niri-contracts" { } ''
+          grep -Fq '<alias binding="strong">' ${alice.fonts.fontconfig.configFile.aliases.source}
+          grep -Fq '<family>system-ui</family>' ${alice.fonts.fontconfig.configFile.aliases.source}
+          grep -Fq '<family>Yu Mincho</family>' ${alice.fonts.fontconfig.configFile.aliases.source}
+          grep -Fq '<family>Menlo</family>' ${alice.fonts.fontconfig.configFile.aliases.source}
           echo "niri contracts passed" > "$out"
         ''
       );
