@@ -1,5 +1,5 @@
 kind = "machine"
-requires = ["x86_64_linux", "nixos_system", "has_orientation_sensor", "personal_pc", "iio_niri", "remote_build"]
+requires = ["x86_64_linux", "nixos_system", "has_orientation_sensor", "personal_pc", "iio_niri", "niri_no_animations", "call_audio_virtual_sink", "remote_build"]
 
 def config(host):
     return {"nixos_imports": [repoModule("hosts/nixos-spin713/hardware.nix")], "nixos": {

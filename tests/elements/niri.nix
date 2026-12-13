@@ -309,6 +309,15 @@ in
           !(lib.hasInfix "systemctl suspend" desktop.systemd.user.services.swayidle.serviceConfig.ExecStart);
         assert lib.hasInfix "systemctl suspend"
           spin713.systemd.user.services.swayidle.serviceConfig.ExecStart;
+        # desktop は Niri のアニメーションを残して既定出力の monitor でエコーキャンセルし、spin713 はアニメーションを切って仮想スピーカーを経由する。
+        assert !(lib.hasInfix "animations {" desktopUser.xdg.configFile."niri/generated.kdl".text);
+        assert lib.hasInfix "animations {\n    off\n}" spin713User.xdg.configFile."niri/generated.kdl".text;
+        assert
+          (builtins.head desktop.services.pipewire.extraConfig.pipewire."93-echo-cancel"."context.modules")
+          .args."monitor.mode";
+        assert
+          !(builtins.head spin713.services.pipewire.extraConfig.pipewire."93-echo-cancel"."context.modules")
+          .args."monitor.mode";
         pkgs.runCommand "niri-hosts" { } ''
           for unit in ${desktopUser.xdg.configFile."systemd/user/niri-session-restore.service".source} ${spin713User.xdg.configFile."systemd/user/niri-session-restore.service".source}; do
             grep -qx 'After=niri.service' "$unit"
@@ -406,6 +415,7 @@ in
         "niri_config"
         "niri_floating_toggle"
         "niri_ng_draft"
+        "niri_no_animations"
         "niri_overlay"
         "quickshell_hub"
         "quickshell_hub_base"

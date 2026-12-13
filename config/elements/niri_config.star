@@ -6,8 +6,8 @@ needs = ["nixos_system"]
 
 _CONFIG_FILE = "modules/home-manager/gui/niri/config.kdl"
 
-def accept(input = [], binds = [], recent_windows_binds = [], startup = [], window_rules = [], layer_rules = [], workspaces = [], outputs = [], switch_events = [], overlay = [], environment = {}):
-    return struct(input = input, overlay = overlay, binds = binds, recent_windows_binds = recent_windows_binds, startup = startup, window_rules = window_rules, layer_rules = layer_rules, workspaces = workspaces, outputs = outputs, switch_events = switch_events, environment = environment)
+def accept(input = [], animations = [], binds = [], recent_windows_binds = [], startup = [], window_rules = [], layer_rules = [], workspaces = [], outputs = [], switch_events = [], overlay = [], environment = {}):
+    return struct(input = input, animations = animations, overlay = overlay, binds = binds, recent_windows_binds = recent_windows_binds, startup = startup, window_rules = window_rules, layer_rules = layer_rules, workspaces = workspaces, outputs = outputs, switch_events = switch_events, environment = environment)
 
 def _quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -31,11 +31,12 @@ def _generated(xkb, incoming):
         "XMODIFIERS": "@im=fcitx",
     }
     input_nodes = [_xkb(xkb)]
-    startup, window_rules, layer_rules, workspaces, outputs, switch_events, overlay, recent_windows_binds = [], [], [], [], [], [], [], []
+    startup, window_rules, layer_rules, workspaces, outputs, switch_events, overlay, recent_windows_binds, animations = [], [], [], [], [], [], [], [], []
     for value in contributions:
         binds += value.binds
         recent_windows_binds += value.recent_windows_binds
         input_nodes += value.input
+        animations += value.animations
         startup += value.startup
         window_rules += value.window_rules
         layer_rules += value.layer_rules
@@ -61,6 +62,8 @@ def _generated(xkb, incoming):
         _block("input", input_nodes),
         _block("environment", [name + " " + _quote(environment[name]) for name in sorted(environment)]),
     ]
+    if animations:
+        parts.append(_block("animations", animations))
     if binds:
         parts.append(_block("binds", binds))
     if switch_events:
