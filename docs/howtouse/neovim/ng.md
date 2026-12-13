@@ -20,6 +20,6 @@ Meltype はローマ字を打つだけで英語と日本語を見分け、Mozc �
 
 ng の `y` / `p` は OS クリップボード（Wayland は wl-clipboard、X11 は xclip）につながる。外部から貼り付けるときは Ctrl+Shift+V も使える。
 
-## 下書き
+## 下書きと遠隔編集
 
-Niri で下書きを開くには[オーバーレイの下書き](../overlay.md#ウィンドウを並べる移す)を使う。通常の `ng .` は引き続き使える。
+Niri で下書きを開くには[オーバーレイの下書き](../overlay.md#ウィンドウを並べる移す)を使う。デスクトップの `~/sagyo` 配下を sshfs 越しに開くには `ng-remote`（[sshfs.md](../sshfs.md)）を使う。通常の `ng .` は引き続き使える。

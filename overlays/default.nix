@@ -65,4 +65,15 @@
       });
     });
   })
+
+  # TODO: tinymist が FUSE / ネットワークファイルシステム上のファイルを PollWatcher で監視するようになったら削除する。
+  # 背景: sshfs（FUSE）や 9p / NFS 上では外部ホスト側の書き換えで Linux の inotify が発火しないため、
+  #       RecommendedWatcher のままだとエディタで開いていない #include 先の .typ や図の変更がプレビューに反映されない。
+  #       /proc/self/mountinfo で FUSE 等のマウント上のパスだけ PollWatcher（1 秒周期）に振り分ける。
+  # 参照: https://github.com/Myriad-Dreamin/tinymist/issues/2546
+  (final: prev: {
+    tinymist = prev.tinymist.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./tinymist-poll-watcher.patch ];
+    });
+  })
 ]

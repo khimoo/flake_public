@@ -1,0 +1,353 @@
+diff --git a/crates/tinymist-project/src/watch.rs b/crates/tinymist-project/src/watch.rs
+index f05415f..bb6ba91 100644
+--- a/crates/tinymist-project/src/watch.rs
++++ b/crates/tinymist-project/src/watch.rs
+@@ -9,9 +9,14 @@
+ //! Hopefully, one day a reliable file watching/walking crate appears on
+ //! crates.io, and we can reduce this to trivial glue code.
+ 
+-use std::{collections::HashMap, fmt, path::Path};
++use std::{
++    collections::{HashMap, HashSet},
++    fmt,
++    path::{Path, PathBuf},
++    time::Duration,
++};
+ 
+-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
++use notify::{Config, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+ use tinymist_std::{ImmutPath, error::IgnoreLogging};
+ use tinymist_world::vfs::notify::NotifyDeps;
+ use tokio::sync::mpsc;
+@@ -23,7 +28,6 @@ use tinymist_world::vfs::{
+     system::SystemAccessModel,
+ };
+ 
+-type WatcherPair = (RecommendedWatcher, mpsc::UnboundedReceiver<NotifyEvent>);
+ type NotifyEvent = notify::Result<notify::Event>;
+ type FileEntry = (/* key */ ImmutPath, /* value */ FileSnapshot);
+ 
+@@ -46,9 +50,179 @@ impl NotifyActorAccess for SystemNotifyActorAccess {
+     }
+ }
+ 
++#[derive(Debug)]
++struct SystemWatcher {
++    recommended: Option<RecommendedWatcher>,
++    poll: Option<PollWatcher>,
++    poll_interval: Duration,
++    polled_paths: HashSet<PathBuf>,
++    watcher_tx: mpsc::UnboundedSender<NotifyEvent>,
++    watcher_rx: mpsc::UnboundedReceiver<NotifyEvent>,
++}
++
++impl SystemWatcher {
++    fn new() -> Option<Self> {
++        let (watcher_tx, watcher_rx) = mpsc::unbounded_channel();
++        let tx = watcher_tx.clone();
++        let recommended = log_notify_error(
++            RecommendedWatcher::new(
++                move |event| {
++                    tx.send(event).log_error("failed to send fs notify");
++                },
++                Config::default(),
++            ),
++            "failed to create watcher",
++        );
++        recommended.as_ref()?;
++        Some(Self {
++            recommended,
++            poll: None,
++            poll_interval: Duration::from_secs(1),
++            polled_paths: HashSet::new(),
++            watcher_tx,
++            watcher_rx,
++        })
++    }
++
++    #[cfg(test)]
++    fn new_poll_only(poll_interval: Duration) -> Self {
++        let (watcher_tx, watcher_rx) = mpsc::unbounded_channel();
++        Self {
++            recommended: None,
++            poll: None,
++            poll_interval,
++            polled_paths: HashSet::new(),
++            watcher_tx,
++            watcher_rx,
++        }
++    }
++
++    fn ensure_poll(&mut self) -> notify::Result<&mut PollWatcher> {
++        if self.poll.is_none() {
++            let tx = self.watcher_tx.clone();
++            let cfg = Config::default().with_poll_interval(self.poll_interval);
++            let pw = PollWatcher::new(
++                move |event: NotifyEvent| {
++                    let event = event.map(|mut ev| {
++                        if matches!(
++                            ev.kind,
++                            notify::EventKind::Modify(notify::event::ModifyKind::Metadata(
++                                notify::event::MetadataKind::WriteTime
++                            ))
++                        ) {
++                            ev.kind = notify::EventKind::Modify(notify::event::ModifyKind::Data(
++                                notify::event::DataChange::Any,
++                            ));
++                        }
++                        ev
++                    });
++                    tx.send(event).log_error("failed to send fs poll notify");
++                },
++                cfg,
++            )?;
++            self.poll = Some(pw);
++        }
++        Ok(self.poll.as_mut().expect("poll watcher initialized"))
++    }
++
++    fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
++        if self.recommended.is_none() || should_poll_path(path) {
++            self.ensure_poll()?.watch(path, recursive_mode)?;
++            self.polled_paths.insert(path.to_path_buf());
++            Ok(())
++        } else {
++            self.polled_paths.remove(path);
++            self.recommended
++                .as_mut()
++                .expect("recommended watcher present")
++                .watch(path, recursive_mode)
++        }
++    }
++
++    fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
++        if self.polled_paths.remove(path) {
++            if let Some(poll) = self.poll.as_mut() {
++                poll.unwatch(path)
++            } else {
++                Ok(())
++            }
++        } else if let Some(recommended) = self.recommended.as_mut() {
++            recommended.unwatch(path)
++        } else {
++            Ok(())
++        }
++    }
++}
++
++fn unescape_mount_path(raw: &str) -> String {
++    let bytes = raw.as_bytes();
++    let mut out = Vec::with_capacity(bytes.len());
++    let mut i = 0;
++    while i < bytes.len() {
++        if bytes[i] == b'\\'
++            && i + 3 < bytes.len()
++            && (b'0'..=b'3').contains(&bytes[i + 1])
++            && (b'0'..=b'7').contains(&bytes[i + 2])
++            && (b'0'..=b'7').contains(&bytes[i + 3])
++        {
++            let val = ((bytes[i + 1] - b'0') << 6)
++                | ((bytes[i + 2] - b'0') << 3)
++                | (bytes[i + 3] - b'0');
++            out.push(val);
++            i += 4;
++        } else {
++            out.push(bytes[i]);
++            i += 1;
++        }
++    }
++    String::from_utf8_lossy(&out).into_owned()
++}
++
++fn mountinfo_fstype<'a>(mountinfo: &'a str, resolved: &Path) -> Option<&'a str> {
++    let mut best_len = 0usize;
++    let mut best_fs = None;
++    for line in mountinfo.lines() {
++        let Some((before, after)) = line.split_once(" - ") else {
++            continue;
++        };
++        let Some(raw_mp) = before.split_whitespace().nth(4) else {
++            continue;
++        };
++        let Some(fstype) = after.split_whitespace().next() else {
++            continue;
++        };
++        let mp = unescape_mount_path(raw_mp);
++        if resolved.starts_with(Path::new(&mp)) && mp.len() >= best_len {
++            best_len = mp.len();
++            best_fs = Some(fstype);
++        }
++    }
++    best_fs
++}
++
++fn is_polling_fstype(fs: &str) -> bool {
++    fs == "fuse"
++        || fs.starts_with("fuse.")
++        || matches!(fs, "9p" | "v9fs" | "nfs" | "nfs4" | "cifs" | "smb2" | "smb3")
++}
++
++#[cfg(target_os = "linux")]
++fn should_poll_path(path: &Path) -> bool {
++    let Ok(info) = std::fs::read_to_string("/proc/self/mountinfo") else {
++        return false;
++    };
++    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
++    mountinfo_fstype(&info, &resolved).is_some_and(is_polling_fstype)
++}
++
++#[cfg(not(target_os = "linux"))]
++fn should_poll_path(_path: &Path) -> bool {
++    false
++}
++
+ #[derive(Debug)]
+ enum NotifyWatcher {
+-    System(WatcherPair),
++    System(SystemWatcher),
+     #[cfg(test)]
+     Fake(FakeWatcher),
+ }
+@@ -56,7 +230,7 @@ enum NotifyWatcher {
+ impl NotifyWatcher {
+     async fn recv(&mut self) -> Option<NotifyEvent> {
+         match self {
+-            Self::System((_, watcher_receiver)) => watcher_receiver.recv().await,
++            Self::System(watcher) => watcher.watcher_rx.recv().await,
+             #[cfg(test)]
+             Self::Fake(_) => None,
+         }
+@@ -64,7 +238,7 @@ impl NotifyWatcher {
+ 
+     fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> notify::Result<()> {
+         match self {
+-            Self::System((watcher, _)) => watcher.watch(path, recursive_mode),
++            Self::System(watcher) => watcher.watch(path, recursive_mode),
+             #[cfg(test)]
+             Self::Fake(watcher) => watcher.watch(path),
+         }
+@@ -72,7 +246,7 @@ impl NotifyWatcher {
+ 
+     fn unwatch(&mut self, path: &Path) -> notify::Result<()> {
+         match self {
+-            Self::System((watcher, _)) => watcher.unwatch(path),
++            Self::System(watcher) => watcher.unwatch(path),
+             #[cfg(test)]
+             Self::Fake(watcher) => watcher.unwatch(path),
+         }
+@@ -207,16 +381,6 @@ impl<F: FnMut(FilesystemEvent) + Send + Sync> NotifyActor<F> {
+     /// Create a new actor.
+     pub fn new(interrupted_by_events: F) -> Self {
+         let (undetermined_send, undetermined_recv) = mpsc::unbounded_channel();
+-        let (watcher_tx, watcher_rx) = mpsc::unbounded_channel();
+-        let watcher = log_notify_error(
+-            RecommendedWatcher::new(
+-                move |event| {
+-                    watcher_tx.send(event).log_error("failed to send fs notify");
+-                },
+-                Config::default(),
+-            ),
+-            "failed to create watcher",
+-        );
+ 
+         NotifyActor {
+             inner: Box::new(SystemNotifyActorAccess(SystemAccessModel)),
+@@ -230,7 +394,7 @@ impl<F: FnMut(FilesystemEvent) + Send + Sync> NotifyActor<F> {
+             undetermined_recv,
+ 
+             watched_entries: HashMap::new(),
+-            watcher: watcher.map(|it| NotifyWatcher::System((it, watcher_rx))),
++            watcher: SystemWatcher::new().map(NotifyWatcher::System),
+         }
+     }
+ 
+@@ -2115,4 +2279,89 @@ mod tests {
+             }
+         }
+     }
++
++    #[test]
++    fn mountinfo_fstype_detects_fuse_and_escapes() {
++        let info = "\
++24 1 0:22 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw
++98 24 0:51 / /home/user/mnt/my\\040thesis rw,nosuid,nodev - fuse.sshfs host:/repo rw
++99 24 0:52 / /home/user/mnt2 rw,relatime - btrfs /dev/sda1 rw
++";
++        assert_eq!(
++            mountinfo_fstype(info, Path::new("/home/user/mnt/my thesis/main.typ")),
++            Some("fuse.sshfs")
++        );
++        assert!(is_polling_fstype("fuse.sshfs"));
++        assert!(is_polling_fstype("9p"));
++        assert!(!is_polling_fstype("ext4"));
++        assert!(!is_polling_fstype("btrfs"));
++        assert_eq!(
++            mountinfo_fstype(info, Path::new("/home/user/mnt2/main.typ")),
++            Some("btrfs")
++        );
++        assert_eq!(
++            mountinfo_fstype(info, Path::new("/home/user/local/main.typ")),
++            Some("ext4")
++        );
++    }
++
++    #[tokio::test]
++    async fn poll_watcher_emits_update_on_same_size_mtime_change() {
++        let dir = tempfile::tempdir().expect("tempdir");
++        let file = dir.path().join("chapter.typ");
++        std::fs::write(&file, "v1").expect("write v1");
++
++        let (event_tx, mut event_rx) = mpsc::unbounded_channel();
++        let (inbox_tx, inbox_rx) = mpsc::unbounded_channel();
++        let (undetermined_send, undetermined_recv) = mpsc::unbounded_channel();
++        let actor = NotifyActor {
++            inner: Box::new(SystemNotifyActorAccess(SystemAccessModel)),
++            lifetime: 1,
++            logical_tick: 1,
++            interrupted_by_events: move |ev| {
++                let _ = event_tx.send(ev);
++            },
++            undetermined_send,
++            undetermined_recv,
++            watched_entries: HashMap::new(),
++            watcher: Some(NotifyWatcher::System(SystemWatcher::new_poll_only(
++                Duration::from_millis(100),
++            ))),
++        };
++        let handle = tokio::spawn(actor.run(inbox_rx));
++
++        let dep: ImmutPath = file.as_path().into();
++        inbox_tx
++            .send(NotifyMessage::SyncDependency(Box::new(vec![dep.clone()])))
++            .expect("send sync");
++
++        let first = tokio::time::timeout(Duration::from_secs(3), event_rx.recv())
++            .await
++            .expect("initial sync timeout")
++            .expect("initial sync event");
++        let (first_cs, _) = first.split();
++        assert_eq!(
++            first_cs.inserts[0].1.content().expect("v1 bytes").as_slice(),
++            b"v1"
++        );
++
++        // PollWatcher compares mtime in whole seconds; advance past 1s and keep same byte length.
++        tokio::time::sleep(Duration::from_millis(1150)).await;
++        std::fs::write(&file, "v2").expect("write v2");
++
++        let updated = tokio::time::timeout(Duration::from_secs(3), event_rx.recv())
++            .await
++            .expect("poll update timeout")
++            .expect("poll update event");
++        let (updated_cs, _) = updated.split();
++        assert_eq!(updated_cs.inserts.len(), 1);
++        assert_eq!(updated_cs.inserts[0].0, dep);
++        assert_eq!(
++            updated_cs.inserts[0].1.content().expect("v2 bytes").as_slice(),
++            b"v2"
++        );
++
++        let _ = inbox_tx.send(NotifyMessage::Settle);
++        let _ = handle.await;
++    }
+ }
