@@ -63,7 +63,9 @@ Neovim の pyright にプロジェクト固有の `.venv` を認識させるに�
 kitty などの GUI アプリケーションは WSLg を通じて Windows デスクトップ上にシームレスに表示され、Windows のスタートメニューにも登録されます。kitty はスタートメニューにピン留めしておくと便利です。
 kitty の設定やキーバインドは自宅マシンと共通です（[cli-tools/kitty.md](./cli-tools/kitty.md) 参照）。
 
-日本語入力は Neovim 内で skkeleton を利用して行います。Windows 側の IME は kitty には反映されないため、シェルプロンプトなど Neovim の外部では日本語を入力できない点に注意してください。
+kitty の中の Neovim では skkeleton で日本語を入力します。Windows 側の IME は WSL のアプリには反映されないため、シェルプロンプトなど Neovim の外部では日本語を入力できない点に注意してください。
+
+ng（GUI の Neovim）では、WSL の中で動く fcitx5 と Meltype で日本語を入力します。`ng .` や `$EDITOR`（`ng-edit`、[neovim/ng.md](./neovim/ng.md#ほかのプログラムからエディタとして開く)）は kitty から起動してください。スタートメニューから起動した ng には日本語入力の設定が渡りません。日本語と英数の切り替えは 半角/全角 か、Alt を押したまま ` を押します。日本語が打てなくなったら `systemctl --user restart fcitx5-daemon` を実行してください。
 
 ## この PC に配置してはならないもの
 

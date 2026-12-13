@@ -73,6 +73,14 @@ kitty は Windows 向けの配布物がないので WSL の中で動かし、WSL
 日本語は kitty に IME を入れず、Neovim の skkeleton で入力する。
 WSL に fcitx5-skk を入れる案は退けた。WSLg の Wayland では IME のプロトコルを設定できないので、kitty を X11 で動かして IBus 互換の経路で fcitx5 につなぐことになり、それが会社 PC で動くかを試しながら進めることになる。
 
+ng（GUI の Neovim）では、fcitx5 と Meltype で日本語を入力する（`japanese_input_wslg`）。
+WSLg は Windows の IME を Linux のアプリに渡さない（[microsoft/wslg#9](https://github.com/microsoft/wslg/issues/9)）ので、WSL の中で fcitx5 を動かす。
+WSLg の Weston は text-input-v3 を持たないため、ng が使う SDL3 は Wayland でも D-Bus で fcitx5 につなぐ（SDL 3.4 の `Wayland_StartTextInput`・`SDL_IME_Init`）。kitty はこの経路を持たないので、引き続き skkeleton を使う。
+fcitx5 は X11 だけで動かす。Wayland モジュールは WSLg で接続が切れて fcitx5 ごと落ちるという報告が多く、ng の経路にも要らないため、`Behavior/DisabledAddons` で読み込まない。
+Home Manager の `fcitx5-daemon` は `graphical-session.target` で起動するが WSL はこの target に到達しない（[microsoft/WSL#11945](https://github.com/microsoft/WSL/issues/11945)）。そこで同じユニットを `default.target` でも起動し、linger を有効にして、ターミナルを開く前から動かす。
+起動直後は XWayland がまだ無いことがあるので、`:0` につながるまで待ってから起動する。XWayland が再起動すると fcitx5 は終了コード 0 で終わるので `Restart=always` にする。fcitx5 は画面の構成を起動時にしか読まないので、モニターの構成が変わったら `fcitx5-screen-watch` が fcitx5 を再起動する。
+スタートメニューから起動したアプリは、シェルを経由しないので Home Manager の環境変数（`SDL_IM_MODULE` など）を受け取らない。ng は kitty から起動する。
+
 kitty と端末のフォントだけを入れる機能を新しく作る案も退け、既存の `gui` を使った。
 代償として OBS、Chrome、LibreOffice、Zoom なども入り、ダウンロードと WSL のディスクが数 GB 単位で増える。どれも binary cache から取るので、会社 PC でのビルドは起きない。
 XDG Autostart を使うアプリは `graphical-session.target` に結び付いていて、WSL ではこの target に到達しないので自動起動しない。

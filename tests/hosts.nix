@@ -49,7 +49,16 @@ let
     # 会社 PC でも kitty を使うため、GUI アプリは WSLg で表示する（docs/architecture/wsl.md）。
     assert !(wslUser.xdg.configFile ? "niri/config.kdl");
     assert !wsl.programs.niri.enable;
-    assert !wslUser.i18n.inputMethod.enable;
+    # ng の日本語入力に fcitx5 を X11 だけで動かし、graphical-session.target に頼らずログイン時に起動する（japanese_input_wslg）。
+    assert wslUser.i18n.inputMethod.enable;
+    assert wslUser.i18n.inputMethod.fcitx5.settings.globalOptions."Behavior/DisabledAddons" == {
+      "0" = "wayland";
+      "1" = "waylandim";
+    };
+    assert builtins.elem "default.target" wslUser.systemd.user.services.fcitx5-daemon.Install.WantedBy;
+    assert wslUser.systemd.user.services.fcitx5-daemon.Service.Restart == "always";
+    assert wsl.users.users.nixos.linger;
+    assert wslUser.home.sessionVariables.EDITOR == "ng-edit";
     assert builtins.any (p: (p.pname or "") == "kitty") wslUser.home.packages;
     assert wsl.wsl.startMenuLaunchers;
     assert !(hasLauncher wslUser "agent-sync");

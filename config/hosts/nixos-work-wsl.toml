@@ -10,6 +10,9 @@ name = "nixos"
 purposes = [
   # 仕事
   "programming_without_ai",
+  # ng で編集し、日本語は fcitx5 と Meltype で打つ
+  "gui_editing",
+  "japanese_input_wslg",
   # このマシンが引き受けること
   "etc_nixos_link",
 ]
