@@ -74,7 +74,7 @@ kitty は Windows 向けの配布物がないので WSL の中で動かし、WSL
 WSL に fcitx5-skk を入れる案は退けた。WSLg の Wayland では IME のプロトコルを設定できないので、kitty を X11 で動かして IBus 互換の経路で fcitx5 につなぐことになり、それが会社 PC で動くかを試しながら進めることになる。
 
 kitty と端末のフォントだけを入れる機能を新しく作る案も退け、既存の `gui` を使った。
-代償として OBS、Chrome、IntelliJ、LibreOffice、Zoom なども入り、ダウンロードと WSL のディスクが数 GB 単位で増える。どれも binary cache から取るので、会社 PC でのビルドは起きない。
+代償として OBS、Chrome、LibreOffice、Zoom なども入り、ダウンロードと WSL のディスクが数 GB 単位で増える。どれも binary cache から取るので、会社 PC でのビルドは起きない。
 XDG Autostart を使うアプリは `graphical-session.target` に結び付いていて、WSL ではこの target に到達しないので自動起動しない。
 kitty の remote control はローカルのソケット（`unix:${XDG_RUNTIME_DIR}/kitty.sock`）だけを使うので、自宅への接続経路は増えない。
 描画は mesa のソフトウェア描画のままにし、遅いと感じたら `wsl.useWindowsDriver` で Windows の GPU ドライバーを使う。

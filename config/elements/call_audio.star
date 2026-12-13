@@ -7,7 +7,7 @@ def config(host):
                 "name": "libpipewire-module-echo-cancel",
                 "args": {
                     "library.name": "aec/libspa-aec-webrtc",
-                    "monitor.mode": True,
+                    "monitor.mode": False,
                     "audio.rate": 48000,
                     "aec.args": {
                         "webrtc.gain_control": False,
@@ -24,7 +24,15 @@ def config(host):
                         "node.description": "Echo-Cancel Microphone",
                         "priority.session": 0,
                     },
-                    "sink.props": {"node.name": "echo-cancel-reference"},
+                    "sink.props": {
+                        "node.name": "echo-cancel-sink",
+                        "node.description": "Echo-Cancel Sink",
+                        "priority.session": 0,
+                    },
+                    "playback.props": {
+                        "node.name": "echo-cancel-playback",
+                        "node.linger": True,
+                    },
                 },
             }],
         },

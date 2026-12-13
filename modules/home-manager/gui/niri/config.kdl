@@ -3,6 +3,10 @@ include "generated.kdl"
 
 prefer-no-csd
 
+animations {
+    off
+}
+
 layout {
     gaps 8
     focus-ring {

@@ -32,8 +32,9 @@ def config(host):
         "security.sudo.extraRules": sudo,
         "nixpkgs.config.allowUnfree": True,
         "nix.settings.experimental-features": ["nix-command", "flakes"],
-        # Nix のビルドは、ほかの作業に CPU を譲り、作業していないときだけ全スレッドを使う。
+        # Nix のビルドや転送・GC は、ほかの作業に CPU とディスク I/O を譲る。
         "nix.daemonCPUSchedPolicy": "idle",
+        "nix.daemonIOSchedClass": "idle",
         "nix.gc": {"automatic": True, "dates": "weekly", "options": "--delete-older-than 30d"},
         "nix.settings.auto-optimise-store": True,
         "environment.systemPackages": [inputPkg("home-manager", "home-manager")],
