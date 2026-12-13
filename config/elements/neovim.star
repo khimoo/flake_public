@@ -30,7 +30,15 @@ def user_config(user, dotfiles_mode, incoming):
     packages = []
     lua_packages = []
     data = {}
+    # $EDITOR と $VISUAL。寄与が無ければ nvim、あれば寄与されたコマンド（gui_editing の ng-edit）。
+    editor = "nvim"
+    editor_from = None
     for w in incoming:
+        if "editor" in w.value:
+            if editor_from:
+                fail("neovim: two writers set editor: " + editor_from + ", " + w.source)
+            editor = w.value["editor"]
+            editor_from = w.source
         name = w.value.get("feature")
         if name:
             features.append(name)
@@ -48,7 +56,10 @@ def user_config(user, dotfiles_mode, incoming):
     return {"home": {
         "programs.neovim.enable": True,
         "programs.neovim.vimAlias": True,
-        "programs.neovim.defaultEditor": True,
+        # defaultEditor は EDITOR と VISUAL を nvim に固定するので使わず、ここで決めた editor を入れる。
+        "programs.neovim.defaultEditor": False,
+        "home.sessionVariables.EDITOR": editor,
+        "home.sessionVariables.VISUAL": editor,
         "programs.neovim.withNodeJs": True,
         # home.stateVersion が 26.05 未満のあいだ、Home Manager は従来の既定（true）を使うので明示する。
         "programs.neovim.withRuby": False,

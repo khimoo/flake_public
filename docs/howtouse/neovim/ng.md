@@ -20,6 +20,10 @@ Meltype はローマ字を打つだけで英語と日本語を見分け、Mozc �
 
 ng の `y` / `p` は OS クリップボード（Wayland は wl-clipboard、X11 は xclip）につながる。外部から貼り付けるときは Ctrl+Shift+V も使える。
 
+## ほかのプログラムからエディタとして開く
+
+`gui_editing` を選んだホストでは `$EDITOR` と `$VISUAL` が `ng-edit` になり、git のコミットメッセージや Claude Code・agy の Ctrl+G も ng のウィンドウで開く。ウィンドウを閉じると呼び出し元に戻る。SSH 越しや仮想コンソールなど Wayland の画面が無いときは、端末の nvim（日本語は skkeleton）で開く。設定は [gui_editing.star](../../../config/elements/gui_editing.star) と `modules/home-manager/dev/ng-edit/ng-edit.sh`。
+
 ## 下書きと遠隔編集
 
 Niri で下書きを開くには[オーバーレイの下書き](../overlay.md#ウィンドウを並べる移す)を使う。デスクトップの `~/sagyo` 配下を sshfs 越しに開くには `ng-remote`（[sshfs.md](../sshfs.md)）を使う。通常の `ng .` は引き続き使える。
