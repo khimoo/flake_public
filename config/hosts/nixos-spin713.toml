@@ -35,6 +35,7 @@ purposes = [
   "restore_desktop_session",
   "use_aiboard",
   "use_xsaved",
+  "use_agx",
   "gh_oneshot_token",
   "gemini_decisions",
   # 生活管理
