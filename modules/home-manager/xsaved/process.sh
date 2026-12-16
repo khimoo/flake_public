@@ -1,5 +1,3 @@
-# frames は何日も GPU のロックを持つので、止めないと新しいツイートの計算が待ち続ける。
-systemctl --user stop xsaved-frames.service
 status=0
 xsaved embed text || status=1
 xsaved ocr || status=1
@@ -7,7 +5,6 @@ xsaved embed images || status=1
 xsaved tag || status=1
 xsaved tag-names || status=1
 xsaved embed text || status=1
-systemctl --user start --no-block xsaved-frames.service
 # 検索語の埋め込みとバックアップに使うので、計算で取得したモデルをサーバーへ送る。
 xsaved-publish --hub || status=1
 

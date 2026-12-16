@@ -24,6 +24,19 @@ let
   );
 in
 {
+  gpu-queue =
+    (pkgs.runCommand "gpu-queue-tests" {
+      nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ps.ruamel-yaml ])) ];
+    } ''
+      export HOME="$TMPDIR/home"
+      mkdir -p "$HOME" packages
+      cp -r ${../../packages/gpu-queue} packages/gpu-queue
+      cp -r ${../../packages/plamo-translate} packages/plamo-translate
+      python3 -B -m unittest discover -s packages/gpu-queue -v
+      python3 -B -m unittest discover -s packages/plamo-translate/tests -v
+      touch "$out"
+    '') // { elements = [ "gpu_queue" "translate_hermes" ]; };
+
   xsaved-contracts =
     (lib.lazyDerivation {
       derivation = (
@@ -33,9 +46,8 @@ in
         assert !(serverUser.systemd.user.services ? xsaved-sync);
         assert !(serverUser.systemd.user.services ? xsaved-process);
         assert !(serverUser.systemd.user.timers ? xsaved-process);
-        assert !(builtins.elem "f /run/xsaved-gpu.lock 0644 root root -" server.systemd.tmpfiles.rules);
+        assert !(serverUser.systemd.user.services ? gpu-queue);
         assert serverUser.systemd.user.services.xsaved-web-server.Install.WantedBy == [ "default.target" ];
-        assert !(lib.hasInfix "XSAVED_NO_GPU_LOCK" (builtins.toJSON (serverUser.systemd.user.services.xsaved-web-server.Service.Environment or [ ])));
         assert lib.hasInfix "--preload" (
           builtins.concatStringsSep " " serverUser.systemd.user.services.xsaved-web-server.Service.ExecStart
         );
@@ -54,7 +66,8 @@ in
           server.services.caddy.virtualHosts."http://xsaved.home.arpa:8780".extraConfig;
         # 取得と計算の側は、DB を持たず、ssh で転送したソケットにつなぐ。転送の準備ができるまで待ってから動く。
         assert !collector.services.postgresql.enable;
-        assert builtins.elem "f /run/xsaved-gpu.lock 0644 root root -" collector.systemd.tmpfiles.rules;
+        assert collectorUser.systemd.user.services ? gpu-queue;
+        assert collectorUser.systemd.user.timers ? xsaved-frames;
         assert collectorUser.systemd.user.services.xsaved-db-tunnel.Install.WantedBy == [ "default.target" ];
         assert lib.hasInfix "-L %t/xsaved-db/.s.PGSQL.5432:/run/postgresql/.s.PGSQL.5432 xsaved-server" (
           builtins.concatStringsSep " " collectorUser.systemd.user.services.xsaved-db-tunnel.Service.ExecStart
@@ -105,11 +118,10 @@ in
               server_run=$(env_run ${package serverUser "xsaved-env"})
               grep -qF 'XSAVED_ML_EXTRA=ml-cpu' "$server_run"
               grep -qF "XSAVED_DATABASE_URL='host=/run/postgresql dbname=xsaved_alice'" "$server_run"
-              ! grep -q 'XSAVED_PUBLISH\|XSAVED_GPU_LOCK' "$server_run"
+              ! grep -q 'XSAVED_PUBLISH' "$server_run"
               grep -qF 'XSAVED_ROLE=server' ${package serverUser "xsaved"}/bin/xsaved
               collector_run=$(env_run ${package collectorUser "xsaved-env"})
               grep -qF "XSAVED_DATABASE_URL=\"host=\''${XDG_RUNTIME_DIR:?}/\"'xsaved-db dbname=xsaved'" "$collector_run"
-              grep -q "XSAVED_GPU_LOCK='\\?/run/xsaved-gpu.lock" "$collector_run"
               grep -q "XSAVED_UNPUBLISH='/nix/store/[^ ]*/bin/xsaved-publish --remove'" "$collector_run"
               grep -qF 'XSAVED_ROLE=collect' ${package collectorUser "xsaved"}/bin/xsaved
               # FHS 環境の中には /etc/ssh がないので、接続先の設定を ssh -F で渡す。
@@ -128,6 +140,7 @@ in
       elements = [
         "checkout"
         "collect_xsaved"
+        "gpu_queue"
         "failure_notify"
         "machine_base"
         "connect_ssh"

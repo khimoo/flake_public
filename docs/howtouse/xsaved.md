@@ -114,7 +114,7 @@ nixos-desktop の `xsaved` は、DB に書く前に取得したファイルを n
 公開リポジトリに `d6e9fb9` が反映されたら、[flake.nix](../../flake.nix) の `inputs.xsaved.url` を `github:khimoo/xsaved` に差し替えます。検証用 URL は nixos-desktop のローカル Git に依存します。
 
 1. `nix flake update xsaved` を実行し、`flake.lock` を確認します。両ホストの世代は同じ lock ファイルからビルドします。ローカル Git を使う間は nixos-desktop で両方の世代をビルドし、nixos-oci へビルド済みの世代を転送します。
-2. nixos-desktop で `xsaved-sync.timer` と `xsaved-process.timer` を止めます。実行中の取得や計算が終わるまで待ち、`xsaved-frames.service` を止めます。更新が終わるまで手動の取得や書き込みも控えます。
+2. nixos-desktop で `xsaved-sync.timer`、`xsaved-process.timer`、`xsaved-frames.timer` を止めます。実行中の取得や計算が終わるまで待ち、`xsaved-frames.service` を止めます。更新が終わるまで手動の取得や書き込みも控えます。
 3. nixos-oci で `systemctl --user start xsaved-backup.service` を実行します。成功を確認してから `xsaved-web-server.service` を止めます。
 4. 両ホストで新しい世代を適用します。nixos-desktop で `xsaved migrate` を実行し、成功を確認します。取得と計算のサービスも起動時に migrate を実行します。
 5. nixos-desktop でタイマーと、更新前に動いていた frames を再開します。nixos-oci で検索サーバーを再開します。
@@ -154,10 +154,10 @@ Web サーバーのポートは nixos-oci の `[users.xsaved]` の `web_port` �
 |-------|------|------|-------------|
 | `xsaved-sync` | nixos-desktop | 起動の 5 分後、その後 1 時間ごと | `xsaved sync`（いいね・ブックマーク欄、返信先や引用元の取得と登録） |
 | `xsaved-process` | nixos-desktop | 起動の 15 分後、その後 1 時間ごと | `xsaved embed text` → `ocr` → `embed images` → `tag` → `tag-names` → `embed text`、モデルの送信、バックアップの新しさの確認 |
+| `xsaved-frames` | nixos-desktop | 起動の 20 分後、その後は処理終了の 1 時間後 | 動画の埋め込みとタグ付け |
 | `xsaved-backup` | nixos-oci | 毎日 6:00 | 写しのポストとデータベースを restic で同期（後述の「バックアップ」参照） |
 
 nixos-desktop のユニットは、DB への転送（`xsaved-db-tunnel`）の準備ができるまで最大 2 分待ってから動きます。
-`xsaved-process` は開始時にまず `xsaved-frames` を停止し、一連の処理が完了した後に再起動します。計算する対象がなければモデルを読み込まないので、毎時でも空振りの実行は数十秒で終わります。
 `xsaved-frames` は、動画から抽出したフレームを 8 秒、4 秒、2 秒、1 秒間隔の順で段階的に埋め込み・タグ付けし、全フレームの処理が完了すると終了します。
 新しい動画は、古い動画の細かい間隔での計算よりも優先して処理されます。
 初回実行時はすべての動画を対象に計算するため、中断しなければ完了までに数日を要します。
@@ -178,12 +178,8 @@ xsaved status
 GPU を使用する他のアプリケーションと競合した場合は、途中で停止しても問題ありません。
 OCR や埋め込み計算は 1 件ごとに進捗が記録されるため、次回実行時は中断した箇所から再開されます。
 
-ゲームなどで GPU を空けたいときは、`xsaved-process.timer` と `xsaved-frames` の両方を止めます。`xsaved-frames` だけを止めても、次の毎時の `xsaved-process` が終わるときに起動し直します。計算済みのフレームは保持されます。
-
-```bash
-systemctl --user stop xsaved-process.timer xsaved-process xsaved-frames
-systemctl --user start xsaved-process.timer   # 再開する。次の xsaved-process が終わると xsaved-frames も動く
-```
+Steam のゲーム、Prism Launcher で起動した Minecraft、Blender、GameMode を検出すると、GPU キューが計算を中断します。ゲームごとの起動オプションは不要です。終了後に自動で再開します。
+手動の `xsaved frames --limit 10` など、件数を指定した処理と `mimikopi-env` は中断時に終了します。必要ならもう一度実行してください。
 
 ## バックアップ
 
@@ -214,9 +210,9 @@ nix shell nixpkgs#restic nixpkgs#rclone -c restic snapshots
 nixos-desktop の `@xsaved` だけが壊れたときは、nixos-oci の写しから戻します。
 
 ```bash
-systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-sync xsaved-process xsaved-frames
+systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-frames.timer xsaved-sync xsaved-process xsaved-frames
 rsync -a oci-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
-systemctl --user start xsaved-sync.timer xsaved-process.timer
+systemctl --user start xsaved-sync.timer xsaved-process.timer xsaved-frames.timer
 ```
 
 nixos-oci の DB まで失われたときは、nixos-oci で restic から戻し、空のデータベースへダンプを読み込みます。
@@ -225,7 +221,7 @@ nixos-oci の DB まで失われたときは、nixos-oci で restic から戻し
 
 ```bash
 # nixos-desktop
-systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-sync xsaved-process xsaved-frames
+systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-frames.timer xsaved-sync xsaved-process xsaved-frames
 # nixos-oci（上の restic の環境変数を設定したうえで）
 systemctl --user stop xsaved-backup.timer xsaved-web-server
 nix shell nixpkgs#restic nixpkgs#rclone -c restic restore latest --target /
@@ -233,7 +229,7 @@ psql -h /run/postgresql -d xsaved -c 'DROP OWNED BY CURRENT_USER'
 psql -h /run/postgresql -d xsaved -f ~/.local/share/xsaved/backup/xsaved.sql
 systemctl --user start xsaved-backup.timer xsaved-web-server
 # nixos-desktop
-systemctl --user start xsaved-sync.timer xsaved-process.timer
+systemctl --user start xsaved-sync.timer xsaved-process.timer xsaved-frames.timer
 ```
 
 リストア時に拡張機能へのコメント付与（`COMMENT ON EXTENSION`）に関する 2 行で `must be owner of extension` エラーが出力されますが、データの整合性に影響はありません。
@@ -264,5 +260,4 @@ xsaved-env: /home/pomu/.local/share/xsaved がマウントされていません�
 
 `registered media files are missing or changed` で止まった場合は、nixos-desktop の登録済みのメディアが欠けたか変わっています。エラーに表示される `rsync` のコマンドで nixos-oci の写しから戻してください。
 
-`xsaved embed` 実行時に `waiting for the GPU lock /run/xsaved-gpu.lock` と表示されて停止している場合は、他の `xsaved embed` プロセス（毎時の `xsaved-process` や別ユーザーによる実行）の完了を待機しています。
-`systemctl --user status xsaved-process xsaved-frames` で、計算がバックグラウンドで動作していないか確認してください。
+計算が進まないときは `systemctl --user status gpu-queue xsaved-process xsaved-frames` と `journalctl --user -u gpu-queue` で確認します。

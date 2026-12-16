@@ -4,7 +4,6 @@
 requires = ["find_home_server"]
 needs = ["nixos_system", "rocm_compute"]
 
-_GPU_LOCK = "/run/xsaved-gpu.lock"
 # $XDG_RUNTIME_DIR の下の、転送したソケットを置くディレクトリ。
 _SOCKET_DIR = "xsaved-db"
 # ssh -F の設定ファイルで使う接続名。
@@ -18,10 +17,7 @@ def _server(xsaved_base, machines, find_home_server):
     values = users[0].get("xsaved", {}) if users else {}
     return service, values.get("database", xsaved_base.default_database)
 
-def config():
-    return {"nixos": {"systemd.tmpfiles.rules": ["f " + _GPU_LOCK + " 0644 root root -"]}}
-
-def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_notify):
+def user_config(gpu_queue, xsaved_base, machines, find_home_server, lan_ssh_key, failure_notify):
     service, database = _server(xsaved_base, machines, find_home_server)
     # xsaved は FHS 環境の中で XSAVED_PUBLISH を実行し、そこには /etc/ssh がないので、connect_ssh の Host ブロックが読まれない。
     ssh_config = file("xsaved-ssh-config", "Host " + _SERVER + "\n  HostName " + service["host"] + "\n  User " + service["account"] +
@@ -41,12 +37,11 @@ def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_no
     args.update({
         "database": database,
         "databaseRuntimeDir": _SOCKET_DIR,
-        "gpuLock": _GPU_LOCK,
         "publish": publish_exe,
         "unpublish": concat(publish_exe, " --remove"),
     })
     env = repoPkgWith("packages/xsaved-env", args)
-    cli = shellAppEnv("xsaved", [env, pkg("util-linux")], {
+    cli = shellAppEnv("xsaved", [env, gpu_queue.cli, pkg("util-linux")], {
         "XSAVED_PROJECT_DIR": xsaved_base.project_dir,
         "XSAVED_ML_EXTRA": xsaved_base.ml_extra,
         "XSAVED_ROLE": "collect",
@@ -97,6 +92,11 @@ def user_config(xsaved_base, machines, find_home_server, lan_ssh_key, failure_no
     home["systemd.user.timers.xsaved-process"] = {
         "Unit": {"Description": "OCR と埋め込みを毎時計算する"},
         "Timer": {"OnBootSec": "15min", "OnUnitActiveSec": "1h"},
+        "Install": {"WantedBy": ["timers.target"]},
+    }
+    home["systemd.user.timers.xsaved-frames"] = {
+        "Unit": {"Description": "動画の未処理フレームを計算する"},
+        "Timer": {"OnBootSec": "20min", "OnUnitInactiveSec": "1h"},
         "Install": {"WantedBy": ["timers.target"]},
     }
     return {"home": home}

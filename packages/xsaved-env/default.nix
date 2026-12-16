@@ -16,8 +16,6 @@
   unpublish ? null,
   # dataDir が nofail でマウントする subvol のときだけ、マウントを確かめる。
   checkMount ? true,
-  # GPU を使う計算を、ほかの実行と順番にするためのロックファイル（ホストで共有する）。
-  gpuLock ? null,
   hsaOverrideGfxVersion ? null,
   mlExtra ? "ml",
 }:
@@ -66,7 +64,6 @@ buildFHSEnv {
     ${lib.optionalString (unpublish != null) "export XSAVED_UNPUBLISH=${lib.escapeShellArg unpublish}"}
     export XSAVED_GALLERY_DL=${lib.escapeShellArg (lib.getExe gallery-dl)}
     export XSAVED_ML_EXTRA=${lib.escapeShellArg mlExtra}
-    ${lib.optionalString (gpuLock != null) "export XSAVED_GPU_LOCK=${lib.escapeShellArg gpuLock}"}
     # アカウント名は公開リポジトリに書かないので、データディレクトリのファイルから読む。
     if [ -z "''${XSAVED_X_USER:-}" ] && [ -r ${lib.escapeShellArg "${dataDir}/x-user"} ]; then
       XSAVED_X_USER=$(< ${lib.escapeShellArg "${dataDir}/x-user"})

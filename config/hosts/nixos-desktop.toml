@@ -45,6 +45,7 @@ purposes = [
   "use_aiboard",
   "use_xsaved",
   "collect_xsaved",
+  "translate_hermes",
   "xsaved_data",
   "gh_oneshot_token",
   "gemini_decisions",

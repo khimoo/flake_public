@@ -20,6 +20,9 @@ in
         else
           assert desktop.programs.steam.enable;
           assert desktop.programs.gamemode.enable;
+          assert desktop.home-manager.users.pomu.systemd.user.services.gpu-queue.Service.KillMode == "control-group";
+          assert desktop.home-manager.users.pomu.home.file ? ".hermes/plugins/plamo-translate";
+          assert desktop.home-manager.users.pomu.home.activation ? plamoTranslate;
           assert desktop.programs.gamescope.enable;
           assert desktop.programs.gamescope.capSysNice;
           assert desktop.programs.gamescope.enableWsi;
@@ -41,6 +44,8 @@ in
     // {
       elements = [
         "gamemode"
+        "gpu_queue"
+        "translate_hermes"
         "steam"
       ];
       hosts = [ "nixos-desktop" ];

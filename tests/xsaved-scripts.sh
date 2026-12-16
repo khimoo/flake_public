@@ -70,6 +70,15 @@ run --hub
 [ -f "$work/remote/.local/share/xsaved/huggingface/hub/models--x/w" ] || fail "hub was not sent"
 
 # xsaved.sh: サーバーは読むサブコマンドだけを実行し、手元は取得と登録のサブコマンドだけを排他にする。
+stub gpu-queue <<'EOF'
+echo "queue $1" >>"$FAKE_LOG"
+if [[ -e $FAKE_LOG.again ]]; then
+  rm "$FAKE_LOG.again"
+  exit 75
+fi
+shift
+exec "$@"
+EOF
 stub xsaved-env <<'EOF'
 exec "$@"
 EOF
@@ -109,4 +118,12 @@ for sub in migrate embed ocr tag tag-names frames status; do
   wrap collect "$sub"
   ! grep -q '^lock' "$FAKE_LOG" || fail "collect $sub took the lock"
 done
+touch "$FAKE_LOG.again"
+wrap collect frames
+[[ $(grep -cx "queue batch" "$FAKE_LOG") == 2 ]] || fail "frames did not requeue"
+[[ $(grep -c "^uv " "$FAKE_LOG") == 1 ]] || fail "repeated uv setup"
+grep -q "frames --chunk 24" "$FAKE_LOG" || fail "frames unbounded"
+wrap collect tag --limit=3
+grep -qx "queue run" "$FAKE_LOG" || fail "manual tag bypassed GPU queue"
+grep -q "tag --limit=3$" "$FAKE_LOG" || fail "manual limit changed"
 echo "xsaved scripts passed"
