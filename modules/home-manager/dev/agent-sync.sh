@@ -16,9 +16,45 @@ warn() {
   echo "agent-sync: $*" >&2
 }
 
+# 引数のパスか、ホームまでのその祖先にリンクがあれば警告して失敗する。リンク先（設定 repo など）へ書かないために使う。
+no_linked_ancestor() {
+  local dir=$1 ok=0
+  while [ "$dir" != "$home_dir" ] && [ "$dir" != / ]; do
+    if [ -L "$dir" ]; then
+      warn "$dir がリンクなので、その下を読み書きしない。実体にしてから agent-sync を実行し直す"
+      ok=1
+    fi
+    dir=$(dirname "$dir")
+  done
+  return "$ok"
+}
+
+# ~/.claude/skills はここへのリンク。設定 repo の個人スキルと、t3code が入れる pstack-t3 のカタログを並べる。
+# 前の世代の ~/.claude/skills（設定 repo へのリンク）を経由して書かないよう、このパスへ直接書く。
+# 状態（張ったリンクの記録、Claude Code の設定で管理するキー）も、リンクを経由して読み書きしない。
+skill_record="$state_dir/claude-skill-links"
+state_ok=1
+no_linked_ancestor "$state_dir" || state_ok=0
+skills_ok=$state_ok
+no_linked_ancestor "$claude_skills_dir" || skills_ok=0
+if [ -L "$skill_record" ]; then
+  warn "$skill_record がリンクなので、個人スキルを並べない"
+  skills_ok=0
+fi
+if [ -e "$skill_record" ] && [ ! -f "$skill_record" ]; then
+  warn "$skill_record がファイルではないので、個人スキルを並べない"
+  skills_ok=0
+fi
+if [ "$skills_ok" = 0 ] || [ "$state_ok" = 0 ]; then
+  status=1
+fi
+if [ "$skills_ok" = 1 ] && [ "$dry_run" = 0 ]; then
+  mkdir -p "$claude_skills_dir"
+fi
+
 if [ ! -d "$root" ]; then
   warn "$root がない。clone-repos で clone すると、次の実行から反映する"
-  exit 0
+  exit "$status"
 fi
 
 # 書き込みは同じディレクトリの一時ファイルから mv する。途中で止まっても古いか新しいかのどちらかが残る。
@@ -114,7 +150,75 @@ for link in "$codex_dir"/*.config.toml; do
   fi
 done
 
+# ---- Claude Code の個人スキル ----
+# 設定 repo の shared/skills/<名前> へのリンクを1つずつ張る。自分で張ったリンクの名前だけを記録し、消すのは
+# 記録にあり、今も同じ先を指していて、その先が消えたリンクだけにする。手で作ったリンクや利用者が置き換えた項目、
+# カタログのリンク、Claude が直に作ったスキルには触らない。
+skills_src="$root/shared/skills"
+if [ "$skills_ok" = 1 ]; then
+  declare -A recorded=() owned=()
+  if [ -f "$skill_record" ]; then
+    while IFS= read -r name; do
+      if valid_name "$name"; then
+        recorded[$name]=1
+      fi
+    done < "$skill_record"
+  fi
+  for skill in "$skills_src"/*/; do
+    [ -d "$skill" ] || continue
+    skill=${skill%/}
+    name=$(basename "$skill")
+    if ! valid_name "$name"; then
+      warn "$skill: 名前に使えない文字があるので飛ばす"
+      continue
+    fi
+    entry="$claude_skills_dir/$name"
+    if [ "$(readlink "$entry" 2> /dev/null)" = "$skill" ]; then
+      if [ -n "${recorded[$name]+x}" ]; then
+        owned[$name]=1
+      fi
+      continue
+    fi
+    if [ -e "$entry" ] || [ -L "$entry" ]; then
+      warn "$entry: すでにほかのものがあるので、$skill を張らない"
+      continue
+    fi
+    say "$entry を $skill へ張る"
+    if [ "$dry_run" = 1 ]; then
+      owned[$name]=1
+    # -T: 確かめた後に同じ名前でディレクトリへのリンクが置かれても、その中には張らずに失敗する。
+    elif ln -s -T -- "$skill" "$entry"; then
+      owned[$name]=1
+    else
+      warn "$entry を張れなかった"
+      status=1
+    fi
+  done
+  for name in "${!recorded[@]}"; do
+    if [ -n "${owned[$name]+x}" ]; then
+      continue
+    fi
+    entry="$claude_skills_dir/$name"
+    if [ "$(readlink "$entry" 2> /dev/null)" = "$skills_src/$name" ] && [ ! -e "$entry" ]; then
+      say "$entry を消す"
+      if [ "$dry_run" = 0 ]; then
+        rm -f -- "$entry"
+      fi
+    fi
+  done
+  if [ "$dry_run" = 0 ]; then
+    for name in "${!owned[@]}"; do
+      echo "$name"
+    done | sort | replace_file "$skill_record" 600
+  fi
+fi
+
 # ---- Claude Code のユーザー設定 ----
+# 管理するキーの記録は state_dir にある。リンクの先の記録で設定を消さないよう、ここで終える。
+if [ "$state_ok" = 0 ]; then
+  warn "$state_dir を読み書きできないので、Claude Code の設定は変えない"
+  exit "$status"
+fi
 source_file="$root/claude/settings.json"
 keys_file="$state_dir/claude-managed-paths.json"
 applied_file="$state_dir/claude-applied.json"

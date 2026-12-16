@@ -1,7 +1,7 @@
 # エージェント設定の設計
 
 使い方: [エージェント設定](../howtouse/agent-config.md)
-実装: [codex_policy.star](../../config/elements/codex_policy.star)、[agent_links.star](../../config/elements/agent_links.star)、[agent_sync.star](../../config/elements/agent_sync.star)、[同期スクリプト](../../modules/home-manager/dev/agent-sync.sh)
+実装: [codex_policy.star](../../config/elements/codex_policy.star)、[agent_links.star](../../config/elements/agent_links.star)、[agent_sync.star](../../config/elements/agent_sync.star)、[同期スクリプト](../../modules/home-manager/dev/agent-sync.sh)、[pstack-t3 のカタログ](../../modules/home-manager/pstack-t3-catalog.nix)
 
 ## 設定 repo の clone へ out-of-store symlink する
 
@@ -22,6 +22,27 @@ flake_public が設定 repo について知るのは、`shared/`、`claude/`、`
 - Claude Code は `AGENTS.md` を読まない。そこで `claude/CLAUDE.md` の先頭で `@../shared/AGENTS.md` を import し、Codex の `~/.codex/AGENTS.md` と同じファイルを読ませる。`@import` の相対パスは、symlink の置き場所ではなく実体のディレクトリを基準に解決される（2026-09-12 に、symlink にした `CLAUDE.md` の両方の候補に別の印を置いて `claude -p` で確かめた）
 - Codex 0.153 は `~/.agents/skills/` から Claude Code と同じ形式の `SKILL.md` を読む。`~/.agents/skills` は `codex/skills/` に向け、共有の skill へはそこから相対リンクを張る。Codex 専用の skill は Claude からは見えない
 - 共通の指示を repo の直下に置かないのは、Codex が cwd から上の `AGENTS.md` を project の指示としても読むため。直下に置くと、設定 repo を編集するセッションで global と project が同じファイルになる。直下の `AGENTS.md` と `CLAUDE.md` は repo の保守用に使う
+
+## スキルは個人スキルと固定版のカタログを並べて読ませる
+
+スキルの出どころは2つある。個人スキルの編集元は設定 repo の `shared/skills/`、pstack-t3 の全スキルの供給元は flake_public が固定した入力である。クライアントには両方を合わせて見せる。
+
+- Claude Code 2.1.337 が名前空間なしでユーザー単位に読むスキルの置き場は `$CLAUDE_CONFIG_DIR/skills`（既定は `~/.claude/skills`）だけである。ほかはプロジェクトの `.claude/skills`、`--add-dir` で足したディレクトリ、プラグインになる（2026-12-16 にバイナリの文字列で確かめた）。プラグインのスキルには `<プラグイン>:` の名前空間が付く（公式文書による。実機では確かめていない）ので、`/poteto-mode` のような名前のまま使えない
+- そこで `~/.claude/skills` を設定 repo ではなく `~/.local/share/agent-skills/claude`（実体のディレクトリ）に向ける。`agent-sync` が `shared/skills/<名前>` へのリンクを1つずつ張り、t3code を選んだユーザーには Home Manager がカタログのリンクを1つずつ張る。個人スキルのリンクは repo を直接指すので、ライブ編集はこれまでどおり効く。`shared/skills/synced` も1つの項目として張る
+- Codex 0.172.0 は `~/.agents/skills` のほかに `$CODEX_HOME/skills`（`~/.codex/skills`）も読む（ソース名 `codex-home-skills`）。個人スキルの `~/.agents/skills` は設定 repo へのリンクのまま残し、カタログは `~/.codex/skills` に置く
+- 置き場は store のリンクと設定 repo のリンクが混ざるが、どちらも項目ごとのリンクなので、設定 repo の中に store パスを作らない。前の世代の `~/.claude/skills`（設定 repo へのリンク）を経由して書かないよう、`agent-sync` と Home Manager は新しい置き場のパスへ直接書く
+- 名前が重なる項目は奪わない。`agent-sync` は、すでに何かがある名前には張らずに警告する。所有は自分で張ったリンクの名前の記録（`~/.local/state/agent-sync/claude-skill-links`）で判断し、記録にあり、今も `shared/skills/<同じ名前>` を指していて、その先が消えたリンクだけを消す。リンクの形が同じでも、記録にないもの（手で作ったもの）は消さない。利用者が置き換えた名前は、記録から外して以後は触らない
+- `machine_base` が `backupFileExtension` を設定しているので、Home Manager は管理していない項目を `.bak` に退避して上書きする。そこで `checkLinkTargets` の前の activation（`homeFileGuard`、`modules/home-manager/home-file-guard.nix`）で、利用者のものがありうる target を調べる。`agent_sync` を使うユーザー全員の `~/.claude/skills` と、t3code を選んだユーザーのカタログの各項目が対象である。置き換えてよいのは、旧世代か、activation を再試行している新世代の `home-files` で同じ target を指すリンク（`$(readlink -e "$oldGenPath/home-files")/<target>` など）だけで、それ以外の実体やリンクがあれば switch を止める。Home Manager の `linkGeneration` がこの形でリンクを張る（固定版の `modules/files.nix`、`oldGenPath` と `newGenPath` は `modules/lib-bash/activation-init.sh`）。初回は旧世代がないので、何かあれば止まる。`/nix/store/*-home-manager-files/*` の形だけで判断すると、別の target を指す Home Manager のリンクや以前の `install.py` のリンクまで置き換えてしまう
+- target の祖先（`.claude`、`.local`、`.local/share`、`.codex` など）か、`agent-sync` の置き場や状態（`~/.local/state/agent-sync` と `claude-skill-links`）までの経路にリンクがあると、リンク先（設定 repo など）を読み書きしてしまう。どちらもその場合は止める。`agent-sync` は、置き場の経路なら個人スキルの部分を、状態の経路なら個人スキルと Claude Code の設定の部分を飛ばして失敗する
+- `agent-sync` は、確かめた後に同じ名前が置かれる競合に備えて `ln -sT` でリンクを張る。同じ名前でディレクトリへのリンクが置かれていても、その中には張らずに失敗し、記録にも入れない。記録は1行ずつ読み、glob として展開しない
+- Claude が `~/.claude/skills/<新しい名前>` に直接作ったスキルは、そのホストの新しい置き場に残り、設定 repo には入らない。ユーザーはこれをそのホストに残ってよいものとした。ほかのホストと共有したいスキルは、従来の手順どおり `shared/skills/` に足し、`agent-sync` が反映する
+- pstack-t3 の `install.py` のユーザー導入は使わない。`~/.claude/skills` と `~/.agents/skills` の中にリンクを張るので、設定 repo の中に store パスができる
+
+退けた案と理由:
+
+- `~/.claude/skills` を設定 repo へのリンクのまま、カタログを中に張る: 設定 repo に store パスのリンクができ、他のホストや更新で壊れる
+- pstack-t3 を Claude Code のプラグインにする: スキル名に名前空間が付き、端末と常駐サービスの両方に環境変数が要る
+- Home Manager の `recursive` でカタログをファイルごとに張る: 項目が 847 個になり、スキルの単位でなくファイルの単位で管理することになる
 
 ## アプリが書き込むファイルは張らない
 

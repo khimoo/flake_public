@@ -1,7 +1,7 @@
 # エージェント設定（Claude Code / Codex）
 
 Claude Code と Codex のユーザー設定（共通の指示、スキル、Claude の settings / output style、Codex の実行ポリシーなど）は、専用の設定リポジトリ（`agents-private`）で一元管理しています。
-`~/.claude/`、`~/.codex/`、`~/.agents/`、`~/.hermes/skills/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。
+`~/.claude/`、`~/.codex/`、`~/.agents/`、`~/.hermes/skills/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。Claude Code のスキルだけは、個人スキルと pstack-t3 のカタログを並べた `~/.local/share/agent-skills/claude` を経由します（[スキルの置き場](#スキルの置き場)）。
 
 設計: [エージェント設定の設計](../architecture/agent-config.md)
 
@@ -13,7 +13,7 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
 <agentConfigRoot>/
 ├── shared/
 │   ├── AGENTS.md             # 全プロジェクト共通の指示。Codex は ~/.codex/AGENTS.md として参照し、Claude は claude/CLAUDE.md 内の @import で読み込む
-│   └── skills/<name>/        # 共通スキル（~/.claude/skills に反映）
+│   └── skills/<name>/        # 共通スキル（agent-sync が ~/.claude/skills の向け先に1つずつリンク）
 ├── claude/
 │   ├── CLAUDE.md             # ~/.claude/CLAUDE.md。冒頭で @../shared/AGENTS.md をインポート
 │   ├── settings.json         # 全体方針。agent-sync が ~/.claude/settings.json へ同期
@@ -31,7 +31,7 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
 
 - **共通指示と個別指示**: 両エージェント共通の指示は `shared/AGENTS.md` に、Claude Code 固有の指示は `claude/CLAUDE.md` の import 文より下に記述します。
 - **スキルの共有**: 共通スキルを Codex でも利用する場合は、`codex/skills/<name>` から `../../shared/skills/<name>` への相対シンボリックリンクを作成します。
-- **各種リソースの作成場所**: スキル、エージェント、カスタムコマンド、output style は `~/.claude/` 配下ではなく設定リポジトリ側に作成してください。カテゴリ別ディレクトリがシンボリックリンク化されているため、`~/.claude/skills/` 配下に直接作成したファイルもリポジトリ側に保存されます。
+- **各種リソースの作成場所**: スキル、エージェント、カスタムコマンド、output style は `~/.claude/` 配下ではなく設定リポジトリ側に作成してください。エージェントなどはカテゴリ別ディレクトリがシンボリックリンク化されているため、`~/.claude/` 配下に直接作成したファイルもリポジトリ側に保存されます。ただしスキルは例外で、`~/.claude/skills/` に直接作成したものはそのホストにだけ残ります。
 - **各種機能設定**: フックや `enabledPlugins`、`extraKnownMarketplaces`、`outputStyle`、`language`、`env` などの設定は `claude/settings.json` に記述します（詳細は [Claude の同期方針](#claude-の同期方針) を参照）。
 - **マシン固有・プロジェクト固有設定**: マシン固有の指示は設定リポジトリではなく [ホスト設定](#マシン固有の指示) に記述します。特定プロジェクト固有の設定値は、対象プロジェクト内の `.claude/settings.local.json` や `.codex/` に配置してください。
 
@@ -44,6 +44,26 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
 Claude Code や Codex が新しい種別の設定ディレクトリを読み込むようになった場合は、[agent_links.star](../../config/elements/agent_links.star) のリンク一覧に対象を追加して switch を実行してください。
 なお、これらの設定は Nix の世代をロールバックしても以前の状態には戻らないため、設定リポジトリの Git 履歴を用いて復元します。
 
+## スキルの置き場
+
+`~/.claude/skills` は `~/.local/share/agent-skills/claude`（実体のディレクトリ）を指します。中身は次の3種類です。
+
+- `shared/skills/<name>` へのリンク：`agent-sync` が1つずつ張ります。リンク先が設定リポジトリなので、スキルの編集は即座に反映されます。`shared/skills/` にスキルを追加すると、path unit が `agent-sync` を実行してリンクを張り、削除するとリンクを外します。
+- pstack-t3 のカタログへのリンク：T3 Code を使うユーザーにだけ、Home Manager が張ります（[t3code.md](./t3code.md)）。
+- Claude Code が直接作ったスキル：そのホストに残り、`agent-sync` は触りません。ほかのホストでも使うなら `shared/skills/` へ移します。
+
+Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定リポジトリの `codex/skills/`）から読みます。pstack-t3 のカタログは `~/.codex/skills` に入ります。
+
+`agent-sync` が個人スキルのリンクを外すのは、名前が `~/.local/state/agent-sync/claude-skill-links` に記録され、今も `shared/skills/<同じ名前>` を指し、その先が消えた場合だけです。記録にないリンクや、別の場所を指すように変更したリンクは残します。
+
+- 同じ名前の項目がすでにあると、警告を出してそのスキルを張りません。項目を置き換えた後に `shared/skills/` 側に同名のスキルが戻った場合も同じです。
+- `agent-sync --dry-run` で、張る・外す予定のリンクを確認できます。
+- `~/.local/share/agent-skills/claude` か、ホームまでのその祖先（`~/.local` など）がリンクになっていると、何も張らずに失敗します。リンク先の設定リポジトリなどに書かないためです。
+- `~/.local/state/agent-sync` か、その祖先か、`claude-skill-links` がリンクになっている場合も、個人スキルと Claude Code の設定を反映せずに失敗します。実体のディレクトリやファイルに戻してから `agent-sync` を実行し直します。
+- switch が `home-file-guard: … がすでにあるので` で止まったら、Home Manager が張ったのではない `~/.claude/skills`（実体のディレクトリや手で張ったリンク）があります。Home Manager はそれを `.bak` に退避して上書きするので、その前に止めています。中身を `shared/skills/` などへ移してから switch し直します。前の世代の Home Manager が張ったリンクは、そのまま置き換わります。
+
+初めて switch すると、`~/.claude/skills` の向け先が設定リポジトリから新しいディレクトリに変わります。前の世代に戻すと、`~/.claude/skills` は設定リポジトリを指す状態に戻ります。新しいディレクトリは残りますが、Claude Code からは読まれなくなります。
+
 ## モデル系列を指定して起動する
 
 設定リポジトリ内に `claude/profiles/<name>.json` を配置すると `claude-<name>` コマンドが、`codex/<name>.config.toml` を配置すると `codex-<name>` コマンドがそれぞれ利用可能になります。
@@ -54,7 +74,7 @@ Claude Code や Codex が新しい種別の設定ディレクトリを読み込�
 - **デフォルトコマンド**: 標準コマンド（`claude` および `codex`）も引き続き利用可能で、プロファイル非適用の状態で起動します。
 
 起動用コマンドは `agent-sync` により `~/.local/share/agent-launchers/bin` 配下へ自動生成されます。
-同期処理は switch 実行時や、Linux 環境において設定リポジトリの `claude/profiles/`、`claude/settings.json`、`codex/` 内のファイルが更新されたタイミングで自動実行されます。手動で実行したい場合は `agent-sync`（`--dry-run` を指定すると事前確認が可能）を実行してください。
+同期処理は switch 実行時や、Linux 環境において設定リポジトリの `claude/profiles/`、`claude/settings.json`、`codex/`、`shared/skills/` 内のファイルが更新されたタイミングで自動実行されます。手動で実行したい場合は `agent-sync`（`--dry-run` を指定すると事前確認が可能）を実行してください。
 生成されたコマンドへの PATH は、設定適用後に新しく開いたログインセッションから有効になります。
 プロファイルファイルを削除すると、対応する起動コマンドやシンボリックリンクも連動して削除されます。なお、ファイル名に使用できる文字は英数字、`_`、`-` のみです。それ以外の文字を含むファイルは、警告を出力してスキップされます。
 
@@ -79,17 +99,17 @@ Claude Code や Codex が新しい種別の設定ディレクトリを読み込�
 
 3. 対象ホストの設定（`config/hosts/<ホスト>.toml`）において、該当ユーザーの `[[users]]` 内の `purposes` に AI エージェントを利用する purpose（`requires` に `use_ai_agents` を含む `programming` など）が含まれていることを確認し、switch を実行します。`use_ai_agents` により `agent_config` が取り込まれます（同一定義を AI エージェントを利用する各ホストで共有します）。
 
-※ すでに存在する `~/.claude/skills` などのディレクトリは、Home Manager により `.bak` 拡張子が付与されて自動退避されます。
+T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同名の項目があると、Home Manager が退避や上書きをする前に処理が止まります。[T3 Code の手順](./t3code.md) に従って中身を確認してください。
 
 ### アンインストール手順
 
 設定を解除する場合は、以下の手順を実施します。
 
-1. `use_ai_agents.star` の `requires` から `agent_config` を除外します。
-2. ユーザーファイルから `agent_config_root`（および自動 clone を利用している場合は `agent_config_repo`）を削除します。
+1. カタログだけを外す場合は `use_ai_agents.star` の `requires` から `t3code` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
+2. 設定リポジトリを使う構成がなくなった場合だけ、`config/owner.toml` から `agent_config_root` と、指定していれば `agent_config_repo` を削除します。
 3. switch を実行します。
 
-switch 実行によって削除されるのは、Home Manager が管理するシンボリックリンクと `agent-sync` の path unit のみです。生成済みの起動コマンド、Codex プロファイルのリンク、および `~/.claude/settings.json` に反映された設定値は残存します。
+`t3code` だけを外した場合はここで終了です。設定リポジトリとの連携も解除すると、Home Manager が管理するリンクと `agent-sync` の unit は消えますが、生成済みの起動コマンド、個人スキルや Codex プロファイルのリンク、`~/.claude/settings.json` に反映された設定値は残ります。`~/.local/share/agent-skills/claude` には端末固有のスキルもあるため、一括削除せず、記録とリンク先を照合して不要なリンクだけを外してください。
 これらを含めて完全に削除する場合は、Claude Code と Codex を終了したうえで以下のクリーンアップコマンドを実行してください（`<root>` は解除した `agentConfigRoot` のパスに置き換えます）。
 
 ```sh
@@ -100,6 +120,7 @@ find ~/.codex -maxdepth 1 -type l -name '*.config.toml' -lname '<root>/codex/*' 
   ~/.claude/settings.json > ~/.claude/settings.json.new)
 mv ~/.claude/settings.json.new ~/.claude/settings.json
 rm -r ~/.local/state/agent-sync
+
 ```
 
 ## マシン固有の指示

@@ -11,7 +11,6 @@ def user_config(agent_links):
     home = {}
     links = {
         ".claude/CLAUDE.md": "claude/CLAUDE.md",
-        ".claude/skills": "shared/skills",
         ".codex/AGENTS.md": "shared/AGENTS.md",
         ".agents/skills": "codex/skills",
         ".codex/rules/base.rules": "codex/rules/base.rules",
