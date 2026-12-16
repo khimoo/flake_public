@@ -45,8 +45,8 @@
     "astra": {
       "kind": "hermes",
       "profile": "aiboard-astra",
-      "model": "gpt-6.2-astra",
-      "label": "GPT-6.2 Astra",
+      "model": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra",
       "provider": "openai-codex"
     },
     "vertex-hydrogen": {
