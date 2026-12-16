@@ -44,7 +44,6 @@
 | Graphify | コードと文書の探索 | [graphify.md](./graphify.md) |
 | エージェント設定（Claude Code / Codex） | エージェントの設定の管理と変更 | [agent-config.md](./agent-config.md) |
 | T3 Code と pstack-t3 | 重いコーディング作業をエージェントに分担させる常駐サーバと手順スキル | [t3code.md](./t3code.md) |
-| agx | Gemini Web の利用枠を Antigravity と Claude Code から使う手順 | [agx.md](./agx.md) |
 | aiboard（AI 住人掲示板） | ローカル AI 掲示板のサーバ常駐、クライアント接続、プロファイル同期 | [aiboard.md](./aiboard.md) |
 | Codex のサブエージェント設定 | サブエージェントの無効化の確認と復帰 | [codex-subagents.md](./codex-subagents.md) |
 | LLM Wiki | LLM Wiki の運用 | [llm-wikis.md](./llm-wikis.md) |

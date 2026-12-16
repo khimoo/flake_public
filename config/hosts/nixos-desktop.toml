@@ -44,7 +44,6 @@ purposes = [
   "restore_desktop_session",
   "use_aiboard",
   "use_xsaved",
-  "use_agx",
   "collect_xsaved",
   "xsaved_data",
   "gh_oneshot_token",
