@@ -21,11 +21,12 @@ class AgentSync(unittest.TestCase):
         (self.root / "codex").mkdir(parents=True)
         self.bin = self.home / ".local/share/agent-launchers/bin"
         self.settings = self.home / ".claude/settings.json"
+        self.skills = self.home / ".local/share/agent-skills/claude"
 
-    def run_sync(self, *args):
-        script = SCRIPT.replace("@test-home@", str(self.home))
+    def run_sync(self, *args, prelude="", **kwargs):
+        script = prelude + SCRIPT.replace("@test-home@", str(self.home))
         return subprocess.run(["bash", "-euo", "pipefail", "-c", script, "agent-sync", *args],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, **kwargs)
 
     def write_source(self, data):
         (self.root / "claude/settings.json").write_text(json.dumps(data))
@@ -141,6 +142,203 @@ class AgentSync(unittest.TestCase):
         self.assertFalse((self.home / ".codex").exists())
         self.assertFalse((self.home / ".local/state").exists())
 
+    def make_skill(self, name):
+        skill = self.root / "shared/skills" / name
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+        return skill
+
+    def test_personal_skills_are_linked_one_by_one_into_the_claude_directory(self):
+        mine = self.make_skill("mine")
+        synced = self.make_skill("synced")
+        (self.root / "shared/skills/README.md").write_text("not a skill")
+        self.make_skill("bad name")
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(self.skills / "mine"), str(mine))
+        self.assertEqual(os.readlink(self.skills / "synced"), str(synced))
+        self.assertEqual(sorted(p.name for p in self.skills.iterdir()), ["mine", "synced"])
+        self.assertIn("飛ばす", result.stderr)
+        # 2回目は何も変えない。
+        again = self.run_sync()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertNotIn(str(self.skills), again.stdout)
+
+    def test_skills_removed_from_the_checkout_are_unlinked_but_others_stay(self):
+        self.make_skill("gone")
+        self.assertEqual(self.run_sync().returncode, 0)
+        local = self.skills / "made-by-claude"
+        local.mkdir()
+        (local / "SKILL.md").write_text("local\n")
+        catalog = self.skills / "poteto-mode"
+        catalog.symlink_to("/nix/store/0000000000000000000000000000000-source/skills/poteto-mode")
+        for path in sorted((self.root / "shared/skills/gone").rglob("*"), reverse=True):
+            path.unlink()
+        (self.root / "shared/skills/gone").rmdir()
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.skills / "gone").is_symlink())
+        self.assertEqual((local / "SKILL.md").read_text(), "local\n")
+        self.assertTrue(catalog.is_symlink())
+
+    def test_links_into_the_checkout_made_by_hand_are_never_removed(self):
+        self.skills.mkdir(parents=True)
+        other = self.skills / "mine"
+        other.symlink_to(self.root / "shared/skills/different")
+        same = self.skills / "same"
+        same.symlink_to(self.root / "shared/skills/same")
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(other), str(self.root / "shared/skills/different"))
+        self.assertEqual(os.readlink(same), str(self.root / "shared/skills/same"))
+
+    def test_entries_the_user_replaced_are_left_when_the_source_goes(self):
+        self.make_skill("a")
+        self.make_skill("b")
+        self.assertEqual(self.run_sync().returncode, 0)
+        (self.skills / "a").unlink()
+        (self.skills / "a").symlink_to(self.root / "shared/skills/a-renamed")
+        (self.skills / "b").unlink()
+        (self.skills / "b").mkdir()
+        (self.skills / "b/SKILL.md").write_text("local\n")
+        for name in ("a", "b"):
+            (self.root / "shared/skills" / name / "SKILL.md").unlink()
+            (self.root / "shared/skills" / name).rmdir()
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(self.skills / "a"), str(self.root / "shared/skills/a-renamed"))
+        self.assertEqual((self.skills / "b/SKILL.md").read_text(), "local\n")
+        # 元が戻っても、利用者が置き換えた項目は奪わない。
+        self.make_skill("b")
+        again = self.run_sync()
+        self.assertEqual((self.skills / "b/SKILL.md").read_text(), "local\n")
+        self.assertIn("b", again.stderr)
+
+    def test_dry_run_keeps_links_whose_source_is_gone(self):
+        self.make_skill("gone")
+        self.assertEqual(self.run_sync().returncode, 0)
+        (self.root / "shared/skills/gone/SKILL.md").unlink()
+        (self.root / "shared/skills/gone").rmdir()
+        result = self.run_sync("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gone", result.stdout)
+        self.assertTrue((self.skills / "gone").is_symlink())
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertFalse((self.skills / "gone").is_symlink())
+
+    def test_a_linked_ancestor_of_the_claude_skill_directory_is_refused(self):
+        for link in (".local", ".local/share", ".local/share/agent-skills"):
+            with self.subTest(link=link):
+                self.setUp()
+                self.make_skill("mine")
+                elsewhere = self.home / "elsewhere"
+                elsewhere.mkdir()
+                (self.home / link).parent.mkdir(parents=True, exist_ok=True)
+                (self.home / link).symlink_to(elsewhere)
+                result = self.run_sync()
+                self.assertNotEqual(result.returncode, 0)
+                # 置き場もリンクも作らない（.local/state の既存の記録は対象外）。
+                made = [p for p in elsewhere.rglob("*") if p.is_symlink() or p.name in ("agent-skills", "claude")]
+                self.assertEqual(made, [])
+
+    def gone_link_with_record(self, record_dir):
+        """記録に gone があり、その元が消えたリンクが残っている状態を作る。"""
+        self.skills.mkdir(parents=True)
+        (self.skills / "gone").symlink_to(self.root / "shared/skills/gone")
+        record_dir.mkdir(parents=True, exist_ok=True)
+        (record_dir / "claude-skill-links").write_text("gone\n")
+
+    def test_a_linked_state_directory_or_record_stops_before_touching_skills(self):
+        for link in (".local/state", ".local/state/agent-sync", ".local/state/agent-sync/claude-skill-links"):
+            with self.subTest(link=link):
+                self.setUp()
+                elsewhere = self.home / "elsewhere"
+                self.gone_link_with_record(elsewhere)
+                target = self.home / link
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if link.endswith("claude-skill-links"):
+                    target.symlink_to(elsewhere / "claude-skill-links")
+                else:
+                    target.symlink_to(elsewhere)
+                self.make_skill("mine")
+                result = self.run_sync()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(link, result.stderr)
+                self.assertEqual((elsewhere / "claude-skill-links").read_text(), "gone\n")
+                self.assertEqual(sorted(p.name for p in elsewhere.iterdir()), ["claude-skill-links"])
+                self.assertTrue((self.skills / "gone").is_symlink())
+                self.assertFalse((self.skills / "mine").exists())
+
+    def test_record_lines_are_not_expanded_as_globs(self):
+        cwd = self.home / "cwd"
+        cwd.mkdir(parents=True)
+        (cwd / "mine").write_text("")
+        self.skills.mkdir(parents=True)
+        # 手で張った、先の消えたリンク。記録には無いので消さない。
+        (self.skills / "mine").symlink_to(self.root / "shared/skills/mine")
+        state = self.home / ".local/state/agent-sync"
+        state.mkdir(parents=True)
+        (state / "claude-skill-links").write_text("*\n")
+        result = self.run_sync(cwd=cwd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.skills / "mine").is_symlink())
+
+    def test_a_directory_that_appears_at_the_entry_is_not_linked_into(self):
+        self.make_skill("mine")
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        # 確認と ln の間に、同じ名前でディレクトリへのリンクが置かれる競合を、ln の直前に作って再現する。
+        # スクリプトは PATH の先頭に coreutils を足すので、PATH ではなく関数で ln を差し替える。
+        prelude = (f'ln() {{ [ -e "{self.skills}/mine" ] || command ln -s "{elsewhere}" "{self.skills}/mine"; '
+                   'command ln "$@"; }\n')
+        result = self.run_sync(prelude=prelude)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+        self.assertEqual(os.readlink(self.skills / "mine"), str(elsewhere))
+        record = self.home / ".local/state/agent-sync/claude-skill-links"
+        self.assertNotIn("mine", record.read_text().split())
+
+    def test_entries_that_are_already_taken_are_not_replaced(self):
+        self.make_skill("taken")
+        self.make_skill("poteto-mode")
+        self.skills.mkdir(parents=True)
+        (self.skills / "taken").mkdir()
+        (self.skills / "taken/SKILL.md").write_text("local\n")
+        catalog = "/nix/store/0000000000000000000000000000000-source/skills/poteto-mode"
+        (self.skills / "poteto-mode").symlink_to(catalog)
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.skills / "taken/SKILL.md").read_text(), "local\n")
+        self.assertEqual(os.readlink(self.skills / "poteto-mode"), catalog)
+        self.assertIn("taken", result.stderr)
+        self.assertIn("poteto-mode", result.stderr)
+
+    def test_old_claude_skills_link_into_the_checkout_is_never_written_through(self):
+        self.make_skill("mine")
+        old = self.home / ".claude/skills"
+        old.parent.mkdir(parents=True)
+        old.symlink_to(self.root / "shared/skills")
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in (self.root / "shared/skills").iterdir()), ["mine"])
+        self.assertTrue((self.skills / "mine").is_symlink())
+
+    def test_a_linked_claude_skill_directory_is_refused(self):
+        self.make_skill("mine")
+        self.skills.parent.mkdir(parents=True)
+        self.skills.symlink_to(self.root / "shared/skills")
+        result = self.run_sync()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(sorted(p.name for p in (self.root / "shared/skills").iterdir()), ["mine"])
+        self.assertIn(str(self.skills), result.stderr)
+
+    def test_dry_run_does_not_touch_the_claude_skill_directory(self):
+        self.make_skill("mine")
+        result = self.run_sync("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("mine", result.stdout)
+        self.assertFalse(self.skills.exists())
+
     def test_missing_checkout_is_not_an_error(self):
         for path in sorted(self.root.rglob("*"), reverse=True):
             path.rmdir()
@@ -149,6 +347,8 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("clone-repos", result.stderr)
         self.assertFalse(self.bin.exists())
+        # ~/.claude/skills のリンク先は、設定 repo がなくても Claude が書けるように用意する。
+        self.assertTrue(self.skills.is_dir())
 
 
 if __name__ == "__main__":
