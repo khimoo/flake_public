@@ -1,6 +1,6 @@
 # XDG スキームハンドラ ワークアラウンド
 
-実装: [gui_apps.star](../../config/elements/gui_apps.star) の `mime`、[obsidian.star](../../config/elements/obsidian.star) の Obsidian 登録
+実装: [gui_apps.nix](../../props/gui/gui_apps.nix) の `mime`、[obsidian.nix](../../props/notes/obsidian.nix) の Obsidian 登録
 使い方: [GUI アプリの管理](../howtouse/gui-apps.md)
 
 アプリの導入条件と同じ条件で、URL スキームの既定を明示登録する。Discord・Spotify・Zoom は各アプリのコンポーネントから `gui_apps` への寄与を外せば登録も外れる。Slack と Obsidian はそれぞれのコンポーネントで直接登録する。Zoom の desktop ファイル名は `Zoom.desktop`。

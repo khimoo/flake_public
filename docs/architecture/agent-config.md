@@ -1,12 +1,12 @@
 # エージェント設定の設計
 
 使い方: [エージェント設定](../howtouse/agent-config.md)
-実装: [codex_policy.star](../../config/elements/codex_policy.star)、[agent_links.star](../../config/elements/agent_links.star)、[agent_sync.star](../../config/elements/agent_sync.star)、[同期スクリプト](../../modules/home-manager/dev/agent-sync.sh)、[pstack-t3 のカタログ](../../modules/home-manager/pstack-t3-catalog.nix)
+実装: [codex_policy.nix](../../props/agents/codex_policy.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[同期スクリプト](../../modules/home-manager/dev/agent-sync.sh)、[pstack-t3 のカタログ](../../modules/home-manager/pstack-t3-catalog.nix)
 
 ## 設定 repo の clone へ out-of-store symlink する
 
 エージェントの設定は private な内容を含むので、公開している flake_public には置けない。
-設定 repo を持たない人には何も影響しないように、clone の場所を持ち主の値（`config/owner.toml`）の `agent_config_root` から渡す。`agent_config` を選んだユーザーにだけ反映し、`agent_links` の公開値からリンクを作り、同じ場所を `private_repos` に書き込んで clone する。
+設定 repo を持たない人には何も影響しないように、clone の場所を持ち主の値（`hosts/owner.nix`）の `agent_config_root` から渡す。`agent_config` を選んだユーザーにだけ反映し、`agent_links` の公開値からリンクを作り、同じ場所を `private_repos` に書き込んで clone する。
 flake_public が設定 repo について知るのは、`shared/`、`claude/`、`codex/` の分け方とファイル名だけにした。
 
 退けた案と理由:
@@ -87,7 +87,7 @@ Codex には系列を指す別名がない。0.160.0 の `codex debug models` �
 
 名簿は設定 repo の `claude/profiles/*.json` と `codex/*.config.toml` そのものとし、`agent-sync` が実行時に読んで起動コマンドと Codex のリンクを作る。
 flake_public にプロファイル名を並べると、設定 repo にファイルを足すたびに同じ名前を手で書き足すことになる。評価時に設定 repo を読む（flake input にする）と、評価と lock の更新に SSH 鍵が要る。
-何をどこへ張るかは、ツールの仕様が変わったときにしか変わらないので、`agent_links.star` が Home Manager の `home.file` を生成する。
+何をどこへ張るかは、ツールの仕様が変わったときにしか変わらないので、`agent_links.nix` が Home Manager の `home.file` を生成する。
 
 - 起動コマンドは Nix の世代の外に置くので、世代を戻しても戻らない。起動コマンドが指す `claude` と `codex` の store パスは switch のたびに書き直す
 - 起動コマンドには生成した印の行を入れ、印のあるファイルだけを後始末で消す。Codex のリンクは、設定 repo の `codex/` を指すものだけを消す
@@ -99,24 +99,24 @@ flake_public にプロファイル名を並べると、設定 repo にファイ�
 設定 repo の指示は全マシンで同じファイルなので、マシンによって変わる指示を書く場所がない。
 例として spin713 には「メモリや GPU を多く使う処理はまずデスクトップで実行できるか確かめ、できなければフリーズしないか概算してから手元で実行する」という指示が要る（[remote-build.md](./remote-build.md#spin713-では手元でビルドしないmax-jobs--0)）。
 
-指示を書くのは [agent_offload_notes.star](../../config/elements/agent_offload_notes.star) で、ユーザーが自分用サーバで作業する利用目的（`program_on_home_server`）の `requires` にある。`program_on_home_server` は `programming` を含むので、AI エージェントの手段の `codex_policy` も入る。
+指示を書くのは [agent_offload_notes.nix](../../props/agents/agent_offload_notes.nix) で、ユーザーが自分用サーバで作業する利用目的（`program_on_home_server`）の `requires` にある。`program_on_home_server` は `programming` を含むので、AI エージェントの手段の `codex_policy` も入る。
 指示が要るかどうかは、重い処理を任せる自分用サーバがあるかで決まり、ホスト名では決まらない。そこで、ホストごとの本文ファイルにせず、利用目的から導くコンポーネントにした。
 本文に書く接続名は、`find_home_server` の公開値から、自分用サーバで `serve_workspace` を動かすユーザーへの接続名を読む。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値は読めない（[規則 B](./rules.md)）。`find_home_server` の公開値は `roles` から作られ、どのユーザーについても同じなので読める。
 
 同じ本文を両方のエージェントのシステム層に書き出す。
 
 - Claude Code: `/etc/claude-code/CLAUDE.md`。公式文書（[How Claude remembers your project](https://code.claude.com/docs/en/memory)、2026-09-24 に参照）が Linux の managed policy の指示ファイルとして挙げるパスで、「Managed policy CLAUDE.md files cannot be excluded」とある
-- Codex: `/etc/codex/config.toml` の `developer_instructions`（0.154.0 にこのキーがある）。ユーザーの層とプロファイルはこのキーを設定していないので、system 層の値が使われる。`agent_offload_notes` が本文を `codex_policy` に書き込み、`codex_policy.star` が config.toml を組み立てる
+- Codex: `/etc/codex/config.toml` の `developer_instructions`（0.154.0 にこのキーがある）。ユーザーの層とプロファイルはこのキーを設定していないので、system 層の値が使われる。`agent_offload_notes` が本文を `codex_policy` に書き込み、`codex_policy.nix` が config.toml を組み立てる
 
 TOML では、テーブルの見出しの後に書いたキーはそのテーブルに入る。
-そこで `codex_policy.star` は `developer_instructions` を `[agents]` より前に連結し、値は `toJSON` で TOML の basic string にする。`toJSON` は Nix の `builtins.toJSON` を適用する。改行、バッククォート、日本語を含む本文が元に戻ることは `tests/elements/codex_policy.nix` で確かめている。
+そこで `codex_policy.nix` は `developer_instructions` を `[agents]` より前に連結し、値は `toJSON` で TOML の basic string にする。`toJSON` は Nix の `builtins.toJSON` を適用する。改行、バッククォート、日本語を含む本文が元に戻ることは [config-consistency](../../tests/invariants.nix) で確かめている。
 両方のエージェントが実機でこの本文を読むかは、2026-09-24 の時点では確かめていない。
 
 退けた案と理由:
 
 - 共通の `shared/AGENTS.md` に「ホスト名が nixos-spin713 なら」と書く: マシンの事実が flake の外に散らばり、全マシンのエージェントが毎回その条件を読む
 - home-manager が書き出したファイルを `claude/CLAUDE.md` から `@import` する: Codex には import がないので `~/.codex/AGENTS.md` を連結して生成することになり、設定 repo の指示を編集しても switch するまで反映されなくなる
-- ホストの TOML の `agent_instructions` で本文ファイルを指定する: 指示が要るかどうかが利用目的ではなくホストの値の有無で決まり、`program_on_home_server` を外しても指示が残る
+- ホストのファイルの `agent_instructions` で本文ファイルを指定する: 指示が要るかどうかが利用目的ではなくホストの値の有無で決まり、`program_on_home_server` を外しても指示が残る
 
 代償として、本文は Nix store を経由するので編集のたびに switch が要り、standalone home-manager の環境には入らない。
 本文はどのホストでも同じで、ホストごとに変わるのは接続名だけになる。

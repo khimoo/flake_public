@@ -1,7 +1,7 @@
 # ディスク階層構成の設計
 
 使い方: [ディスク階層構成](../howtouse/disk-tiering.md)
-実装: [machine_nixos_desktop.star](../../config/elements/machine_nixos_desktop.star)
+実装: [machine_nixos_desktop.nix](../../props/machines/machine_nixos_desktop.nix)
 
 nixos-desktop の NVMe（Samsung 980、466G）が 94% まで埋まったので、Windows 用だった SATA SSD（Samsung 860、233G）を全部消してデータの層にし、SATA で遅くならないデータを NVMe から移した。
 分ける基準は、SSD かどうかではなく、そのデータの IO の形である。SATA が NVMe にはっきり負けるのは、小さいファイルへのランダムアクセスで、シーケンシャルな読み書きやネットワークで律速されるものは差がほとんど出ない。
@@ -42,7 +42,7 @@ bind mount の元のディレクトリは、ユーザーごとのサービス（
 tmpfiles で作る形は退けた。tmpfiles は `local-fs.target` の後に実行されるので、ユーザーを足した後の最初の起動ではマウントが先に失敗する。
 サービスはディレクトリを作るだけで、ユーザーを外しても消さない。ディレクトリの中身はユーザーのデータで、Nix の世代を戻しても戻せないからだ。
 
-ハードウェアプロファイルが `[[users]]` の先頭のユーザーのホームにマウントする形は退けた。どのユーザーのフォルダかが並び順で決まり、並べ替えると黙って別のユーザーに変わる。
+ハードウェアプロファイルが `users` の先頭のユーザーのホームにマウントする形は退けた。どのユーザーのフォルダかが並び順で決まり、並べ替えると黙って別のユーザーに変わる。
 
 ## マウントの起動順序の循環は toplevel のビルドで止める
 
@@ -59,7 +59,7 @@ tmpfiles で作る形は退けた。tmpfiles は `local-fs.target` の後に実�
 代わりに、使う側の環境（`mimikopi-env`、`xsaved-env`）が起動時にマウントを確かめ、マウントされていなければ止まる。
 mimikopi と xsaved のマウント先は、コンポーネントがユーザーのホームから作る（`~/.local/share/mimikopi` と `~/.local/share/xsaved`）。アプリにも同じコンポーネントが同じパスを渡すので、保存先を2か所に書く必要はない。
 
-`@backup` のマウント先は TOML の `backup_dir` から作る。アプリ側の `minecraft_repo` と `quaderno_archive` は、その配下を指定し、ディレクトリはアプリのコンポーネント（`minecraft_backup`、`serve_quaderno_archive`）が tmpfiles で作る。`@vm`、`@mimikopi`、`@xsaved` のマウントも、使うコンポーネント（`windows_vm`、`mimikopi`、`xsaved`）が作るので、利用目的を外すとマウントも消える。
+`@backup` のマウント先は ホストのファイルの `backup_dir` から作る。アプリ側の `minecraft_repo` と `quaderno_archive` は、その配下を指定し、ディレクトリはアプリのコンポーネント（`minecraft_backup`、`serve_quaderno_archive`）が tmpfiles で作る。`@vm`、`@mimikopi`、`@xsaved` のマウントも、使うコンポーネント（`windows_vm`、`mimikopi`、`xsaved`）が作るので、利用目的を外すとマウントも消える。
 
 ## Steam のライブラリは Steam に登録させる
 

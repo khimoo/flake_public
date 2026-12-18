@@ -1,7 +1,7 @@
 # Codex のサブエージェントの設計
 
 使い方: [Codex のサブエージェント](../howtouse/codex-subagents.md)
-実装: [codex_policy.star](../../config/elements/codex_policy.star)
+実装: [codex_policy.nix](../../props/agents/codex_policy.nix)
 
 ## 既定ではサブエージェントを無効にする
 

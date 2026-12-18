@@ -63,7 +63,7 @@ nix develop --max-jobs 4
 
 cargo は nix-daemon を経由しないため、通常の `cargo run` では上述のリモートビルドが機能しません。
 `cargo remote-run` は `cargo run` と同等の引数を受け取り、デスクトップ上でビルドを行った上で、生成された実行ファイルを手元で実行します。GUI アプリケーションの画面も手元に表示されます。
-direnv で devShell に入ったプロジェクト内で利用します（spin713 の `pomu` は、[ホストの TOML](../../config/hosts/nixos-spin713.toml) の `[[users]]` の `purposes` で利用目的 `program_on_home_server`（自分用サーバで作業する）を選び、`requires` から `cargo_remote_run` が入ります）。無効にするにはユーザーの `purposes` から `program_on_home_server` を外します。
+direnv で devShell に入ったプロジェクト内で利用します（spin713 の `pomu` は、[ホストのファイル](../../hosts/nixos-spin713/default.nix) のユーザーの `purposes` で利用目的 `program_on_home_server`（自分用サーバで作業する）を選び、`requires` から `cargo_remote_run` が入ります）。無効にするにはユーザーの `purposes` から `program_on_home_server` を外します。
 
 ```sh
 cargo remote-run
@@ -126,10 +126,10 @@ nixos-rebuild build --flake .#<ホスト> --build-host desktop-ts --use-substitu
 ### 失敗するとき
 
 - `Permission denied (publickey)`: コマンド先頭の `sudo` を外し、`--sudo` で実行してください。`sudo` なしでも失敗する場合は、手元に `~/.ssh/id_lan` が存在するかを確認します。
-- `Host key verification failed`: デスクトップが `config/hosts/<ホスト>.toml` に登録されているか確認してください。手動で受け入れる場合は `ssh-keyscan -H nixos-desktop.local >> ~/.ssh/known_hosts` を実行します。
+- `Host key verification failed`: デスクトップが `hosts/<ホスト>/default.nix` に登録されているか確認してください。手動で受け入れる場合は `ssh-keyscan -H nixos-desktop.local >> ~/.ssh/known_hosts` を実行します。
 - `error: cannot add path '/nix/store/...' because it lacks a signature`: いずれかのホストで `pomu` ユーザーが trusted ユーザーになっていません。両ホストで `nix store info --store daemon` を実行し、`Trusted: 1` になるか確認してください（`pomu` が `wheel` グループに所属していれば `Trusted: 1` になります）。
 - `ping: nixos-desktop.local: System error`: 初回は Avahi のキャッシュが空なだけの場合があるため、数秒待ってから再試行してください。
-- `nixos-desktop.local` が `192.168.122.*` に解決される: デスクトップ側の libvirt 仮想ブリッジでもホスト名がアドバタイズされています。デスクトップ上で `getent hosts nixos-desktop.local` を実行し、LAN 側（`192.168.11.*`）以外が返される場合は、`config/elements/ssh_server.star` の `nixos` に `"services.avahi.denyInterfaces": ["virbr0", "vnet*"]` を追加してください。
+- `nixos-desktop.local` が `192.168.122.*` に解決される: デスクトップ側の libvirt 仮想ブリッジでもホスト名がアドバタイズされています。デスクトップ上で `getent hosts nixos-desktop.local` を実行し、LAN 側（`192.168.11.*`）以外が返される場合は、`props/network/ssh_server.nix` の `nixos` に `"services.avahi.denyInterfaces": ["virbr0", "vnet*"]` を追加してください。
 
 ## 別のマシンから switch する（`--target-host`）
 
@@ -142,7 +142,7 @@ nixos-rebuild switch --flake .#nixos-spin713 --target-host pomu@nixos-spin713.lo
 ```
 
 実行すると最初に spin713 の `pomu` の sudo パスワードを聞かれます。
-spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[machine_base.star](../../config/elements/machine_base.star) の `nixos-rebuild` だけ）に入らないためです。
+spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[machine_base.nix](../../props/system/machine_base.nix) の `nixos-rebuild` だけ）に入らないためです。
 
 `nixos-spin713.local` は Avahi（mDNS）で解決するので、両方のマシンが同じ LAN にいるときだけ使えます。
 
@@ -150,7 +150,7 @@ spin713 で実行されるアクティベートのコマンドは、NOPASSWD の
 
 デスクトップでビルドを行うホストを追加するときは、次の手順で進めます。
 
-1. [machine-ssh.md](./machine-ssh.md) の「マシンを追加するとき」に従い、age 鍵を配置して `config/hosts/<ホスト>.toml` を追加します。
+1. [machine-ssh.md](./machine-ssh.md) の「マシンを追加するとき」に従い、age 鍵を配置して `hosts/<ホスト>/default.nix` を追加します。
 2. そのホストのハードウェアプロファイルの `requires` に `remote_build` を追加します。任せる先は、`expose_services` と `serve_builds` を選んだユーザーのいるホストに決まります。接続できないときに手元でビルドさせない場合は、`local_builds = false` も指定します。
 3. switch してから、そのホストを tailnet に参加させます。`remote_build` は `tailscale` を依存として含めます。
 
@@ -165,4 +165,4 @@ spin713 で実行されるアクティベートのコマンドは、NOPASSWD の
 同時に実行するジョブの数は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は CPU のスレッド数）で決まります。任せる側の `maxJobs`（32）は割り振りの目安で、上限は引き受ける側がかけます。
 `machine_base` が `nix.daemonCPUSchedPolicy = "idle"` を設定しているので、引き受けたビルドは、作業中は CPU を作業に譲り、作業していないときだけ全スレッドを使います。
 
-任せる側が送るビルドの種類（`supportedFeatures`）のうち、`kvm` と `nixos-test` は引き受ける側が `serve_kvm_builds`（`needs = ["local_kvm"]`）も持つときだけ含まれます。KVM のないホストで `serve_kvm_builds` を選ぶと confgen が止まります。
+任せる側が送るビルドの種類（`supportedFeatures`）のうち、`kvm` と `nixos-test` は引き受ける側が `serve_kvm_builds`（`needs = ["local_kvm"]`）も持つときだけ含まれます。KVM のないホストで `serve_kvm_builds` を選ぶと 構成の評価が止まります。

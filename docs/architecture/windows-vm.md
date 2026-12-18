@@ -1,7 +1,7 @@
 # デスクトップの Windows VM の設計
 
 使い方: [デスクトップの Windows VM](../howtouse/windows-vm.md)
-実装: [windows_vm.star](../../config/elements/windows_vm.star)、[windows_vm_gui.star](../../config/elements/windows_vm_gui.star)、[connect_to_ss.star](../../config/elements/connect_to_ss.star)、[work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
+実装: [windows_vm.nix](../../props/windows/windows_vm.nix)、[windows_vm_gui.nix](../../props/windows/windows_vm_gui.nix)、[connect_to_ss.nix](../../props/windows/connect_to_ss.nix)、[work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
 
 nixos-desktop の libvirt VM（`win11`）は、VM の中の MotionPro（Array Networks の SSL VPN クライアント）と mstsc で会社 PC に接続するときと、たまに Windows を使うときに起動する。
 画面は SPICE ではなくホストの FreeRDP から RDP で表示し、VM は使うときだけランチャー（`windows-vm`）で起動する。
@@ -100,7 +100,7 @@ libvirt の NSS モジュールで VM の名前を引けるようにする案は
 
 [win11.xml](../../hosts/nixos-desktop/win11.xml) では `<cputune>`（`vcpupin`、`emulatorpin`、`iothreadpin`）を指定せず、vCPU・エミュレータ・IOThread の割り当てをすべてホストのスケジューラに任せる。
 
-ホスト側で VM 専用のコアを分離しておらず、ブラウザ、ビルド、GameMode（[nixos-desktop.toml](../../config/hosts/nixos-desktop.toml) の `pin_cores`）が同じ CPU を使うため、vCPU を特定コアに固定するとホスト側の負荷と重なったときに空きコアへ逃がせない。
+ホスト側で VM 専用のコアを分離しておらず、ブラウザ、ビルド、GameMode（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `pin_cores`）が同じ CPU を使うため、vCPU を特定コアに固定するとホスト側の負荷と重なったときに空きコアへ逃がせない。
 
 また、libvirt 12.8.0（QEMU ドライバ、Linux 6.18.66 cgroup v2）では、`<vcpupin>` と `<vcpu cpuset>` を省略して `<emulatorpin>` だけを書くと、文書（`formatdomain.html` の `vcpupin` 節）の「vCPU は既定で全物理 CPU にピン留めされる」という記述に反して、全 vCPU スレッドが `<emulatorpin>` のコアだけに閉じ込められる。
 libvirt は `libvirt/vcpu*/cpuset.cpus` には全 CPU を設定するが、QEMU 起動時に設定した `<emulatorpin>` の `sched_setaffinity` マスクを vCPU スレッドが引き継ぎ、`<vcpupin>` がないとそのマスクを上書きしないためである。
@@ -155,14 +155,14 @@ FreeRDP 3.31.1 の SDL のクライアント（`client/SDL/SDL3/sdl_input.cpp`�
 設定は `~/.config/freerdp/sdl-freerdp.json` から読まれる。FreeRDP はこのファイルに書き込まないので、Home Manager から置く。
 
 `SDL_KeyModMask` は `KMOD_MODE` にする。
-Niri に生成するキー配列は `us+altgr-intl`（[nixos-desktop.toml](../../config/hosts/nixos-desktop.toml)）で、右 Alt は AltGr（`ISO_Level3_Shift`）になる。
+Niri に生成するキー配列は `us+altgr-intl`（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix)）で、右 Alt は AltGr（`ISO_Level3_Shift`）になる。
 SDL 3.4.10 は `ISO_Level3_Shift` をキーコード `SDLK_MODE` に変換し（`src/events/SDL_keysym_to_keycode.c`）、`SDLK_MODE` が押されている間は `KMOD_RALT` ではなく `KMOD_MODE` を立てる（`src/events/SDL_keyboard.c`）。
 `KMOD_RALT` では、右 Alt が AltGr の配列（`us` に `lv3:ralt_switch` を足したもの）で押しても切り替わらなかった（2026-10-15）。
 右 Alt を AltGr のままにするのは、アクセント付きの文字とデッドキーを AltGr で打つためである。`lv3:ralt_switch` を外して `KMOD_RALT` に合わせる案は、AltGr がなくなるので退けた。
 配列を変えて右 Alt が AltGr でなくなると、切り替えは発動しない。契約（[tests/default.nix](../../tests/default.nix)）で、デスクトップの配列が `us+altgr-intl` であることを確かめている。
 
 右 Ctrl と Fn も候補にしたが、使わない。HHKB には右 Ctrl がない。Fn は、つないでいるキーボード（HHKB-BT Keyboard と SEM USB Keyboard）がどちらもキーボードの中で処理し、OS に送らない（カーネルが示す各デバイスのキーの一覧に `KEY_FN` がない）。
-右 Alt を使えるように、keyd の右クリックの連打は、◇ + 右 Alt で入り切りするレイヤー（`toggle(turbo)`）に置く（[machine_nixos_desktop.star](../../config/elements/machine_nixos_desktop.star)）。普段のモードでは右 Alt がそのままアプリに届く。
+右 Alt を使えるように、keyd の右クリックの連打は、◇ + 右 Alt で入り切りするレイヤー（`toggle(turbo)`）に置く（[machine_nixos_desktop.nix](../../props/machines/machine_nixos_desktop.nix)）。普段のモードでは右 Alt がそのままアプリに届く。
 
 連打の間隔はホストの `turbo_interval_ms` で指定する。40ms にするのは、Minecraft の tick（50ms）ごとに少なくとも1回のクリックを届けるため。押しっぱなしの経路には rightClickDelay があるが、クリックを消費する経路にはない。50ms ちょうどでは keyd の周期が伸びたときにクリックのない tick が生じる。押下状態を保持する待ちは keyd のイベントループも止めるため入れない。食事・弓・盾のような継続使用は毎 tick キャンセルされるので、ターボには使えない。
 起動時と keyd の再起動後は普段のモードになる。いまどちらのモードかは画面に出ない。
@@ -200,7 +200,7 @@ mstsc の接続バーから開く接続情報のほうを使う。
 
 ## 会社 VPN の通信だけをテザリングへ流す
 
-[connect_to_ss.star](../../config/elements/connect_to_ss.star) は `networking.networkmanager.dispatcherScripts` に [work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh) を置き、接続名が `tethering-*` のプロファイルが `up` または `dhcp4-change` になったときに、`/etc/work-vpn-hosts` の各エントリを `getent ahostsv4` で引いて `/32` ルートをそのインターフェースへ向ける。
+[connect_to_ss.nix](../../props/windows/connect_to_ss.nix) は `networking.networkmanager.dispatcherScripts` に [work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh) を置き、接続名が `tethering-*` のプロファイルが `up` または `dhcp4-change` になったときに、`/etc/work-vpn-hosts` の各エントリを `getent ahostsv4` で引いて `/32` ルートをそのインターフェースへ向ける。
 
 `win11` 全体（`virbr0` の通信全体）をテザリングへ向ける案は採らない。VM 全体を流すと、起動後に走る Windows Update や Defender 更新の大量通信までモバイル回線に載ってしまう。MotionPro の接続先 IP だけに向ければ、ホストの通信も VM 内の更新も有線（`enp5s0`）に残る。
 
@@ -208,4 +208,4 @@ mstsc の接続バーから開く接続情報のほうを使う。
 
 NetworkManager 1.58.1 では `ipv4.never-default yes` のプロファイルで `IP4_GATEWAY` が空になるため、dispatcher は `DHCP4_ROUTERS` を優先してゲートウェイを読む。また、Android のテザリングは接続のたびにゲートウェイ IP を変えうるため、プロファイルの静的ルートではなく接続時の `DHCP4_ROUTERS` を使って動的に張る。
 
-Wi-Fi プロファイル自体は `networking.networkmanager.ensureProfiles` で宣言せず、ローカルの NetworkManager 状態に任せる。`flake_public` の秘密復号（[secrets.star](../../config/elements/secrets.star)）は Home Manager 側でユーザーホーム配下に置く設計で、システム（root）用の復号基盤がないためである。同じ理由で、会社の接続先ホスト名もリポジトリに書かず `/etc/work-vpn-hosts` から読み、ファイルが無いホストでは何もしない。
+Wi-Fi プロファイル自体は `networking.networkmanager.ensureProfiles` で宣言せず、ローカルの NetworkManager 状態に任せる。`flake_public` の秘密復号（[secrets.nix](../../props/personal/secrets.nix)）は Home Manager 側でユーザーホーム配下に置く設計で、システム（root）用の復号基盤がないためである。同じ理由で、会社の接続先ホスト名もリポジトリに書かず `/etc/work-vpn-hosts` から読み、ファイルが無いホストでは何もしない。

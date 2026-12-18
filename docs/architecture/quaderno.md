@@ -1,7 +1,7 @@
 # Quaderno の取り込みと送信の設計
 
 使い方: [Quaderno の取り込みと送信](../howtouse/quaderno.md)
-実装: [quaderno.star](../../config/elements/quaderno.star)、[quaderno_transfer.py](../../modules/home-manager/quaderno_transfer.py)、[quaderno_plan.py](../../modules/home-manager/quaderno_plan.py)、[dpt-rp1-py](../../packages/dpt-rp1-py/)
+実装: [quaderno.nix](../../props/notes/quaderno.nix)、[quaderno_transfer.py](../../modules/home-manager/quaderno_transfer.py)、[quaderno_plan.py](../../modules/home-manager/quaderno_plan.py)、[dpt-rp1-py](../../packages/dpt-rp1-py/)
 
 Fujitsu のクラウド同期は無料枠が 10MB しかなく、使うには有償のプランか、USB で Digital Paper App（Windows と macOS だけ）を使うことになる。
 同じ LAN にいるときに取り込めれば、どちらも要らない。
@@ -156,7 +156,7 @@ desktop の電源を切って spin713 だけで出かけたときにも受け渡
 
 ## 取り込み先は SATA の `@backup` にし、vault には置かない
 
-`quaderno_archive` は `/mnt/backup/quaderno` で、ディレクトリはサーバの `serve_quaderno_archive` の `user_config` が tmpfiles で作る。`minecraft-backup` と同じく、置き場所と書き込み権限はホストが用意し、モジュールは受け取るだけにする。
+`quaderno_archive` は `/mnt/backup/quaderno` で、ディレクトリはサーバの `serve_quaderno_archive` の `user_nixos` が tmpfiles で作る。`minecraft-backup` と同じく、置き場所と書き込み権限はホストが用意し、モジュールは受け取るだけにする。
 PDF は増え続ける一方で読むのは時々なので SATA に置く（最初の 62 件で 428 MiB、[disk-tiering.md](./disk-tiering.md)）。
 `~/sagyo/memex`（vault の clone）には置かない。obsidian-git が 2 台で同期しているので、数百 MiB の PDF を持ち込むと同期の対象が膨らむ。
 

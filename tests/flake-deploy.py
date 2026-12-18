@@ -99,7 +99,7 @@ class Release(unittest.TestCase):
             def git(repo, *args):
                 return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
 
-            subprocess.check_call(['git', 'init', '--bare', str(origin)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.check_call(['git', 'init', '--bare', '--initial-branch=main', str(origin)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.check_call(['git', 'clone', str(origin), str(work)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             git(work, 'checkout', '-b', 'main')
             git(work, 'config', 'user.email', 'test@example.invalid')

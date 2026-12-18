@@ -63,5 +63,5 @@ flake 側の設定変更は不要です。リポジトリ全体が 1 つのク�
 
 ## 無効化（削除）手順
 
-ホストの TOML の `private_repos` から llm-wikis の項目を削除すると、`clone-repos` の対象から外れます。
+ホストのファイルの `private_repos` から llm-wikis の項目を削除すると、`clone-repos` の対象から外れます。
 `llmWikisRoot` の参照はクローン処理時のみ行われるため、両方の設定を削除して問題ありません。

@@ -22,14 +22,10 @@ API SDK、MCP サーバー、グローバル Git hook は今回追加しない�
 ## 更新・除去
 
 flake.lock の nixpkgs 更新時に package version とスキルの呼出しを照合する。
-[検証ガイドの単体 build](validation.md#対象別の確認手順) と一括検証に加え、Graphify の smoke check を実行する。
+更新した Graphify で、一時ディレクトリの Rust ファイルを解析する。関数名で検索し、ファイル名と位置を確認する。
+ファイルを移動して再解析し、古いファイル名が検索結果に残らないことを確かめる。
 
-```sh
-nix build .#checks.x86_64-linux.graphify-smoke
-```
-
-除去するときは [graphify.star](../../config/elements/graphify.star) と、`claude_code.star` と `codex.star` の `requires` の `graphify` と、
-[smoke check](../../tests/default.nix) の対応を戻し、ユーザーが通常の環境適用を行う。
+除去するときは [tools.dsl](../../props/agents/tools.dsl) の `graphify` の呼び出しと規則、[graphify.nix](../../props/agents/graphify.nix) を取り除く。
 個人認証や既存のエージェント設定は削除しない。
 
 ## 設計
@@ -50,6 +46,3 @@ Graphify は原典を探すための派生グラフ。設計意図や実行時�
 
 既存の Linux、aarch64 Darwin dev 環境を対象とする。上流 package の対応に含まれない
 x86_64 Darwin は対象外。Linux からの Darwin 評価を実機確認と混同しない。
-
-検証は [graphify-smoke](../../tests/default.nix) で実 CLI に Rust fixture を渡し、
-原典位置と更新後の削除を確認する。環境全体は [検証ガイド](validation.md) に従う。

@@ -18,7 +18,7 @@
 | Nix | comma (`,`), nix-locate | 未インストールコマンドの一時実行とパッケージ検索 | [comma.md](./comma.md) |
 | PDF ビューア | tdf | ターミナル内での PDF 閲覧 | [shell-tools.md#tdf](./shell-tools.md#tdf) |
 
-## シェルエイリアス (shell.star)
+## シェルエイリアス (shell.nix)
 
 日常的に使う標準コマンドは、モダンな代替ツールに置き換えています。
 

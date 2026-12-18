@@ -1,11 +1,11 @@
 # ユーザー管理の設計
 
 使い方: [ユーザー管理](../howtouse/users.md)
-実装: [machine_base.star](../../config/elements/machine_base.star) / [factory](../../lib/configurations.nix)
+実装: [machine_base.nix](../../props/system/machine_base.nix) / [factory](../../lib/configurations.nix)
 
 ## ユーザーと権限の導出
 
-`config/hosts/<ホスト>.toml` の `users` から、`machine_base` が OS アカウントと sudo を、factory が Home Manager の管理対象を作る。同じ人の一覧を手で合わせずに済む。
+`hosts/<ホスト>/default.nix` の `users` から、`machine_base` が OS アカウントと sudo を、factory が Home Manager の管理対象を作る。同じ人の一覧を手で合わせずに済む。
 
 全ユーザーに networkmanager グループを付与する。`admin = true` は wheel と nixos-rebuild の NOPASSWD を設定する。audio は `music_production` が利用目的 `make_music` を選んだユーザーに、libvirtd は `windows_vm` が有効なユーザーに付与する。
 
@@ -17,6 +17,6 @@
 
 ## 個人設定の分離
 
-`home_manager = false` のユーザーには OS アカウントだけを作る。Home Manager のユーザーには本人の `[[users]]` の `purposes` で選んだ利用目的を適用し、ユーザーごとの値は本人の `[[users]]` から読む。リポジトリの持ち主の値（`config/owner.toml` の Git identity、秘密の配置先など）は、値を使うコンポーネントが `purposes` から入ったユーザーにだけ反映し、ほかのユーザーには渡さない。
+`home_manager = false` のユーザーには OS アカウントだけを作る。Home Manager のユーザーには本人の `purposes` で選んだ利用目的を適用し、ユーザーごとの値は本人の項目から読む。リポジトリの持ち主の値（`hosts/owner.nix` の Git identity、秘密の配置先など）は、値を使うコンポーネントが `purposes` から入ったユーザーにだけ反映し、ほかのユーザーには渡さない。
 
-confgen の NixOS 設定は各ユーザーの評価結果を合わせる。ホーム側も各ユーザーで評価するため、鍵の復号先と checkout は本人のホームから作る。制約と検証は [構成の境界](configuration.md) を参照。
+purposes から作る NixOS 設定は各ユーザーの評価結果を合わせる。ホーム側も各ユーザーで評価するため、鍵の復号先と checkout は本人のホームから作る。制約と検証は [構成の境界](configuration.md) を参照。

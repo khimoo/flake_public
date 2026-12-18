@@ -24,7 +24,7 @@ USB 接続や Android アプリの個別表示には、Android の開発者向�
 ## 更新と無効化
 
 バージョンは [flake.nix](../../flake.nix) の `twindesk.url` で選び、`nix flake update twindesk` と再適用で更新する。
-無効化する場合は [personal_pc.star](../../config/elements/personal_pc.star) と [niri_overlay.star](../../config/elements/niri_overlay.star) の `requires` から `twindesk` を外し、同じファイルの `_STARTUP` と `_WINDOWS` からも TwinDesk の行を外して再適用する。
+無効化する場合は [personal_pc](../../props/machines/machines.dsl) と [niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) の `requires` から `twindesk` を外し、同じファイルの `_STARTUP` と `_WINDOWS` からも TwinDesk の行を外して再適用する。
 
 ## Nix パッケージと udev の補完
 
@@ -33,7 +33,7 @@ USB 接続や Android アプリの個別表示には、Android の開発者向�
 TwinDesk Web で参照する `web/` と `android/app/src/main/assets/web` はまだ含めない。
 [パッケージ定義](../../packages/twindesk/default.nix) は不足する Web 用の画面を追加し、
 installCheck で `shared/web/webwire.js` と合わせて確認する。
-また、上流モジュールの `services.udev.extraRules`（`GROUP="input"`）は `hardware.uinput.enable` の `GROUP="uinput"` に上書きされるため、[twindesk.star](../../config/elements/twindesk.star) で `GROUP:="input"` を補う。
+また、上流モジュールの `services.udev.extraRules`（`GROUP="input"`）は `hardware.uinput.enable` の `GROUP="uinput"` に上書きされるため、[twindesk.nix](../../props/desktop/input/twindesk.nix) で `GROUP:="input"` を補う。
 上流がこれらを解消した版へ更新するときは、補完を外せるか確認する。
 
 [公式の NixOS 手順](https://github.com/InukaAsith/TwinDesk/blob/v3.2.1/docs/nixos.md)

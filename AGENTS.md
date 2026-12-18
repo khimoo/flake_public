@@ -22,9 +22,10 @@
 
 [README](README.md) で対象環境を把握し、[使い方](docs/howtouse/README.md) と [設計判断](docs/architecture/README.md) から対象文書・設定・利用側の参照を追う。毎回リポジトリ全体を調べる必要はない。
 
-- `config/elements/` のコンポーネント定義か `config/hosts/` の `purposes` を変えるときは、[flake_public のあるべき姿](docs/architecture/rules.md) の規則 A と規則 B を守る。
+- `props/` のコンポーネント定義（DSL の規則と、規則が名指す Nix ファイル）か、`hosts/<ホスト>/default.nix` の `purposes` を変えるときは、[flake_public のあるべき姿](docs/architecture/rules.md) の規則 A と規則 B を守る。
 - Nix の責務・合成・activation・パッケージの扱いは [構成の境界](docs/architecture/configuration.md) に従う。
 - 文書の配置・更新・索引は [文書整備](docs/howtouse/documentation.md) に従う。
 - 検証は [検証ガイド](docs/howtouse/validation.md) に従い、変更した境界を確認できる範囲を選ぶ。ユーザーが検証省略を指定した場合は従い、未検証と報告する。
+- 変更の確認は既定で一時的な検証として行う。式やスクリプトはリポジトリの外に置き、根拠を報告して、作業ツリーには何も残さない。テストを足す・残す・消すときは [恒久テストを残す条件](docs/howtouse/validation.md#恒久テストを残す条件) に従う。
 
 変更内容、確認できた範囲、未実行・未確認事項、適用や実機確認が残っている部分を報告する。失敗は評価・build・activation・runtime の段階を切り分ける。Linux 上での Darwin 構成の評価成功を macOS での動作確認として扱わない。

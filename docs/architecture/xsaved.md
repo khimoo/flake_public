@@ -1,7 +1,7 @@
 # X のいいねとブックマークの保存の設計
 
 使い方: [X のいいねとブックマークの保存と意味検索](../howtouse/xsaved.md)
-実装: [xsaved_base.star](../../config/elements/xsaved_base.star)（共通の値）、[serve_xsaved.star](../../config/elements/serve_xsaved.star)（DB と検索）、[collect_xsaved.star](../../config/elements/collect_xsaved.star)（取得と計算、定期実行）、[xsaved_backup.star](../../config/elements/xsaved_backup.star)、[xsaved-env](../../packages/xsaved-env/default.nix)
+実装: [xsaved_base.nix](../../props/xsaved/xsaved_base.nix)（共通の値）、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)（DB と検索）、[collect_xsaved.nix](../../props/xsaved/collect_xsaved.nix)（取得と計算、定期実行）、[xsaved_backup.nix](../../props/xsaved/xsaved_backup.nix)、[xsaved-env](../../packages/xsaved-env/default.nix)
 ホストの分け方を決めた経緯: [xsaved-oci.md](./xsaved-oci.md)
 
 ツール本体（取得、登録、OCR、埋め込み、検索）の設計は xsaved の `docs/design.md` にあり、この文書は、二つのホストに分けて動かすための環境、データベース、定期実行を扱う。
@@ -25,8 +25,8 @@ X の Cookie と GPU は nixos-desktop にあり、使うときだけ起動す�
 状態ごとに書き込む側を一つに決めるので、ホストをまたぐ書き込みの競合は起きない。
 
 `serve_xsaved` はサーバーの側の利用目的で、`expose_services` と一緒に選ぶ。`collect_xsaved` は取得と計算の側の利用目的で、接続先を `find_home_server` から求める。
-DB の名前はサーバーのユーザーの表（`[users.xsaved]`）の `database` で決まり、`collect_xsaved` は全ホストの TOML（`machines`）からサーバーの表を読む。同じ名前を二つのホストに書かない。
-データとflake input のストアパス、`xsaved-env` に渡す引数、Postgres のメジャー版は、どちらの側も [xsaved_base.star](../../config/elements/xsaved_base.star) から読む。
+DB の名前はサーバーのユーザーの `xsaved` の `database` で決まり、`collect_xsaved` は全ホストのファイルの値（`machines`）からサーバーの表を読む。同じ名前を二つのホストに書かない。
+データとflake input のストアパス、`xsaved-env` に渡す引数、Postgres のメジャー版は、どちらの側も [xsaved_base.nix](../../props/xsaved/xsaved_base.nix) から読む。
 サーバーの `xsaved` は `doctor`、`status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは `collect_xsaved` のホストで実行するよう案内して止まる。サーバーの `tweets/` は受け取った写しなので、サーバーで取得や登録をすると、写しと DB が送り手の知らない状態になる。
 
 ### DB には ssh で転送した unix ソケットで接続する
@@ -37,7 +37,7 @@ ssh は転送先の PostgreSQL が止まっていてもローカルのソケッ�
 転送は `Wants=` で指定する。`Requires=` にすると、転送の再起動で計算中のユニットまで止まる。
 サーバーの sshd は `ClientAliveInterval = 30`、`ClientAliveCountMax = 3` にする。取得の途中で nixos-desktop の電源が切れても、約 90 秒で接続を閉じ、DB のトランザクションと rsync のロックを解く。
 
-`xsaved` は FHS 環境の中で動き、そこには `/etc/ssh` がないので、[connect_ssh.star](../../config/elements/connect_ssh.star) の Host ブロックが読まれない。
+`xsaved` は FHS 環境の中で動き、そこには `/etc/ssh` がないので、[connect_ssh.nix](../../props/network/connect_ssh.nix) の Host ブロックが読まれない。
 `collect_xsaved` は、`find_home_server` と `lan_ssh_key` の公開値から ssh の設定ファイルを作り、転送と写しに `ssh -F` で渡す。
 
 ### DB に書く前にファイルをサーバーへ送る
@@ -69,7 +69,7 @@ mimikopi-env で測ったときは、ROCm 版の torch の環境は展開後に�
 
 ## データを SATA の専用 subvol に置く
 
-nixos-desktop では、SATA SSD に `@xsaved` を作り、`~/.local/share/xsaved` にマウントする（[xsaved_data.star](../../config/elements/xsaved_data.star)。ユーザーの表（`[users.xsaved]`）の `data_subvolume` で subvol を指定し、`xsaved_data` を `purposes` に挙げる）。
+nixos-desktop では、SATA SSD に `@xsaved` を作り、`~/.local/share/xsaved` にマウントする（[xsaved_data.nix](../../props/xsaved/xsaved_data.nix)。ユーザーの `xsaved` の `data_subvolume` で subvol を指定し、`xsaved_data` を `purposes` に挙げる）。
 取得したメディアと、uv の環境とモデルのチェックポイントはどれも大きく、読み書きはシーケンシャルが中心なので、[disk-tiering.md](./disk-tiering.md) の分け方ではコールド層に当たる。
 
 取得したツイート（`tweets/`）と、取得し直せる環境（`venv/`、`uv-cache/`、`python/`、`huggingface/`）を一つの subvol に置く。
@@ -84,8 +84,8 @@ subvol を分ければスナップショットやバックアップの単位を�
 
 ## Postgres を OS のサービスで動かす
 
-[serve_xsaved.star](../../config/elements/serve_xsaved.star) が、`serve_xsaved` が有効になったユーザーごとに、NixOS の `services.postgresql` でデータベースを作る。
-データベース名はサーバーのユーザーの表（`[users.xsaved]`）の `database` で決まり、OS の作成処理、サーバーの接続先、`collect_xsaved` の接続先に同じ値が渡る。
+[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix) が、`serve_xsaved` が有効になったユーザーごとに、NixOS の `services.postgresql` でデータベースを作る。
+データベース名はサーバーのユーザーの `xsaved` の `database` で決まり、OS の作成処理、サーバーの接続先、`collect_xsaved` の接続先に同じ値が渡る。
 名前は、NixOS 側が superuser として実行する SQL と、xsaved の接続文字列に埋め込むので、英小文字、数字、`_` だけの 63 バイトまでに限る（先頭は数字以外）。
 [tests/default.nix](../../tests/default.nix) は、Home Manager 側の名前のデータベースを Postgres が作ることを確かめる。
 
@@ -94,7 +94,7 @@ nixpkgs の `ensureDBOwnership` はユーザーと同じ名前のデータベー
 拡張は所有者には作れないので、同じ所で superuser として作る。pgvector と PGroonga の control ファイルには `trusted = true` がなく、superuser でないロールは `CREATE EXTENSION` を実行できない（Postgres 17.11、pgvector 0.8.2、PGroonga 4.0.5、nixpkgs 26.05 の 4feb8eb で確認）。superuser が拡張を作ったデータベースを一般ロールに所有させれば、そのロールで migrate、全文検索、距離計算が通る。xsaved の migrate の `CREATE EXTENSION IF NOT EXISTS` は、作成済みなら何もしない。
 
 拡張を作るには superuser が要るので、Home Manager だけではデータベースを用意できない。
-`serve_xsaved` は `needs` に `nixos_system` を挙げるので、NixOS の設定を作らないホスト（Home Manager を単独で使う構成）で選ぶと confgen が止まる。
+`serve_xsaved` は `needs` に `nixos_system` を挙げるので、NixOS の設定を作らないホスト（Home Manager を単独で使う構成）で選ぶと 構成の評価が止まる。
 
 Postgres のメジャー版は 17 に固定する（`xsaved_base` の公開値）。既定値は `system.stateVersion` で決まり、メジャー版が変わるとデータディレクトリの移行が要るからである。
 
@@ -103,11 +103,11 @@ Postgres のメジャー版は 17 に固定する（`xsaved_base` の公開値�
 
 ## GPU の利用順とプロセスの寿命
 
-[GPU キュー](../../config/elements/gpu_queue.star) はユーザーごとに一つ動く。収集用の xsaved、mimikopi-env、Hermes の翻訳が同じ Unix ソケットに接続する。順番は接続を受け付けた時点で決まる。別ユーザーや直接起動したプログラムは対象外。
+[GPU キュー](../../props/system/gpu_queue.nix) はユーザーごとに一つ動く。収集用の xsaved、mimikopi-env、Hermes の翻訳が同じ Unix ソケットに接続する。順番は接続を受け付けた時点で決まる。別ユーザーや直接起動したプログラムは対象外。
 
 キューが GPU プロセスを起動する。接続が切れれば実行中の処理を止める。キュー自体の再起動時は systemd が同じサービスに残ったプロセスを終了する。前面の作業中は新しい処理を開始せず、実行中のバッチに SIGTERM を送る。自動実行の xsaved は前面作業が終わるまで待ち、DB に残る未処理分から再開する。
 
-[翻訳の設定](../../config/elements/translate_hermes.star) が Vulkan 版 llama-server をキューに渡す。翻訳の間だけ一つの Hermes 接続にサーバーを貸す。次の翻訳まで最大 45 秒保温し、バッチやゲームが来たら翻訳完了後に解放する。Hermes のフック全体の時間制限を外すため、他のプラグインが応答しない場合も Hermes は待つ。翻訳の HTTP 通信には個別の制限がある。
+[翻訳の設定](../../props/agents/translate_hermes.nix) が Vulkan 版 llama-server をキューに渡す。翻訳の間だけ一つの Hermes 接続にサーバーを貸す。次の翻訳まで最大 45 秒保温し、バッチやゲームが来たら翻訳完了後に解放する。Hermes のフック全体の時間制限を外すため、他のプラグインが応答しない場合も Hermes は待つ。翻訳の HTTP 通信には個別の制限がある。
 
 検索は CPU で実行する。検索サーバーのモデルのアイドル解放は GPU キューから独立している。
 
@@ -133,7 +133,7 @@ ML の依存（ROCm 版の torch の wheel など）は xsaved の `uv.lock` で
 
 ## 定期実行
 
-[collect_xsaved.star](../../config/elements/collect_xsaved.star) が取得と計算、[xsaved_backup.star](../../config/elements/xsaved_backup.star) がバックアップの systemd user timer を定義する。
+[collect_xsaved.nix](../../props/xsaved/collect_xsaved.nix) が取得と計算、[xsaved_backup.nix](../../props/xsaved/xsaved_backup.nix) がバックアップの systemd user timer を定義する。
 
 `xsaved-sync` は、nixos-desktop の起動の 5 分後に 1 回、その後は前回の起動から 1 時間ごとに、いいね欄とブックマーク欄と、返信先と引用元を取得して登録する。
 gallery-dl は取得済みのツイートが 20 件続いたら止まるので、普段の実行は数秒から十数秒で終わる。
@@ -145,7 +145,7 @@ nixos-desktop は使うときだけ起動するので、時刻を決めると、
 本文の埋め込みは数分で終わるので先に済ませ、取り込んだ直後から意味検索できるようにする。
 OCR の文字は ruri の入力に入るので、最後にもう一度本文を埋め込む。入力が変わったツイートだけが計算される。
 OCR は CPU の全コアを使うので、`Nice=19` と `IOSchedulingClass=idle` で前面のアプリに譲る。
-最後に、取得したモデル（`huggingface/hub`）をサーバーへ送り、サーバーの最後のバックアップの成功が 48 時間以内かを確かめる。サーバーには画面がなく、[failure_notify](../../config/elements/failure_notify.star) の通知が見えないので、古ければ `xsaved-process` を失敗にして nixos-desktop で通知する。
+最後に、取得したモデル（`huggingface/hub`）をサーバーへ送り、サーバーの最後のバックアップの成功が 48 時間以内かを確かめる。サーバーには画面がなく、[failure_notify](../../props/system/failure_notify.nix) の通知が見えないので、古ければ `xsaved-process` を失敗にして nixos-desktop で通知する。
 nixos-desktop では pomu を linger にしているので、ログインを待たずに OS の起動時に実行される（[tailscale.md](./tailscale.md#ログインしていなくてもユーザーの-timer-を動かす)）。
 
 `xsaved-backup` はサーバーで毎日 6:00 に動く。`Persistent=true` なので、止まっていて逃した分は次に起動したときに実行される。
@@ -176,7 +176,7 @@ ROCm 版の torch を、耳コピの環境と別に持つ。
 ## Web UI はサーバーで常駐させる
 
 検索語をベクトルにするには、ruri と Qwen3-VL-Embedding を読み込む必要があり、CPU で約 4.8 GB のメモリを使い、読み込みに時間がかかる。
-[xsaved_web_resident.star](../../config/elements/xsaved_web_resident.star) は `xsaved-web-server.service` を `default.target` で常駐させ、`--preload` で起動時にモデルを読み込む。初回の検索で読み込みを待たずに済み、常駐するメモリは Oracle Cloud の回収の判定（メモリの使用率）にも出る（[xsaved-oci.md](./xsaved-oci.md)）。
+[xsaved_web_resident.nix](../../props/xsaved/xsaved_web_resident.nix) は `xsaved-web-server.service` を `default.target` で常駐させ、`--preload` で起動時にモデルを読み込む。初回の検索で読み込みを待たずに済み、常駐するメモリは Oracle Cloud の回収の判定（メモリの使用率）にも出る（[xsaved-oci.md](./xsaved-oci.md)）。
 検索語の埋め込みはサーバーの CPU（aarch64 の `ml-cpu`）で計算し、保存済みのベクトルは nixos-desktop の GPU で計算したものを比べる。
 ユーザーのセッションが OS の PostgreSQL より先に立ち上がっても失敗しないよう、起動前に PostgreSQL のソケットを最大 60 秒待つ。
 

@@ -1,7 +1,7 @@
 # マシン間 SSH
 
 Flake で管理されている NixOS ホスト同士は、`ssh <短縮名>`（`nixos-` を除いたホスト名）で相互に SSH 接続できます。
-接続先ホストおよびログインユーザーは、各ホストの `purposes` に基づいて [connect_ssh.star](../../config/elements/connect_ssh.star) が自動的に解決します。また、LAN 内認証用の公開鍵は [owner.toml](../../config/owner.toml) の `lan_public_key` で一元管理されます。
+接続先ホストおよびログインユーザーは、各ホストの `purposes` に基づいて [connect_ssh.nix](../../props/network/connect_ssh.nix) が自動的に解決します。また、LAN 内認証用の公開鍵は [owner.nix](../../hosts/owner.nix) の `lan_public_key` で一元管理されます。
 
 設計ドキュメント: [マシン間 SSH の設計](../architecture/machine-ssh.md)
 
@@ -33,7 +33,7 @@ ssh spin713     # pomu@nixos-spin713.local に接続
 1. **age 鍵の配置**:
    新しいマシンの `~/.config/sops/age/keys.txt` に age 秘密鍵を配置します（既存マシンから SSH 経由で転送するか、Bitwarden から取得）。
 2. **ホスト定義の作成**:
-   `config/hosts/<ホスト>.toml` を作成し、ユーザーと利用目的（`purposes`）を定義します。
+   `hosts/<ホスト>/default.nix` を作成し、ユーザーと利用目的（`purposes`）を定義します。
    - ハードウェアプロファイルの `requires` に `ssh_server`（ログイン受付）および `connect_ssh`（他ホストへの接続）を追加します（`personal_pc` を指定した場合は両方が自動で含まれます）。
    - Tailscale 経由の接続名（`-ts`）も利用する場合は、`requires` に `connect_ssh_tailnet` を追加します（`tailscale` も含まれます）。
    - 詳細は [ホスト追加](../../README.md#新しいホストを追加する) および [ユーザー管理](users.md) を参照してください。
@@ -47,7 +47,7 @@ ssh spin713     # pomu@nixos-spin713.local に接続
 
 ## マシンの削除手順
 
-`config/hosts/<ホスト>.toml` を削除します。SSH の接続受付のみを停止したい場合は、該当ホストのハードウェアプロファイルの `requires` から `ssh_server` を除外します。
+`hosts/<ホスト>/default.nix` を削除します。SSH の接続受付のみを停止したい場合は、該当ホストのハードウェアプロファイルの `requires` から `ssh_server` を除外します。
 
 > [!CAUTION]
 > LAN 鍵は共通鍵であるため、設定定義からホストを削除しただけでは、除外したマシンからの他マシンへのログイン権限を遮断できません。該当マシンを完全に締め出す必要がある場合は、後述の「LAN 共通鍵の再生成手順」を実施してください。
@@ -62,7 +62,7 @@ ssh spin713     # pomu@nixos-spin713.local に接続
    ssh-keygen -t ed25519 -C pomu@lan -f ~/.ssh/id_lan.new -N ''
    ```
 2. **公開鍵の更新**:
-   `config/owner.toml` の `lan_public_key` を `~/.ssh/id_lan.new.pub` の内容に更新します。
+   `hosts/owner.nix` の `lan_public_key` を `~/.ssh/id_lan.new.pub` の内容に更新します。
 3. **秘密鍵の更新**:
    `secrets/secrets.yaml` の `lan_ssh_key` を新しい秘密鍵（`~/.ssh/id_lan.new`）で暗号化・差し替えます（手順詳細は [private-repo-clone.md](./private-repo-clone.md#ssh-鍵を差し替える手順) を参照）。
 4. **変更の反映**:

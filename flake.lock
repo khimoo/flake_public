@@ -467,6 +467,26 @@
         "type": "github"
       }
     },
+    "purposes": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797612222,
+        "narHash": "sha256-CPNpzzEfQx2Ac41tJBZ0NOdmycm26D5aM5JQ4xbHroU=",
+        "owner": "khimoo",
+        "repo": "purposes",
+        "rev": "5fa1cec1f7374e49e6e399a6f065988932560a45",
+        "type": "github"
+      },
+      "original": {
+        "owner": "khimoo",
+        "repo": "purposes",
+        "type": "github"
+      }
+    },
     "qml-media-pinboard": {
       "inputs": {
         "nixpkgs": [
@@ -520,6 +540,7 @@
         "nixvirt": "nixvirt",
         "piano-rhythm": "piano-rhythm",
         "pstack-t3": "pstack-t3",
+        "purposes": "purposes",
         "qml-media-pinboard": "qml-media-pinboard",
         "rnote": "rnote",
         "rustowl": "rustowl",

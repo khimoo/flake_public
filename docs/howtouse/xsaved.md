@@ -9,7 +9,7 @@ xsaved は二つのホストに分けて動かします。
 - **取得と計算（nixos-desktop）**: pomu の `purposes` の `collect_xsaved` が、X からの取得、OCR、埋め込み、タグ付け、動画のフレームの計算を GPU で行い、結果をサーバーの DB に書きます。`xsaved_data` が `~/.local/share/xsaved` にデータ用ディスクの `data_subvolume`（`@xsaved`）をマウントします。X の Cookie はこのホストのブラウザ（今は Zen）にだけあります。
 - **DB と検索とバックアップ（nixos-oci）**: pomu の `purposes` の `expose_services` と `serve_xsaved` が PostgreSQL と検索の門番を、`xsaved_web_resident` が検索の Web サーバーを、`xsaved_backup` が restic のバックアップを動かします。サーバーの `tweets/` は nixos-desktop から rsync で受け取った写しです。
 
-値は各ホストの `[[users]]` の直後にある `[users.xsaved]` に書きます（[nixos-desktop.toml](../../config/hosts/nixos-desktop.toml)、[nixos-oci.toml](../../config/hosts/nixos-oci.toml)）。この表のないユーザーについて xsaved が有効になるとエラーになります。DB の名前はサーバーの表の `database` だけに書き、nixos-desktop は接続先と一緒にそこから読みます。
+値は各ホストのユーザーの `xsaved` に書きます（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix)、[hosts/nixos-oci/default.nix](../../hosts/nixos-oci/default.nix)）。この表のないユーザーについて xsaved が有効になるとエラーになります。DB の名前はサーバーの表の `database` だけに書き、nixos-desktop は接続先と一緒にそこから読みます。
 検索画面を開く側は、`grow_notes`、`programming`、`follow_communities` が `requires` に挙げる `use_xsaved` です。`collect_xsaved` と `use_xsaved` は、自分用サーバへ ssh で接続する手段の `find_home_server` を `requires` に挙げ、`expose_services` と `serve_xsaved` が有効なホストを接続先にします。`find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まります（[wsl.md](../architecture/wsl.md)）。
 
 設計ドキュメント: [X のいいねとブックマークの保存の設計](../architecture/xsaved.md)、[xsaved を Oracle Cloud と desktop に分ける設計](../architecture/xsaved-oci.md)
@@ -44,7 +44,7 @@ sudo systemctl start home-pomu-.local-share-xsaved.mount
 echo <アカウント名> > ~/.local/share/xsaved/x-user
 ```
 
-いいねとブックマークの取得には、ブラウザのログイン情報（Cookie）を利用します。どのブラウザのプロファイルを読むかは、ホストの表 `[users.xsaved]` の `cookies_from_browser`（gallery-dl の `--cookies-from-browser` の値。既定は `firefox`）で決めます。nixos-desktop は Zen のプロファイル `firefox:/home/pomu/.config/zen/default` を読むので、Zen で X にログインしておいてください。ブラウザやプロファイルを変えたら、この値も変えます。ブックマークはログイン中のアカウントから取得されます。
+いいねとブックマークの取得には、ブラウザのログイン情報（Cookie）を利用します。どのブラウザのプロファイルを読むかは、ユーザーの `xsaved` の `cookies_from_browser`（gallery-dl の `--cookies-from-browser` の値。既定は `firefox`）で決めます。nixos-desktop は Zen のプロファイル `firefox:/home/pomu/.config/zen/default` を読むので、Zen で X にログインしておいてください。ブラウザやプロファイルを変えたら、この値も変えます。ブックマークはログイン中のアカウントから取得されます。
 
 最初に `xsaved` を実行した際、uv が Python 本体と依存パッケージをデータディレクトリへ自動でダウンロードします。また、`ocr`、`embed`、`tag` を初めて実行する際には、ROCm 版 PyTorch など（数 GB 程度）もあわせてダウンロードされます。nixos-oci の検索サーバーは、初回の起動で aarch64 の CPU 版 PyTorch（`ml-cpu`）をダウンロードします。
 初回 `xsaved sync` の実行時はローカルにデータが存在しないため、いいね欄とブックマーク欄から、X の一覧で遡れる最古のポストまで取得します。
@@ -84,7 +84,7 @@ nixos-oci のバックアップは、`secrets/secrets.yaml` と別の暗号文 `
    git add .sops.yaml secrets/xsaved-backup.yaml
    ```
 
-6. [nixos-oci.toml](../../config/hosts/nixos-oci.toml) の pomu の `purposes` に `"xsaved_backup"` を足して、同じコミットに入れます。暗号文がリポジトリにないうちに足すと、評価が「`secrets/xsaved-backup.yaml` がリポジトリにない」で止まります。
+6. [hosts/nixos-oci/default.nix](../../hosts/nixos-oci/default.nix) の pomu の `purposes` に `"xsaved_backup"` を足して、同じコミットに入れます。暗号文がリポジトリにないうちに足すと、評価が「`secrets/xsaved-backup.yaml` がリポジトリにない」で止まります。
 
 restic のリポジトリ（`gdrive-xsaved:xsaved-oci-backup`）は、最初の `xsaved-backup` が作ります。
 
@@ -144,11 +144,11 @@ ssh oci-ts journalctl -u tailnet-gate-auth
 URL スキームには `http://` を指定してください。
 門番が通さなかった端末は、xsaved を動かすホストの `journalctl -u tailnet-gate-auth` に「denied」で出ます。手元の Caddy（`systemctl status caddy`）が動いていなければ、名前は自分自身へ向いたまま応答しません。
 切り分けには、nixos-oci で `curl http://127.0.0.1:8765/` を実行します。
-Web サーバーのポートは nixos-oci の `[users.xsaved]` の `web_port` で変更でき、門番の転送先も自動追従します。
+Web サーバーのポートは nixos-oci のユーザーの `xsaved` の `web_port` で変更でき、門番の転送先も自動追従します。
 
 ## 定期実行
 
-以下の systemd ユーザータイマーを設定しています。`xsaved-backup` の写し先は nixos-oci の `[users.xsaved]` の `backup_repository` で、この値がないと評価で止まります。
+以下の systemd ユーザータイマーを設定しています。`xsaved-backup` の写し先は nixos-oci のユーザーの `xsaved` の `backup_repository` で、この値がないと評価で止まります。
 
 | タイマー | ホスト | 実行時刻 | 実行内容 |
 |-------|------|------|-------------|

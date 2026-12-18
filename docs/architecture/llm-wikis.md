@@ -1,7 +1,7 @@
 # LLM Wiki の設計
 
 使い方: [LLM Wiki](../howtouse/llm-wikis.md)
-実装: ホストの `private_repos` に指定した URL とホームからの相対パスを、[personal_files.star](../../config/elements/personal_files.star) が [private_repos.star](../../config/elements/private_repos.star) に渡す
+実装: ホストの `private_repos` に指定した URL とホームからの相対パスを、[personal_files.nix](../../props/personal/personal_files.nix) が [private_repos.nix](../../props/personal/private_repos.nix) に渡す
 
 ## 何を解決するか
 
@@ -26,7 +26,7 @@ ingest / query / lint の三操作からなる。
 - **履歴が濁る。** wiki は LLM が書く層で、1 回の ingest で 10〜15 ファイルが同時に
   書き換わる。CLAUDE.md や skills は意図的な低頻度の編集で、同居すると設定の履歴が
   自動生成コミットに埋もれる
-- **レイアウト規約が壊れる。** [agent_links.star](../../config/elements/agent_links.star) は `<root>/shared/` `<root>/claude/`
+- **レイアウト規約が壊れる。** [agent_links.nix](../../props/agents/agent_links.nix) は `<root>/shared/` `<root>/claude/`
   `<root>/codex/` という配置を前提にしている（[agent-config.md](./agent-config.md)）。
   `wikis/` を足すと、どのハーネスも読まないディレクトリが repo に生まれ、規約が実態とずれる
 - **指示ファイルの役割が二重になる。** agents-private の `shared/AGENTS.md` はグローバル指示、

@@ -1,7 +1,7 @@
 # Tailscale の設計
 
 使い方: [Tailscale](../howtouse/tailscale.md)
-実装: [tailscale.star](../../config/elements/tailscale.star)、[connect_ssh.star](../../config/elements/connect_ssh.star)（`-ts` の接続名）、自分用サーバの [expose_services.star](../../config/elements/expose_services.star)（linger）、[stay_awake.star](../../config/elements/stay_awake.star)（サスペンド）、[serve_remote_desktop.star](../../config/elements/serve_remote_desktop.star) と [use_remote_desktop.star](../../config/elements/use_remote_desktop.star)（waypipe）
+実装: [tailscale.nix](../../props/network/tailscale.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)（`-ts` の接続名）、自分用サーバの [expose_services.nix](../../props/network/expose_services.nix)（linger）、[stay_awake.nix](../../props/desktop/stay_awake.nix)（サスペンド）、[serve_remote_desktop.nix](../../props/desktop/serve_remote_desktop.nix) と [use_remote_desktop.nix](../../props/desktop/use_remote_desktop.nix)（waypipe）
 
 自宅 LAN の外にいるラップトップから、デスクトップへの SSH とリモートビルドを通すための構成。
 

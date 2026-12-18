@@ -1,7 +1,7 @@
 # リモートビルドの設計
 
 使い方: [リモートビルド](../howtouse/remote-build.md)
-実装: [remote_build.star](../../config/elements/remote_build.star)、[cargo-remote-run.sh](../../modules/home-manager/dev/cargo-remote-run.sh)
+実装: [remote_build.nix](../../props/system/remote_build.nix)、[cargo-remote-run.sh](../../modules/home-manager/dev/cargo-remote-run.sh)
 
 マシン間 SSH の鍵とホスト鍵の扱いは [machine-ssh.md](./machine-ssh.md) にある。この文書は、ビルドを別のホストで行うための判断だけを扱う。
 
@@ -67,22 +67,22 @@ Nix 2.31.5（`cc38c0c5`）のソースと、2026-09-24 の spin713 での観測�
 
 `local_builds` の既定は true にした。非力なホストだけが選ぶ設定だからだ。
 
-## 任せる先は `find_home_server` が求め、ジョブ数と feature は `remote_build.star` に置く
+## 任せる先は `find_home_server` が求め、ジョブ数と feature は `remote_build.nix` に置く
 
 任せる先は、`expose_services` と `serve_builds` を選んだユーザーのいるホストで、`find_home_server` が `roles` から求める。ログインするのは、そのホストで `serve_builds` が有効なユーザーになる。
-任せる側のホストの TOML に `build_host` を書く案は退けた。ビルドを引き受けるかどうかは引き受ける側のユーザーの利用目的で決まるので、同じ事実を任せる側にも書くと、食い違っても confgen が止められない。
+任せる側のホストのファイルに `build_host` を書く案は退けた。ビルドを引き受けるかどうかは引き受ける側のユーザーの利用目的で決まるので、同じ事実を任せる側にも書くと、食い違っても 構成の評価が止められない。
 
-`maxJobs` は `remote_build.star` に 32 と定数で書いた。
+`maxJobs` は `remote_build.nix` に 32 と定数で書いた。
 NixOS の `nix.buildMachines` の `maxJobs` の説明（`nixos/modules/config/nix-remote-build.nix`）に「The build machine will enforce its own limits」とあり、同時に実行する数の上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` はスレッド数）がかける。
 任せる側の値は割り振りの目安なので、多めにした。既定値の 1 のままだと、1 つずつしか送らない。
 
 `supportedFeatures` のうち `benchmark` と `big-parallel` は定数にし、`kvm` と `nixos-test` は引き受ける側のホストが `serve_kvm_builds`（`needs = ["local_kvm"]`）も持つときだけ加える。
 `big-parallel` を載せないと、LLVM のようにそれを要求する derivation はビルダーでビルドされない。
 
-引き受ける側のホストの TOML に `[builder]` を置き、任せる側が読む案は退けた。
+引き受ける側のホストのファイルに `builder` の値を置き、任せる側が読む案は退けた。
 引き受ける側のコンポーネントはその値を読まないので、引き受ける側からは使われていない値に見え、消すと任せる側が壊れる。ビルドを引き受けるかどうかはユーザーの利用目的で決まるのに、値だけがホストに残る。
 
-KVM のないホスト（GCE の E2 インスタンスなど）では `serve_builds` だけを選び、KVM を持つホスト（`nixos-desktop` など）では `serve_kvm_builds` も選ぶ。KVM のないホストで `serve_kvm_builds` を選ぶと、confgen が生成を止める。残りの 2 つ（`benchmark`、`big-parallel`）は、引き受ける側の設定と機械的には結ばれていない（[confgen.md](./confgen.md) の「今後の課題」）。
+KVM のないホスト（GCE の E2 インスタンスなど）では `serve_builds` だけを選び、KVM を持つホスト（`nixos-desktop` など）では `serve_kvm_builds` も選ぶ。KVM のないホストで `serve_kvm_builds` を選ぶと、構成の評価が止まる。残りの 2 つ（`benchmark`、`big-parallel`）は、引き受ける側の設定と機械的には結ばれていない（[purpose-config.md](./purpose-config.md) の「今後の課題」）。
 
 ## `builders-use-substitutes = true`
 
@@ -92,12 +92,12 @@ KVM のないホスト（GCE の E2 インスタンスなど）では `serve_bui
 ## `trusted-users` は、引き受ける側を `serve_builds`、任せる側を `remote_build` が設定する
 
 デスクトップの nix-daemon は、接続してきたユーザーが trusted でないと derivation のビルドを拒否する（`you are not privileged to build input-addressed derivations`）。
-引き受ける側では、`serve_builds.star` が、その利用目的を選んだユーザーを `trusted-users` に入れる。
+引き受ける側では、`serve_builds.nix` が、その利用目的を選んだユーザーを `trusted-users` に入れる。
 任せる側は、`serve_builds` が有効なユーザーとして接続する（`find_home_server` の公開値）ので、接続するユーザーと trusted にするユーザーは、同じコンポーネントが入っているかどうかから決まる。
 
 任せる側でも trusted が要る。
 デスクトップでビルドした成果物には署名がなく、`--build-host` で取り戻すときも、デスクトップから `--target-host` で送るときも、`nix-copy-closure` はユーザーのまま取り込む（nixos-rebuild-ng 26.11 の `nixos_rebuild/nix.py` の `copy_closure`）。
-そこで `remote_build.star` が、そのホストのユーザーを `trusted-users` に入れる。
+そこで `remote_build.nix` が、そのホストのユーザーを `trusted-users` に入れる。
 
 全ホストで `@wheel` を信頼する設定を `machine_base` に置く案は退けた。
 ビルドのために要る設定がビルドと関係のないコンポーネントにあり、`trusted-users` を絞ってもデスクトップの側では何も壊れないように見えて、spin713 の `nixos-rebuild` だけが断られる。
@@ -166,7 +166,7 @@ devShell の中でビルドした実行ファイルの ELF interpreter と RUNPA
 - ラップトップにほかのユーザーを追加するなら、そのユーザーのビルドも `pomu` として送られることを見直す。`sshKey` を root 専用の鍵に分ける案がある
 - 出先で DERP 経由になり、手元でビルドするほうが速い場面が続いたら、その場では `--builders '' --max-jobs 4` を付ける。常態化したら、tailnet の経路ごとに有効にする仕組みを考える
 - tailnet をやめるなら、`hostName` を `.local` に戻す。出先では常設ビルダーが使えなくなる
-- 自分用サーバを別のホストに移したら、`remote_build.star` の `supportedFeatures` を、そのホストの `nix config show system-features` に合わせ直す
+- 自分用サーバを別のホストに移したら、`remote_build.nix` の `supportedFeatures` を、そのホストの `nix config show system-features` に合わせ直す
 - spin713 から任せたビルドでデスクトップの作業が重くなったら、デスクトップの側から公開する nix コマンドのラッパーを整備し、spin713 はそれを使う。今は `idle` で作業に CPU を譲らせているだけで、引き受ける数は絞っていない
 - 出先で tailnet に入れない場面が増え、`--max-jobs 4` を付ける手間が目立ったら、spin713 の `local_builds` を true に戻す。エージェントが黙って手元でビルドすることは、エージェントへの指示の側で防ぐ
 - `cargo remote-run` で実行ファイルの転送が待ち時間の大半を占めるようになったら（出先の回線など）、持ち帰る前に `objcopy --strip-debug` する。ラップトップの空きが実行ファイル 1 つ分を下回ったときも同じ。Bevy の `dynamic_linking` を使いたくなったら、`target/<profile>/deps/` の共有ライブラリも持ち帰って `LD_LIBRARY_PATH` に加える

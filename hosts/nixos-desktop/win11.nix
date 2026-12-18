@@ -13,7 +13,7 @@ in
 {
   imports = [ inputs.nixvirt.nixosModules.default ];
 
-  # Set by windows_vm.star; do not predicate on libvirtd.enable because
+  # Set by windows_vm.nix; do not predicate on libvirtd.enable because
   # enabling NixVirt itself contributes to that option.
   config = lib.mkIf config.virtualisation.spiceUSBRedirection.enable {
     virtualisation.libvirt = {

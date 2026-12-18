@@ -9,14 +9,14 @@ nixos-desktop では、高速な NVMe（`/`、`/nix/store`、`~/sagyo`）と SAT
 各サブボリュームの用途およびマウント設定の定義場所は以下の通りです。
 
 - **`@personal`（マウント先: `/mnt/personal`）**
-  個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。[personal_folders.star](../../config/elements/personal_folders.star) により、全ユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
+  個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。[personal_folders.nix](../../props/system/personal_folders.nix) により、全ユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
 - **`@backup`（マウント先: `/mnt/backup`）**
-  バックアップ用領域です。[machine_nixos_desktop.star](../../config/elements/machine_nixos_desktop.star) 内の `mounts` でマウントが定義されています。
+  バックアップ用領域です。[machine_nixos_desktop.nix](../../props/machines/machine_nixos_desktop.nix) 内の `mounts` でマウントが定義されています。
 - **`@vm`、`@mimikopi`、`@xsaved`**
-  各コンポーネント（[windows_vm_images.star](../../config/elements/windows_vm_images.star)、[mimikopi.star](../../config/elements/mimikopi.star)、[xsaved_data.star](../../config/elements/xsaved_data.star)）によってマウントされます。これら 3 つの subvol 名は `.star` ファイルではなく、ホストの TOML 設定ファイルで指定します。
+  各コンポーネント（[windows_vm_images.nix](../../props/windows/windows_vm_images.nix)、[mimikopi.nix](../../props/media/mimikopi.nix)、[xsaved_data.nix](../../props/xsaved/xsaved_data.nix)）によってマウントされます。これら 3 つの subvol 名は コンポーネント定義ではなく、ホストのファイル設定ファイルで指定します。
   - `@vm`: `windows_vm_images_subvolume`
   - `@mimikopi`: `mimikopi_data_subvolume`
-  - `@xsaved`: `[users.xsaved]` セクションの `data_subvolume`
+  - `@xsaved`: ユーザーの `xsaved` の `data_subvolume`
 
 なお、`@mimikopi` と `@xsaved` は該当アプリケーションを有効化した後に手動で作成する subvol です。未作成の状態でもシステムの起動が妨げられないよう、マウントオプションに `nofail` が付与されています。
 
@@ -40,7 +40,7 @@ lsattr -d /var/lib/libvirt/images           # @vm が NOCOW に設定されて�
    sudo umount /mnt/sda
    ```
 
-2. `config/elements/machine_nixos_desktop.star` の `mounts` に `("@newname", "/path/to/mount", data_opts)` を追記します。
+2. `props/machines/machine_nixos_desktop.nix` の `mounts` に `("@newname", "/path/to/mount", data_opts)` を追記します。
 3. 設定を反映します。
 
    ```sh
@@ -53,7 +53,7 @@ lsattr -d /var/lib/libvirt/images           # @vm が NOCOW に設定されて�
 ## 既存データを持つユーザーを追加する手順
 
 個人フォルダを bind mount すると、NVMe 上の同名ディレクトリ内にあった既存ファイルはマウントによって隠れてしまいます。
-そのため、ホストの TOML にユーザーを追加する前に、対象ユーザーをログアウトさせた上でデータを SATA ドライブ側へ移行します。
+そのため、ホストのファイルにユーザーを追加する前に、対象ユーザーをログアウトさせた上でデータを SATA ドライブ側へ移行します。
 
 1. SATA ドライブ側に対象ユーザー用のディレクトリを作成し、データを退避します。
 
@@ -104,7 +104,7 @@ sudo nix shell nixpkgs#btrfs-progs -c bash -c \
   'for s in personal vm backup; do btrfs subvolume create /mnt/sda/@$s; done'
 sudo chattr +C /mnt/sda/@vm
 
-# UUID の確認（出力結果をホスト TOML の data_device に設定）
+# UUID の確認（出力結果をホストのファイルの data_device に設定）
 sudo blkid -s UUID -o value /dev/sda1
 ```
 

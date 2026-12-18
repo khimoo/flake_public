@@ -36,7 +36,7 @@ nixos-desktop / nixos-spin713 のブラウザ ─▶ 手元の Caddy ─▶ nixo
 ## 先に分かった制約
 
 - **今の取り込み処理は、遠くの DB に書くと遅すぎる。** `ingest` は、変わっていないツイートも 1 件ずつ upsert する。desktop から大阪リージョンの公開エンドポイントまでの TCP 接続は約 55 ms だった（実測、4 回とも 54〜57 ms）。55 ms の遅延を足した中継を通して実際の `ingest` を動かすと、500 件で 30 秒、1,000 件で 58 秒かかった。2 回目も同じだった（実測）。時間は件数に比例するので、約 3 万件なら 1 回の `ingest` に約 29 分かかる（推定）。`sync` は `ingest` を 2 回以上呼ぶので、毎時の実行が終わらない。xsaved 本体の変更が前提になる（[xsaved 本体の変更](#xsaved-本体の変更)）。
-- **aarch64 のホストは、今の desktop では評価できない。** confgen は評価中に、対象ホストの system で build して実行する。試しに aarch64 のホストを足すと、confgen の build で評価が止まった（実測）。confgen だけを x86_64 で動かすと、`serve_xsaved` と `xsaved_web_resident` を含む構成の toplevel まで評価できた。`nix build --dry-run` では、ダウンロードは 403 MiB で、ビルドするのは設定ファイルやラッパーなどの小さな derivation だった（実測）。
+- **desktop で OCI 構成を評価するには aarch64-linux の実行環境が要る。** 構成の評価中に、対象ホストの system で DSL を展開する `purpose-plan` を build して実行する。desktop は QEMU 経由でこれを実行し、`nixos-oci` の toplevel まで評価できる。
 - **Oracle に独自のイメージは使えない。** Always Free のテナンシーでは、対象外のイメージからインスタンスを作れない（[文書](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)）。NixOS は Ubuntu から入れ替える。
 - **desktop のディスクに余裕がない。** 空きは NVMe が 29 GB、SATA が 19 GB で、`@xsaved` は今マウントされていない（実測）。`@xsaved` の中身が残っているかは未確認である。
 
@@ -102,8 +102,8 @@ aarch64 の評価とビルド:
 
 | 案 | 利点 | 欠点 |
 |---|---|---|
-| **A. desktop で binfmt エミュレーションを有効にする（推奨）** | 1 行で、評価、`check.sh`、初回のビルドができる | confgen（Go）を QEMU の中でビルドするので遅い。Go が QEMU で落ちることがある（未確認） |
-| B. confgen を常に x86_64 で動かす | エミュレーションが要らない | nixos-oci が自分を評価できず、自動更新ができない。`--build-host` も必須になる |
+| **A. desktop で binfmt エミュレーションを有効にする（推奨）** | 1 行で、評価、`check.sh`、初回のビルドができる | `purpose-plan`（GHC）を QEMU の中でビルドするので遅い。GHC が QEMU で落ちることがある（未確認） |
+| B. `purpose-plan` を常に x86_64 で動かす | エミュレーションが要らない | nixos-oci が自分を評価できず、自動更新ができない。`--build-host` も必須になる |
 | C. nixos-oci を aarch64 のリモートビルダーにする | 速い | 最初の 1 台を作る時点では存在しない。止まると評価もできない |
 
 更新は、nixos-gce と同じ `auto_upgrade` で、nixos-oci が毎日 03:00 に `main` を自分でビルドする。aarch64 ネイティブでビルドでき、`main` に入れる前に desktop の評価で確かめられる。
@@ -214,27 +214,27 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 | ファイル | 変更 |
 |---|---|
-| `config/elements/xsaved_base.star` | 新規。`[users.xsaved]` の検証、データと checkout の場所、`xsaved-env` の引数を公開値にする。設定は出さない |
-| `config/elements/serve_xsaved.star` | PostgreSQL、門番、読むだけの `xsaved` に絞る。定期実行と GPU のロックを外す。sshd の `ClientAlive*` と、`git push` を受けるための git（`environment.systemPackages`）を足す |
-| `config/elements/collect_xsaved.star` | 新規。`needs = ["nixos_system", "rocm_compute"]`、`requires = ["find_home_server"]`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
-| `config/elements/xsaved_data.star` | `serve_xsaved` の代わりに `xsaved_base` を読む |
-| `config/elements/xsaved_backup.star` | 秘密を `secrets/xsaved-backup.yaml` から読み、rclone の設定も置く |
-| `config/elements/xsaved_web_resident.star` | `xsaved-update` を外す |
-| `config/elements/xsaved_web_socket.star` | 使うホストがなくなるので消す |
-| `config/elements/secrets.star` | 寄与値に `file`（既定は `secrets/secrets.yaml`）を足す |
-| `config/elements/oracle_cloud_agent.star` | 新規。nixos-oci だけで選ぶ。NUR のパッケージと systemd のユニット、Compute Instance Monitoring の有効化 |
-| `config/elements/oci_agent.star` | 変えない。OCI のポリシー（リポジトリの外）に `read metrics in tenancy` を足す |
-| `config/elements/emulate_aarch64.star` | 新規。`boot.binfmt.emulatedSystems = ["aarch64-linux"]` |
-| `config/elements/machine_nixos_oci.star` | 新規。`machine_nixos_gce` から `x86_64_linux` を除いた形。事実は `linux` と `nixos_system` |
+| `props/xsaved/xsaved_base.nix` | 新規。ユーザーの `xsaved` の検証、データと checkout の場所、`xsaved-env` の引数を公開値にする。設定は出さない |
+| `props/xsaved/serve_xsaved.nix` | PostgreSQL、門番、読むだけの `xsaved` に絞る。定期実行と GPU のロックを外す。sshd の `ClientAlive*` と、`git push` を受けるための git（`environment.systemPackages`）を足す |
+| `props/xsaved/collect_xsaved.nix` | 新規。`needs = ["nixos_system", "rocm_compute"]`、`collect_xsaved <= { find_home_server }`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
+| `props/xsaved/xsaved_data.nix` | `serve_xsaved` の代わりに `xsaved_base` を読む |
+| `props/xsaved/xsaved_backup.nix` | 秘密を `secrets/xsaved-backup.yaml` から読み、rclone の設定も置く |
+| `props/xsaved/xsaved_web_resident.nix` | `xsaved-update` を外す |
+| `config/elements/xsaved_web_socket.nix` | 使うホストがなくなるので消す |
+| `props/personal/secrets.nix` | 寄与値に `file`（既定は `secrets/secrets.yaml`）を足す |
+| `props/system/oracle_cloud_agent.nix` | 新規。nixos-oci だけで選ぶ。NUR のパッケージと systemd のユニット、Compute Instance Monitoring の有効化 |
+| `props/agents/oci_agent.nix` | 変えない。OCI のポリシー（リポジトリの外）に `read metrics in tenancy` を足す |
+| `props/system/emulate_aarch64.nix` | 新規。`boot.binfmt.emulatedSystems = ["aarch64-linux"]` |
+| `props/machines/machine_nixos_oci.nix` | 新規。`machine_nixos_gce` から `x86_64_linux` を除いた形。事実は `linux` と `nixos_system` |
 
 ホスト:
 
 | ファイル | 変更 |
 |---|---|
-| `config/hosts/nixos-oci.toml` | 新規。`system = "aarch64-linux"`、`purposes = ["expose_services", "serve_xsaved", "xsaved_web_resident", "xsaved_backup", "auto_upgrade", "oracle_cloud_agent"]`、`[users.xsaved]` に `database`、`web_port`、`ml_extra = "ml-cpu"`、`backup_repository` |
-| `config/hosts/nixos-desktop.toml` | 足す: `collect_xsaved`、`xsaved_data`、`emulate_aarch64`、`serve_builds`、`serve_kvm_builds`、`serve_workspace`。外す: `remote_build`、`cargo_remote_run`、`deploy_from_cache`。`[users.xsaved]` は `data_subvolume`、`hsa_override`、`check_mount` だけにする |
-| `config/hosts/nixos-spin713.toml` | 外す: `deploy_from_cache`。`use_xsaved` と `remote_build` の接続先は自動で変わる |
-| `config/hosts/nixos-gce.toml` | `serve_*` と `xsaved_web_resident` を外し、最後にファイルを消す |
+| `hosts/nixos-oci/default.nix` | 新規。`system = "aarch64-linux"`、`purposes = ["expose_services", "serve_xsaved", "xsaved_web_resident", "xsaved_backup", "auto_upgrade", "oracle_cloud_agent"]`、ユーザーの `xsaved` に `database`、`web_port`、`ml_extra = "ml-cpu"`、`backup_repository` |
+| `hosts/nixos-desktop/default.nix` | 足す: `collect_xsaved`、`xsaved_data`、`emulate_aarch64`、`serve_builds`、`serve_kvm_builds`、`serve_workspace`。外す: `remote_build`、`cargo_remote_run`、`deploy_from_cache`。ユーザーの `xsaved` は `data_subvolume`、`hsa_override`、`check_mount` だけにする |
+| `hosts/nixos-spin713/default.nix` | 外す: `deploy_from_cache`。`use_xsaved` と `remote_build` の接続先は自動で変わる |
+| `hosts/nixos-gce/default.nix` | `serve_*` と `xsaved_web_resident` を外し、最後にファイルを消す |
 
 モジュール、スクリプト、ほか:
 
@@ -249,7 +249,7 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 | `hosts/nixos-oci/hardware.nix`、`hosts/cloud-disk.nix` | 新規。後者は nixos-gce と共有する |
 | `.sops.yaml`、`secrets/xsaved-backup.yaml` | 受信者とファイルを足す |
 | `.github/workflows/publish-nixos-cache.yml` | 変えない。リポジトリの変数 `FLAKE_CACHE_PUBLISH_ENABLED` を `false` にして止める |
-| `tests/hosts.nix`、`tests/elements/xsaved.nix`、`tests/hosts/test-xsaved*.toml` | サーバーと収集の契約に分け、nixos-oci の契約を足す |
+| [tests/invariants.nix](../../tests/invariants.nix) | クラウド VM に個人用の秘密やリポジトリを配らないことを確かめる |
 | `docs/` | [xsaved.md](./xsaved.md)、[使い方](../howtouse/xsaved.md)、[tailnet-web.md](./tailnet-web.md)、[remote-build.md](./remote-build.md) を新しい構成に合わせ、nixos-oci の手順を書く |
 
 更新時の停止と再開は[更新手順](../howtouse/xsaved.md#xsaved-を更新する)を参照。
@@ -275,7 +275,7 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 ### 2. ビルドを desktop に戻す
 
-1. 一つの変更で、nixos-gce から `serve_builds`、`serve_workspace` を外し、desktop に `serve_builds`、`serve_kvm_builds`、`serve_workspace` を足して `remote_build`、`cargo_remote_run` を外す。`remote_build` を残すと、自分を任せる先に選んだとして confgen が止まる。desktop と spin713 の `deploy_from_cache` も外す。
+1. 一つの変更で、nixos-gce から `serve_builds`、`serve_workspace` を外し、desktop に `serve_builds`、`serve_kvm_builds`、`serve_workspace` を足して `remote_build`、`cargo_remote_run` を外す。`remote_build` を残すと、自分を任せる先に選んだとして 構成の評価が止まる。desktop と spin713 の `deploy_from_cache` も外す。
 2. GitHub の変数 `FLAKE_CACHE_PUBLISH_ENABLED` を `false` にする。
 3. desktop、spin713 の順に switch し、spin713 から `nix build` と `cargo remote-run` を確かめる。
 
@@ -340,7 +340,7 @@ nixos-desktop はリハーサルで switch しない。switch すると nixos-de
 
 1. 切り替えの翌日に、新しいいいねが検索に出てバックアップが成功していれば、nixos-gce と flake-cache-worker を停止する。課金の大半は VM の稼働時間である。
 2. 14 日間問題がなければ、VM、ディスク、スナップショット、キャッシュと署名用のバケット、専用のサービスアカウント、WIF、GitHub の変数を消す。
-3. tailnet から nixos-gce を消し、`config/hosts/nixos-gce.toml` を消す。`machine_nixos_gce` と `deploy_from_cache` は資産として残す。
+3. tailnet から nixos-gce を消し、`hosts/nixos-gce/default.nix` を消す。`machine_nixos_gce` と `deploy_from_cache` は資産として残す。
 
 Google Cloud のプロジェクトは消さない。Vertex AI を同じプロジェクトで使う。
 
@@ -402,7 +402,7 @@ Google Cloud のプロジェクトは消さない。Vertex AI を同じプロジ
 | 15 | nixos-oci で `sudo` と `--target-host` が使えない | 両方 | 反映。nixos-gce と同じ設定を書く |
 | 16 | nixos-oci に git がなく、`git push` が失敗する | Claude | 反映。git を入れる |
 | 17 | nixos-oci に xsaved の checkout を作る手順がない | Codex | 反映。移行手順 3 に足した |
-| 18 | 移行手順 2 で desktop が自分をビルダーに選び、confgen が止まる | Codex | 反映。`remote_build` を同じ変更で外す |
+| 18 | 移行手順 2 で desktop が自分をビルダーに選び、構成の評価が止まる | Codex | 反映。`remote_build` を同じ変更で外す |
 | 19 | 毎時の処理が、手で止めた `xsaved-frames` を起動し直す | Claude | 反映。タイマーも止める手順にする |
 | 20 | nixos-oci の起動時に ML の推論が動く | Codex | 却下。desktop に限るのは取得と保存時の計算で、検索語の埋め込みの場所は未決定の項目だった。aarch64 に対応させる案も依頼に含まれる |
 
