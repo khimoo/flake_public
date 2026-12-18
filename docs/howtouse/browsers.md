@@ -1,29 +1,29 @@
 # ブラウザ（Firefox、Zen、Brave、Chrome）
 
 既定ブラウザとリンクの振り分け: [デフォルトアプリ](../architecture/default-apps.md)
-実装: [browser_common.star](../../config/elements/browser_common.star) / [firefox.star](../../config/elements/firefox.star) / [zen_browser.star](../../config/elements/zen_browser.star) / [brave.star](../../config/elements/brave.star) / [google_chrome.star](../../config/elements/google_chrome.star)
+実装: [browser_common.nix](../../props/browser/browser_common.nix) / [firefox.nix](../../props/browser/firefox.nix) / [zen_browser.nix](../../props/browser/zen_browser.nix) / [brave.nix](../../props/browser/brave.nix) / [google_chrome](../../props/browser/browser.dsl)
 
 `requires` に `web_browsing` を挙げる利用目的（`programming`、`grow_notes`、`web_procedures`、`write_documents`、`work_ss`、`work_fr`）を選んだユーザーには、`web_browsing` を通じて、Firefox、Zen、Brave、Google Chrome が入ります。Firefox と Zen は拡張機能の一覧と pref を Nix で宣言し、履歴などの使いながら増えるデータは同期サービスに任せます（分担は「設計」の節）。Brave には Bitwarden と floccus だけを宣言で入れ（「Brave」の節）、Chrome はパッケージを入れるだけです（「Google Chrome」の節）。無効にするには、`web_browsing` を `requires` に挙げる利用目的をすべて、ユーザーの `purposes` から外します。
 
 ## 拡張機能を足す・外す
 
-両方に入れる拡張機能は [browser_common.star](../../config/elements/browser_common.star) の `extensions` に、Firefox だけに入れるものは [firefox.star](../../config/elements/firefox.star) で共通の一覧に足す辞書に、`"拡張機能の ID": "AMO のスラッグ"` の形で書きます。Zen だけに入れる拡張機能を足すときは、[zen_browser.star](../../config/elements/zen_browser.star) でも firefox.star と同じように共通の一覧を写してから足します。スラッグは addons.mozilla.org のページの URL（`/firefox/addon/<スラッグ>/`）の末尾です。ID は、一度手で入れてから `about:support` の「アドオン」の表で確認します。
+両方に入れる拡張機能は [browser_common.nix](../../props/browser/browser_common.nix) の `extensions` に、Firefox だけに入れるものは [firefox.nix](../../props/browser/firefox.nix) で共通の一覧に足す attrset に、`"拡張機能の ID": "AMO のスラッグ"` の形で書きます。Zen だけに入れる拡張機能を足すときは、[zen_browser.nix](../../props/browser/zen_browser.nix) でも firefox.nix と同じように共通の一覧を写してから足します。スラッグは addons.mozilla.org のページの URL（`/firefox/addon/<スラッグ>/`）の末尾です。ID は、一度手で入れてから `about:support` の「アドオン」の表で確認します。
 
 switch してからブラウザを再起動すると、足した拡張機能が入ります。一覧から外しても、入っている拡張機能は削除されません。各ブラウザのアドオンマネージャー（`about:addons`）で手で削除します。
 
 ## pref を変える
 
-両方に適用する pref は `browser_common.star` の `settings` に、片方だけのものは各ブラウザのコンポーネントで共通の pref に足す辞書に書きます。宣言した pref はプロファイルの `user.js` に書き出され、ブラウザは起動のたびにその値を読み直します。`about:config` や設定画面で変えても、再起動すると宣言した値に戻ります。試すときは `about:config` で変え、残すと決めたら宣言に移します。
+両方に適用する pref は `browser_common.nix` の `settings` に、片方だけのものは各ブラウザのコンポーネントで共通の pref に足す attrset に書きます。宣言した pref はプロファイルの `user.js` に書き出され、ブラウザは起動のたびにその値を読み直します。`about:config` や設定画面で変えても、再起動すると宣言した値に戻ります。試すときは `about:config` で変え、残すと決めたら宣言に移します。
 
 ## Zen の Sine mod を足す・外す
 
-Sine のストア（[sineorg/store](https://github.com/sineorg/store/tree/main/mods)）にある mod は、[zen_browser.star](../../config/elements/zen_browser.star) の `sine.mods` に mod の ID を書きます。zen-browser-flake のモジュールが switch のたびにストアから取得します。
+Sine のストア（[sineorg/store](https://github.com/sineorg/store/tree/main/mods)）にある mod は、[zen_browser.nix](../../props/browser/zen_browser.nix) の `sine.mods` に mod の ID を書きます。zen-browser-flake のモジュールが switch のたびにストアから取得します。
 
 ストアに無い mod（例: Pane、`001vamp/zen-pane-manager`）は `sine.mods` では入りません。次の 3 か所に書きます。
 
 1. [flake.nix](../../flake.nix) の `inputs` に、mod のリポジトリを `flake = false` で足します。
 2. [overlays/zen-browser-mods.nix](../../overlays/zen-browser-mods.nix) で、その入力をパッケージの名前にします。
-3. zen_browser.star の `_store_less_mods` に渡す辞書に、`"mod の ID": pkg("パッケージの名前")` を足します。mod の ID は、リポジトリの `theme.json` の `id` です。
+3. zen_browser.nix の `storeLessMods` に渡す `mods` に、`"mod の ID" = pkgs.<パッケージの名前>;` を足します。mod の ID は、リポジトリの `theme.json` の `id` です。
 
 switch すると、mod のファイルが `~/.config/zen/default/chrome/sine-mods/<ID>/` に置かれ、Sine が読む `mods.json` にその項目が書かれます。Zen を再起動すると読み込まれます。項目には `origin: "store"` を付けるので、Sine の「Install JavaScript from unofficial sources」（`sine.allow-unsafe-js`）を有効にしなくても、ここで宣言した mod の JS だけは読み込まれます。`no-updates` も付けるので、Sine の「Check for Updates」では更新されません。更新するときは `nix flake update <入力の名前>` を実行して switch します（週次の flake.lock 自動更新 PR でも更新されます）。
 
@@ -55,7 +55,7 @@ Zen のプロファイルは Home Manager が管理する `~/.config/zen/default
 
 ## Brave
 
-拡張機能は [brave.star](../../config/elements/brave.star) の `programs.brave.extensions` に、Chrome ウェブストアの拡張機能の ID（ストアのページの URL の末尾）で書きます。Home Manager が ID ごとに `~/.config/BraveSoftware/Brave-Browser/External Extensions/<ID>.json` を置き、Brave が起動時に入れます。Firefox と Zen のポリシーと違って強制ではなく、Brave の拡張機能の画面で削除すると、その拡張機能は起動時に入れ直されなくなります。入れ直すときは、Chrome ウェブストアから手で入れます。
+拡張機能は [brave.nix](../../props/browser/brave.nix) の `programs.brave.extensions` に、Chrome ウェブストアの拡張機能の ID（ストアのページの URL の末尾）で書きます。Home Manager が ID ごとに `~/.config/BraveSoftware/Brave-Browser/External Extensions/<ID>.json` を置き、Brave が起動時に入れます。Firefox と Zen のポリシーと違って強制ではなく、Brave の拡張機能の画面で削除すると、その拡張機能は起動時に入れ直されなくなります。入れ直すときは、Chrome ウェブストアから手で入れます。
 
 Bitwarden へのログインと floccus のプロファイルのインポートは、Firefox や Zen と同じく手で行い、floccus の決まりにも同じく従います。Brave 自身のブックマーク同期は使いません。
 
@@ -65,7 +65,7 @@ Brave にブックマークが少ない状態で最初に同期すると、Git �
 
 ## Google Chrome
 
-[google_chrome.star](../../config/elements/google_chrome.star) でパッケージを入れるだけで、拡張機能は宣言しません。Home Manager の Chromium 系のモジュールは、Linux の Google Chrome（プロプライエタリ版）に拡張機能を宣言すると評価を止めます。Chrome で拡張機能を使うときは、Chrome ウェブストアから手で入れます。
+[google_chrome](../../props/browser/browser.dsl) でパッケージを入れるだけで、拡張機能は宣言しません。Home Manager の Chromium 系のモジュールは、Linux の Google Chrome（プロプライエタリ版）に拡張機能を宣言すると評価を止めます。Chrome で拡張機能を使うときは、Chrome ウェブストアから手で入れます。
 
 ## 設計
 
@@ -98,7 +98,7 @@ Chrome 系と Firefox をルートで同期したら Firefox 側でフォルダ�
 
 ### Zen の起動と言語
 
-ポリシー（拡張機能の一覧など）は、Home Manager モジュールが組み立てる Zen のパッケージにだけ入ります。flake の入力のパッケージを直接起動すると、ポリシーのない Zen が立ち上がります。そのため [zen_browser.star](../../config/elements/zen_browser.star) が公開する起動コマンドは、ストアのパスではなく PATH 上の名前です。
+ポリシー（拡張機能の一覧など）は、Home Manager モジュールが組み立てる Zen のパッケージにだけ入ります。flake の入力のパッケージを直接起動すると、ポリシーのない Zen が立ち上がります。そのため [zen_browser.nix](../../props/browser/zen_browser.nix) が公開する起動コマンドは、ストアのパスではなく PATH 上の名前です。
 
 Zen は多言語でビルドされているので、画面の言語は `intl.locale.requested` だけで変わります。Firefox は日本語の言語パックを拡張機能として入れ、日本語で表示します。
 

@@ -1,7 +1,0 @@
-system = "aarch64-darwin"
-state_version = "25.11"
-# tests/default.nix の架空のユーザーが使う。
-
-[[users]]
-name = "test"
-purposes = ["home_base", "dev_tools", "shell", "git"]

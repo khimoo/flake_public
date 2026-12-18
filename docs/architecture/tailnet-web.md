@@ -1,6 +1,6 @@
 # tailnet の端末に自分用サーバの Web UI を届ける
 
-実装: [tailnet_web.star](../../config/elements/tailnet_web.star)（名前とポート）、[tailnet_gate.star](../../config/elements/tailnet_gate.star)（サーバの門番）、[tailnet-gate](../../packages/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.star](../../config/elements/serve_aiboard.star)、[use_aiboard.star](../../config/elements/use_aiboard.star)、[serve_xsaved.star](../../config/elements/serve_xsaved.star)、[use_xsaved.star](../../config/elements/use_xsaved.star)）
+実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nix](../../props/network/tailnet_gate.nix)（サーバの門番）、[tailnet-gate](../../packages/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.nix](../../props/agents/serve_aiboard.nix)、[use_aiboard.nix](../../props/agents/use_aiboard.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.nix](../../props/xsaved/use_xsaved.nix)）
 
 ## 目的
 
@@ -35,7 +35,7 @@
 
 ## 1 台で動かすサービスは 1 人まで
 
-名前は tailnet に 1 つなので、同じホストで 2 人が同じ `serve_*` を選ぶと、門番はどちらへ渡すか決められない。`serve_xsaved` は、1 台で選ぶユーザーが 2 人以上なら confgen で止める。
+名前は tailnet に 1 つなので、同じホストで 2 人が同じ `serve_*` を選ぶと、門番はどちらへ渡すか決められない。`serve_xsaved` は、1 台で選ぶユーザーが 2 人以上なら 構成の評価で止める。
 
 ## 退けた案と理由
 

@@ -1,5 +1,5 @@
-# Neovim の機能の要素（config/elements/nvim_*.star）が pkg("…") で指すパッケージ。
-# Starlark では Nix の関数を呼べないので、関数で作るパッケージをここで名前にする。
+# Neovim の機能の要素（props/editor/neovim/nvim_*.nix）が pkgs.… で指すパッケージ。
+# コンポーネント定義は pkgs を受け取らず Nix の関数でパッケージを作れないので、関数で作るパッケージをここで名前にする。
 inputs: final: prev:
 let
   system = prev.stdenv.hostPlatform.system;

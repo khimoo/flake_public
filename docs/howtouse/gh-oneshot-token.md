@@ -2,7 +2,7 @@
 
 外部の作業環境（Web 版 Gemini の Tasks VM や一時コンテナなど）へ一時的に GitHub 権限を渡すため、手元のマシンから **1 時間で自動失効する GitHub App Installation Access Token** を発行するコマンド（`gh-oneshot-token`）です。
 
-実装: [gh_oneshot_token.star](../../config/elements/gh_oneshot_token.star) · [gh-oneshot-token.py](../../modules/home-manager/dev/gh-oneshot-token.py)
+実装: [gh_oneshot_token.nix](../../props/agents/gh_oneshot_token.nix) · [gh-oneshot-token.py](../../modules/home-manager/dev/gh-oneshot-token.py)
 
 ## 前提・初回セットアップ（1 回だけ）
 
@@ -15,11 +15,11 @@
      - `Actions`: Read-only（CI ログを読む場合）
      - **`Workflows`: No access**（外部エージェントによる `.github/workflows/` の変更を禁止するため）
    - 作成後に Private key（`.pem`）を発行し、App を対象リポジトリへインストールする。
-2. **`secrets/secrets.yaml` と `config/owner.toml` へ登録する**
+2. **`secrets/secrets.yaml` と `hosts/owner.nix` へ登録する**
    - 発行した `.pem` を `secrets/secrets.yaml` の `gh_oneshot_app_key` に `sops` で暗号化して登録する。
-   - [config/owner.toml](../../config/owner.toml) に `gh_oneshot_app_id` と `gh_oneshot_installation_id` を追記する。
+   - [hosts/owner.nix](../../hosts/owner.nix) に `gh_oneshot_app_id` と `gh_oneshot_installation_id` を追記する。
 3. **対象ホストのユーザーで有効化する**
-   - 秘密を持たせる個人ホスト（`nixos-desktop` など）の `[[users]]` の `purposes` に `"gh_oneshot_token"` を追加し、rebuild する。
+   - 秘密を持たせる個人ホスト（`nixos-desktop` など）のユーザーの `purposes` に `"gh_oneshot_token"` を追加し、rebuild する。
    - 秘密を持たせない `nixos-work-wsl` には追加しない。
 
 ## 使い方

@@ -1,6 +1,6 @@
 # Dev モード（設定の個別ライブ編集）
 
-実装: [dotfiles_mode.star](../../config/elements/dotfiles_mode.star) / [dotfiles-mode.py](../../modules/home-manager/dev/dotfiles-mode.py) / [RightColumn.qml](../../modules/home-manager/gui/quickshell/hub/RightColumn.qml)
+実装: [dotfiles_mode.nix](../../props/editor/dotfiles_mode.nix) / [dotfiles-mode.py](../../modules/home-manager/dev/dotfiles-mode.py) / [RightColumn.qml](../../modules/home-manager/gui/quickshell/hub/RightColumn.qml)
 
 Neovim・Niri・Quickshell ハブ・kanshi・kitty の設定と Memex の Vault 骨格は、既定でその世代の **Nix store（OFF）** を参照します。ローカル checkout を rebuild なしで編集・書き戻ししたいときだけ、対象ごとに **Dev モード（ON）** へ切り替えます。
 

@@ -12,17 +12,17 @@ kitty で対象プロジェクトに移動して `ng .` を実行する。GUI �
 
 ## 入力とコピペ
 
-ng では fcitx5 の IME（Meltype、[japanese_input.star](../../../config/elements/japanese_input.star)）を使い、skkeleton のキーマップは読み込まない。kitty 上の Neovim は従来どおり Ctrl+J で skkeleton を使う。
+ng では fcitx5 の IME（Meltype、[japanese_input.nix](../../../props/desktop/input/japanese_input.nix)）を使い、skkeleton のキーマップは読み込まない。kitty 上の Neovim は従来どおり Ctrl+J で skkeleton を使う。
 
 Meltype はローマ字を打つだけで英語と日本語を見分け、Mozc と Zenzai でかな漢字に変換する。日本語と英数を手動で切り替えるときは **左 Alt+Space** を押す（[キーボード設定](../keyboard-layers.md)）。左 Alt+バッククォートはウィンドウ選択、右 Alt はアクセント入力に使う。
 
-設定と学習データは `~/.local/share/Meltype` にある。fcitx5 の入力メソッドの一覧（`~/.config/fcitx5/profile`）は [japanese_input.star](../../../config/elements/japanese_input.star) で宣言している。Home Manager が `~/.config/fcitx5` を丸ごと読み取り専用のリンクにするので、`fcitx5-configtool` で変えた設定は保存されない。変えるときは japanese_input.star を直して switch する。
+設定と学習データは `~/.local/share/Meltype` にある。fcitx5 の入力メソッドの一覧（`~/.config/fcitx5/profile`）は [japanese_input.nix](../../../props/desktop/input/japanese_input.nix) で宣言している。Home Manager が `~/.config/fcitx5` を丸ごと読み取り専用のリンクにするので、`fcitx5-configtool` で変えた設定は保存されない。変えるときは japanese_input.nix を直して switch する。
 
 ng の `y` / `p` は OS クリップボード（Wayland は wl-clipboard、X11 は xclip）につながる。外部から貼り付けるときは Ctrl+Shift+V も使える。
 
 ## ほかのプログラムからエディタとして開く
 
-`gui_editing` を選んだホストでは `$EDITOR` と `$VISUAL` が `ng-edit` になり、git のコミットメッセージや Claude Code・agy の Ctrl+G も ng のウィンドウで開く。ウィンドウを閉じると呼び出し元に戻る。SSH 越しや仮想コンソールなど Wayland の画面が無いときは、端末の nvim（日本語は skkeleton）で開く。設定は [gui_editing.star](../../../config/elements/gui_editing.star) と `modules/home-manager/dev/ng-edit/ng-edit.sh`。
+`gui_editing` を選んだホストでは `$EDITOR` と `$VISUAL` が `ng-edit` になり、git のコミットメッセージや Claude Code・agy の Ctrl+G も ng のウィンドウで開く。ウィンドウを閉じると呼び出し元に戻る。SSH 越しや仮想コンソールなど Wayland の画面が無いときは、端末の nvim（日本語は skkeleton）で開く。設定は [gui_editing.nix](../../../props/editor/gui_editing.nix) と `modules/home-manager/dev/ng-edit/ng-edit.sh`。
 
 ## 下書きと遠隔編集
 

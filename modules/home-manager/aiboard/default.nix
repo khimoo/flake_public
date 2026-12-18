@@ -19,7 +19,7 @@ let
     agents_file = "${package}/share/aiboard/agents.json";
     gcloud = "${pkgs.google-cloud-sdk}/bin/gcloud";
     plugins."claude-subscription-directsdk-experimental" = "${officialPlugins}/claude-subscription-directsdk";
-    # serve_aiboard.star が秘密から書く。
+    # serve_aiboard.nix が秘密から書く。
     gemini_key_file = "${home}/.config/aiboard/gemini-api-key";
     vertex_provider_file = "${home}/.config/aiboard/vertex-provider.yaml";
   });
@@ -42,7 +42,7 @@ in
       source = ./SOUL.md;
       force = true;
     }) profiles;
-    # ~/.hermes/skills は agents-private/hermes-skills へのリンク（agent_links.star）なので、
+    # ~/.hermes/skills は agents-private/hermes-skills へのリンク（agent_links.nix）なので、
     # home.file ではその中に置けない（$HOME の外として拒否される）。activation で store へのリンクを置き、
     # agents-private 側は hermes-skills/.gitignore で /aiboard/ を除外する。
     # 鍵を読むので、秘密を書き出す secrets の後に動かす。

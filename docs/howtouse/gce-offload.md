@@ -1,6 +1,6 @@
 # Google Cloud（GCE）へのビルド・xsaved のオフロードとローカル復帰
 
-> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `config/hosts/nixos-gce.toml` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](../architecture/xsaved-oci.md)）。
+> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](../architecture/xsaved-oci.md)）。
 
 Google Cloud のウェルカムクレジット（無料トライアル）期間中、Google Compute Engine（GCE）上の NixOS VM（`nixos-gce`）に Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved`（常駐検索サーバー）を移して動かし、期間終了前に `nixos-desktop` へ戻す手順です。
 
@@ -9,7 +9,7 @@ Google Cloud のウェルカムクレジット（無料トライアル）期間�
 ## 1. 初回構築（`nixos-anywhere` による GCE VM の NixOS 化）
 
 1. **GCE インスタンスの作成**:
-   Google Cloud コンソールまたは `gcloud` で、Debian または Ubuntu の標準 VM（例: `e2-standard-8` Spot または `e2-standard-4`、UEFI / Shielded VM 既定、ブートディスク 200 GB 以上、`tailscale` タグ付き）を作成します。作成時のメタデータ `ssh-keys` に、`config/owner.toml` の `lan_public_key`（`~/.ssh/id_lan.pub`）を `pomu:` プレフィックス付きで登録します。
+   Google Cloud コンソールまたは `gcloud` で、Debian または Ubuntu の標準 VM（例: `e2-standard-8` Spot または `e2-standard-4`、UEFI / Shielded VM 既定、ブートディスク 200 GB 以上、`tailscale` タグ付き）を作成します。作成時のメタデータ `ssh-keys` に、`hosts/owner.nix` の `lan_public_key`（`~/.ssh/id_lan.pub`）を `pomu:` プレフィックス付きで登録します。
 2. **`nixos-anywhere` の実行**:
    `nixos-desktop` のチェックアウトから以下を実行し、ビルド済みの `nixos-gce` 構成を書き込んで再起動させます（ブート用の永続ディスク `/dev/disk/by-id/google-persistent-disk-0` が [hardware.nix](../../hosts/nixos-gce/hardware.nix) の `diskoScript` で自動初期化されます）。
    ```sh
@@ -29,33 +29,33 @@ Google Cloud のウェルカムクレジット（無料トライアル）期間�
 
 ## 2. 役割の切り替え（`nixos-desktop` → `nixos-gce`）
 
-サービス（`serve_*`）の担当ホストは、[find_home_server.star](../../config/elements/find_home_server.star) が `expose_services` を持つアカウントの `purposes` からサービスごとに解決します。同じ `serve_*` を 2 台同時に有効にすると評価が止まるため、移すサービスは `nixos-desktop` から外して `nixos-gce` に追加します。
+サービス（`serve_*`）の担当ホストは、[find_home_server.nix](../../props/network/find_home_server.nix) が `expose_services` を持つアカウントの `purposes` からサービスごとに解決します。同じ `serve_*` を 2 台同時に有効にすると評価が止まるため、移すサービスは `nixos-desktop` から外して `nixos-gce` に追加します。
 
 ### ステップ A: Nix / Rust ビルドを GCE に移す場合
 
-1. [config/hosts/nixos-desktop.toml](../../config/hosts/nixos-desktop.toml) の `pomu` の `purposes` から、GCE へ移すサービス（`serve_builds`、`serve_kvm_builds`、`serve_workspace`）を外し、デスクトップ自身も GCE にビルドを投げるなら `"remote_build"` や `"cargo_remote_run"` を追加します。
-   ```toml
-   # nixos-desktop.toml（抜粋）
-   "expose_services",
-   "serve_quaderno_archive",
-   "serve_alook",
-   "serve_remote_desktop",
-   "stay_awake",
-   "remote_build",
-   "cargo_remote_run",
+1. [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `pomu` の `purposes` から、GCE へ移すサービス（`serve_builds`、`serve_kvm_builds`、`serve_workspace`）を外し、デスクトップ自身も GCE にビルドを投げるなら `"remote_build"` や `"cargo_remote_run"` を追加します。
+   ```nix
+   # hosts/nixos-desktop/default.nix の purposes（抜粋）
+   "expose_services"
+   "serve_quaderno_archive"
+   "serve_alook"
+   "serve_remote_desktop"
+   "stay_awake"
+   "remote_build"
+   "cargo_remote_run"
    ```
    `serve_remote_desktop` は、GUI アプリを waypipe で手元に表示するときのサーバ役です。使い方は [Tailscale](tailscale.md#外出先からデスクトップの-gui-アプリを使うwaypipe) を参照してください。
 
    ※ `serve_workspace` を GCE に移した場合、`program_on_home_server` を選ぶホスト（`nixos-spin713`）の `agent_offload_notes` の接続先も `gce-ts` に変わります。
-2. config/hosts/nixos-gce.toml（削除済み） の `pomu` の `purposes` に `"serve_builds"` と `"serve_workspace"` を追加します（Nested Virtualization を有効にした N2D 等の場合は `"serve_kvm_builds"` と、ハードウェアプロファイルへの `"local_kvm"` も追加できます）。
-   ```toml
-   # nixos-gce.toml（抜粋）
+2. hosts/nixos-gce/default.nix（削除済み） の `pomu` の `purposes` に `"serve_builds"` と `"serve_workspace"` を追加します（Nested Virtualization を有効にした N2D 等の場合は `"serve_kvm_builds"` と、ハードウェアプロファイルへの `"local_kvm"` も追加できます）。
+   ```nix
+   # hosts/nixos-gce/default.nix（抜粋）
    purposes = [
-     "expose_services",
-     "serve_builds",
-     "serve_workspace",
-     "etc_nixos_link",
-   ]
+     "expose_services"
+     "serve_builds"
+     "serve_workspace"
+     "etc_nixos_link"
+   ];
    ```
 3. 各ホストへ適用します（`nixos-gce` は `@wheel` を `trusted-users` に入れているため、初回から `--target-host` で切り替えられます）。
    ```sh
@@ -73,8 +73,8 @@ xsaved は `nixos-oci` へ移します。`nixos-gce` から切り替える手順
 無料トライアルのまま運用する場合、クレジット残高が尽きるか 90 日が経過した時点でインスタンスが停止します。**必ず残高と期間が残っているうちに**以下の順序で `nixos-desktop` へ戻します。
 
 1. **`purposes` を `nixos-desktop` に戻して switch**:
-   - `config/hosts/nixos-gce.toml` の `purposes` から `serve_*` を外す。
-   - `config/hosts/nixos-desktop.toml` の `pomu` の `purposes` に `"serve_builds"`、`"serve_kvm_builds"`、`"serve_workspace"` を戻し、`"remote_build"` や `"cargo_remote_run"` を外す。
+   - `hosts/nixos-gce/default.nix` の `purposes` から `serve_*` を外す。
+   - `hosts/nixos-desktop/default.nix` の `pomu` の `purposes` に `"serve_builds"`、`"serve_kvm_builds"`、`"serve_workspace"` を戻し、`"remote_build"` や `"cargo_remote_run"` を外す。
    - `nixos-desktop`、`nixos-spin713` の順に switch する。
 2. **xsaved**: [xsaved-oci.md の移行手順](../architecture/xsaved-oci.md#移行手順) で `nixos-oci` へ移す。
 3. **GCE リソースの削除**:
@@ -82,7 +82,7 @@ xsaved は `nixos-oci` へ移します。`nixos-gce` から切り替える手順
 
 ## 4. NixOS 構成の自動更新（`auto_upgrade`）
 
-config/hosts/nixos-gce.toml（削除済み） で `auto_upgrade`（[auto_upgrade.star](../../config/elements/auto_upgrade.star)）を有効にすると、NixOS の `system.autoUpgrade` により毎日 03:00（JST、最大 15 分のランダム遅延あり）に `github:khimoo/flake_public#nixos-gce` から自動で `nixos-rebuild switch` を実行します。カーネル更新があっても自動再起動はしません（`allowReboot = false`）。
+hosts/nixos-gce/default.nix（削除済み） で `auto_upgrade`（[auto_upgrade.nix](../../props/system/auto_upgrade.nix)）を有効にすると、NixOS の `system.autoUpgrade` により毎日 03:00（JST、最大 15 分のランダム遅延あり）に `github:khimoo/flake_public#nixos-gce` から自動で `nixos-rebuild switch` を実行します。カーネル更新があっても自動再起動はしません（`allowReboot = false`）。
 
 - **初回反映**: `auto_upgrade` を有効にする最初の 1 回は手元から適用します。
   ```sh

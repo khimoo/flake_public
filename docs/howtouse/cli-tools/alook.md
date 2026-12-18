@@ -1,6 +1,6 @@
 # Alook: ローカル Web UI を使う
 
-`alook-app` は [Nix パッケージ](../../../packages/alook/) で管理し、自分用サーバ（nixos-desktop）の `purposes` に入れる [serve_alook.star](../../../config/elements/serve_alook.star) から導入する。
+`alook-app` は [Nix パッケージ](../../../packages/alook/) で管理し、自分用サーバ（nixos-desktop）の `purposes` に入れる [serve_alook.nix](../../../props/agents/serve_alook.nix) から導入する。
 Node.js はパッケージに含まれ、エージェントは導入済みの Claude Code / Codex を使う。
 操作の根拠は [上流の Quick Start（revision 9f236d1）](https://github.com/alookai/alook/blob/9f236d176f1d7981c8a0c0163bbcd4ae938f87ac/src/app/README.md)。
 
@@ -37,7 +37,7 @@ DB・秘密情報・ログは `~/.alook/self-hosted/` に保存される。
 ## 別の PC から開く
 
 `alook-open` は、手元または別の PC の Alook をブラウザで開く。
-AI エージェントを使うユーザー（`use_ai_agents`）には、`requires` の [use_alook.star](../../../config/elements/use_alook.star) から `alook-open` が入る。`use_alook` が `requires` に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まる（[wsl.md](../../architecture/wsl.md)）。接続先は、`find_home_server` が求める、自分用サーバで `serve_alook` を動かすユーザー。
+AI エージェントを使うユーザー（`use_ai_agents`）には、`requires` の [use_alook.nix](../../../props/agents/use_alook.nix) から `alook-open` が入る。`use_alook` が `requires` に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まる（[wsl.md](../../architecture/wsl.md)）。接続先は、`find_home_server` が求める、自分用サーバで `serve_alook` を動かすユーザー。
 
 | コマンド | 開く Alook |
 |----------|-----------|

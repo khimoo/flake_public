@@ -8,7 +8,8 @@
 |----------|------|-------------|
 | 文書整備 | 使い方・設計文書と索引を整える手順 | [documentation.md](./documentation.md) |
 | 検証 | 変更範囲に応じた検証の選び方と `check.sh` | [validation.md](./validation.md) |
-| 利用目的ごとの設定（confgen） | 利用目的の選択、コンポーネント定義の追加、変更の範囲の表示 | [confgen.md](./confgen.md) |
+| 利用目的ごとの設定 | 利用目的の選択、コンポーネント定義の追加、変更の範囲の表示 | [purpose-config.md](./purpose-config.md) |
+| purposes 単独利用 | 十分条件から NixOS の設定と検査を生成する | [purposes.md](./purposes.md) |
 | ユーザー管理 | ユーザーの追加と権限、利用目的別の利用ユーザー | [users.md](./users.md) |
 | SSH 鍵と private repo | 鍵の配布と更新、private repo の clone と更新 | [private-repo-clone.md](./private-repo-clone.md) |
 | 短命 GitHub トークン発行 | GitHub App から 1 時間失効トークンを発行する手順 | [gh-oneshot-token.md](./gh-oneshot-token.md) |

@@ -36,7 +36,7 @@ return {
       local capabilities = require('blink.cmp').get_lsp_capabilities()
 
       -- Nix 生成ファイルから有効化対象のサーバー一覧を取得
-      -- (生成元・リスト定義: config/elements/nvim_lsp.star)
+      -- (生成元・リスト定義: props/editor/neovim/nvim_lsp.nix)
       local servers = require("config.nix").data.lsp.servers
       local overrides = opts.servers or {}
 

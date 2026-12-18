@@ -2,14 +2,14 @@
 
 Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通常の HTTPS/443）と 1 時間自動失効 HMAC トークンを経由して、`nixos-desktop` のコマンド実行（バックグラウンド実行含む）およびファイル読み書きを行うための薄い HTTP 窓口です。課金枠確認コマンド `agent-quota` もあわせて導入します。
 
-実装: [remote_agent_dispatch.star](../../config/elements/remote_agent_dispatch.star) · [remote-agent-dispatch.py](../../modules/home-manager/dev/remote-agent-dispatch.py) · [agent-quota.py](../../modules/home-manager/dev/agent-quota.py) · [policy.hujson](../../tailscale/policy.hujson)
+実装: [remote_agent_dispatch.nix](../../props/agents/remote_agent_dispatch.nix) · [remote-agent-dispatch.py](../../modules/home-manager/dev/remote-agent-dispatch.py) · [agent-quota.py](../../modules/home-manager/dev/agent-quota.py) · [policy.hujson](../../tailscale/policy.hujson)
 
 ## 前提・初回セットアップ（1 回だけ）
 
 1. **Tailscale ACL で `tag:remote-agent-host` に Funnel を許可する**
    [tailscale/policy.hujson](../../tailscale/policy.hujson) の `nodeAttrs` に `funnel` 属性を定義し、GitOps（[.github/workflows/tailscale-acl.yml](../../.github/workflows/tailscale-acl.yml)）で適用します。Tailscale Admin Console の Machines で `nixos-desktop` に `tag:remote-agent-host` を付与しておきます。
 2. **`nixos-desktop` で有効化して Funnel を開ける**
-   - `config/hosts/nixos-desktop.toml` の `pomu` の `purposes` に `"remote_agent_dispatch"` を入れて rebuild すると、`remote-agent-dispatch.service`（`127.0.0.1:8785`）・`remote-agent-token`・`agent-quota` が入ります。
+   - `hosts/nixos-desktop/default.nix` の `pomu` の `purposes` に `"remote_agent_dispatch"` を入れて rebuild すると、`remote-agent-dispatch.service`（`127.0.0.1:8785`）・`remote-agent-token`・`agent-quota` が入ります。
    - 外部から受け付けるときだけ（または常時）Funnel を有効化します：
      ```sh
      sudo tailscale funnel --bg 8785

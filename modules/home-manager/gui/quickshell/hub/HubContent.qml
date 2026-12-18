@@ -601,7 +601,7 @@ Item {
         if (item.kind === "app") {
             var entry = item.payload;
             // DesktopEntry.execute() は Terminal=true を無視するので、端末アプリ（yazi など）は
-            // tty の無いまま起動して即終了する。xdg-terminal-exec（terminal_exec.star）で端末に包んで開く。
+            // tty の無いまま起動して即終了する。xdg-terminal-exec（terminal_exec.nix）で端末に包んで開く。
             try {
                 if (entry.runInTerminal)
                     Launch.run({ command: ["xdg-terminal-exec", ...entry.command], workingDirectory: entry.workingDirectory });

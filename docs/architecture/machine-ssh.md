@@ -1,7 +1,7 @@
 # マシン間 SSH の設計
 
 使い方: [マシン間 SSH](../howtouse/machine-ssh.md)
-実装: [ssh_server.star](../../config/elements/ssh_server.star)、[personal_files.star](../../config/elements/personal_files.star)、[authorize_lan_key.star](../../config/elements/authorize_lan_key.star)、[connect_ssh.star](../../config/elements/connect_ssh.star)、[owner.toml](../../config/owner.toml)
+実装: [ssh_server.nix](../../props/network/ssh_server.nix)、[personal_files.nix](../../props/personal/personal_files.nix)、[authorize_lan_key.nix](../../props/network/authorize_lan_key.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)、[owner.nix](../../hosts/owner.nix)
 
 ssh のログインを受け付けるユーザーがいる NixOS ホストへ、ほかのホストから `ssh <短縮名>` で接続できるようにする。
 リモートビルド（[remote-build.md](./remote-build.md)）はこの上に乗る。
@@ -12,10 +12,10 @@ ssh のログインを受け付けるユーザーがいる NixOS ホストへ、
 
 - `ssh_server`: sshd を動かし、mDNS で名前を知らせる。ハードウェアプロファイルが `requires` に挙げる。
 - `authorize_lan_key`: 持ち主の値 `lan_public_key` をそのアカウントの `authorized_keys` に入れる。自宅の PC では `personal_files` の `requires` から、クラウドの VM では `expose_services` の `requires` から入る。sshd のないホストでは鍵が入るだけで、ログインは受け付けない。
-- `connect_ssh`: `ssh_server` があり、`authorize_lan_key` が有効なユーザーのいるホストごとに、`Host` ブロック（短縮名、`IdentityFile`、`User`、`accept-new`）を作る。どのホストのどのユーザーに入っているかは、confgen が全ホストの `purposes` から求めて `roles` で渡す。`User` は、そのアカウントにする。
+- `connect_ssh`: `ssh_server` があり、`authorize_lan_key` が有効なユーザーのいるホストごとに、`Host` ブロック（短縮名、`IdentityFile`、`User`、`accept-new`）を作る。どのホストのどのユーザーに入っているかは、構成の評価が全ホストの `purposes` から求めて `roles` で渡す。`User` は、そのアカウントにする。
 
 接続する側は、接続を受ける側のコンポーネントがどのユーザーに入っているかを、そのまま読む。
-ホストの TOML に `ssh_user` のような目印を書き、接続する側がそれを読む形は退けた。sshd を動かすホストと目印を別々に書くことになり、sshd のないホストへの `Host` ブロックや、公開鍵の入っていないアカウントへのログイン名を、confgen が止められない。
+ホストのファイルに `ssh_user` のような目印を書き、接続する側がそれを読む形は退けた。sshd を動かすホストと目印を別々に書くことになり、sshd のないホストへの `Host` ブロックや、公開鍵の入っていないアカウントへのログイン名を、構成の評価が止められない。
 
 ログイン名をホストごとに 1 つにするため、1 台で `authorize_lan_key` が有効なユーザーが 2 人いると `connect_ssh` が生成を止める。
 自分用サーバのサービスも、同じアカウント（`expose_services`）で動かす。
@@ -28,7 +28,7 @@ ssh のログインを受け付けるユーザーがいる NixOS ホストへ、
 
 ## 鍵は用途で名付ける
 
-`~/.ssh/id_lan` は LAN の中のマシン同士に、`~/.ssh/id_github` は GitHub に使う。GitHub 用の `Host` ブロックは [github_ssh.star](../../config/elements/github_ssh.star) が書き、GitHub 用の鍵を置くコンポーネント（`personal_files`、`agent_links`）が `requires` に挙げる。
+`~/.ssh/id_lan` は LAN の中のマシン同士に、`~/.ssh/id_github` は GitHub に使う。GitHub 用の `Host` ブロックは [github_ssh.nix](../../props/development/github_ssh.nix) が書き、GitHub 用の鍵を置くコンポーネント（`personal_files`、`agent_links`）が `requires` に挙げる。
 `id_ed25519` のようなアルゴリズムの名前にすると、1 本に複数の役割が載っても気づけない。
 この repo では `~/.ssh/id_ed25519` が LAN と GitHub を兼ねていて、GitHub の鍵を作り直したときに LAN の接続まで壊れた。
 
@@ -54,7 +54,7 @@ root は `id_lan` を持たないので、`sudo nixos-rebuild --build-host` の�
 ほかのホストへ ssh で接続するコンポーネント（`use_xsaved`、`remote_build` など）が、`requires` の `find_home_server` を通して `lan_ssh_key` を入れ、そのコンポーネントが有効なユーザーだけが共通鍵を受け取る。OS が NixOS というだけでは配らない。
 共通鍵を持つユーザーは、接続先でログインを受け付けるユーザーとして認証できるため。
 
-ホストかユーザーの TOML の `lan_ssh = true` で選ぶ案は退けた。鍵が要る理由（ssh で接続するコンポーネント）と鍵を配る指定が別の場所になり、コンポーネントを選んだのに鍵がない状態や、コンポーネントをやめたのに鍵だけ残る状態を confgen が止められない。
+ホストのファイルの `lan_ssh = true` で選ぶ案は退けた。鍵が要る理由（ssh で接続するコンポーネント）と鍵を配る指定が別の場所になり、コンポーネントを選んだのに鍵がない状態や、コンポーネントをやめたのに鍵だけ残る状態を 構成の評価が止められない。
 
 代償として、これらのコンポーネントが入らないユーザーは、`ssh desktop` のように人が打つ ssh にも使える鍵を持たない。
 
@@ -66,7 +66,7 @@ root は `id_lan` を持たないので、`sudo nixos-rebuild --build-host` の�
 
 ## セキュリティ
 
-- repo に入るのは `config/owner.toml` の公開鍵と、age で暗号化した `secrets/secrets.yaml` だけ
+- repo に入るのは `hosts/owner.nix` の公開鍵と、age で暗号化した `secrets/secrets.yaml` だけ
 - 全マシンの秘密鍵は同じ鍵なので、1 台が侵害されたら LAN の認証を全部作り直す
 - `PasswordAuthentication = false` で、鍵の認証しか受け付けない
 - 対象は NixOS ホストだけで、standalone home-manager（macOS）には `id_lan` を配らない

@@ -1,6 +1,8 @@
 {
   inputs,
-  configDir ? ../config,
+  # host name -> a file that declares a host besides those of hosts/ (tests/default.nix).
+  extraHosts ? { },
+  owner ? import ../hosts/owner.nix,
 }:
 let
   inherit (inputs) nixpkgs home-manager;
@@ -19,22 +21,39 @@ let
         memex-vault-skeleton = inputs.memex-nix.packages.${prev.stdenv.hostPlatform.system}.vault-skeleton;
       })
     ];
-  hosts =
-    lib.mapAttrs'
-      (
-        file: _:
-        lib.nameValuePair (lib.removeSuffix ".toml" file) (
-          builtins.fromTOML (builtins.readFile "${configDir}/hosts/${file}")
-        )
+  # Each directory of hosts/ with a default.nix declares the host of its name.
+  hostFiles =
+    lib.mapAttrs (name: _: ../hosts + "/${name}/default.nix") (
+      lib.filterAttrs (name: type: type == "directory" && builtins.pathExists (../hosts + "/${name}/default.nix")) (
+        builtins.readDir ../hosts
       )
-      (
-        lib.filterAttrs (file: type: type == "regular" && lib.hasSuffix ".toml" file) (
-          builtins.readDir "${configDir}/hosts"
-        )
-      );
+    )
+    // extraHosts;
+  # pkgs builds the planner of the props; a host plans with the package set of its own system.
+  purposesFor =
+    pkgs:
+    import ./purpose-config.nix {
+      inherit pkgs hostFiles owner;
+      purposeSrc = inputs.purposes;
+      root = ../.;
+    };
+  # Reading the declarations builds nothing, so it needs no package set.
+  inherit (purposesFor { inherit lib; }) declarations;
+  hosts = lib.mapAttrs (_: d: d.record) declarations;
+  purposesOn = lib.genAttrs (lib.unique (map (h: h.system) (builtins.attrValues hosts))) (
+    system: purposesFor nixpkgs.legacyPackages.${system}
+  );
+  generated = name: purposesOn.${hosts.${name}.system}.modules name;
 in
 rec {
-  inherit overlays hosts;
+  inherit
+    overlays
+    hosts
+    hostFiles
+    declarations
+    purposesFor
+    purposesOn
+    ;
 
   mkSystem =
     {
@@ -44,6 +63,7 @@ rec {
     let
       host = hosts.${hostname};
       inherit (host) system users;
+      purposes = generated hostname;
     in
     assert lib.assertMsg (users != [ ]) "mkSystem: users must not be empty";
     assert lib.assertMsg (
@@ -67,23 +87,14 @@ rec {
               map (user: {
                 name = user.name;
                 value = {
-                  imports = [
-                    (import ../modules/home-manager/confgen.nix {
-                      host = hostname;
-                      inherit system configDir;
-                      user = user.name;
-                    })
-                  ];
+                  imports = [ purposes.homes.${user.name} ];
                   home.stateVersion = lib.mkDefault host.state_version;
                 };
               }) (builtins.filter (user: user.home_manager or true) users)
             );
           };
         }
-        (import ../modules/nixos/confgen.nix {
-          host = hostname;
-          inherit system configDir;
-        })
+        purposes.nixos
       ]
       ++ modules;
     };
@@ -115,11 +126,7 @@ rec {
           home.homeDirectory = if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
           home.stateVersion = lib.mkDefault host.state_version;
         })
-        (import ../modules/home-manager/confgen.nix {
-          host = name;
-          inherit system configDir;
-          user = username;
-        })
+        (generated name).homes.${username}
       ]
       ++ modules;
     };

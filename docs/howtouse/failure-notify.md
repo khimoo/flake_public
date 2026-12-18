@@ -1,6 +1,6 @@
 # 定期実行の失敗の通知
 
-実装: [failure_notify.star](../../config/elements/failure_notify.star)
+実装: [failure_notify.nix](../../props/system/failure_notify.nix)
 
 Home Manager で定義したユーザーの定期実行が失敗すると、Niri の通知デーモン（Quickshell ハブ）に通知を送る。
 通知のタイトルは「`<ユニット名>` が失敗しました」で、本文に原因を確かめるコマンドが出る。
@@ -28,7 +28,7 @@ def config(failure_notify):
 
 通知用のユニットは `failure_notify` コンポーネントが生成します。
 
-外部の flake が定義するサービス（memex の同期）には、サービスのコンポーネント（[memex_sync.star](../../config/elements/memex_sync.star)）で足す。
+外部の flake が定義するサービス（memex の同期）には、サービスのコンポーネント（[memex_sync.nix](../../props/notes/memex_sync.nix)）で足す。
 
 ## 確かめる
 

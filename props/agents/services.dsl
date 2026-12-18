@@ -1,0 +1,9 @@
+gemini_decisions <= { unsafe("gemini_decisions.nix") }
+gh_oneshot_token <= { unsafe("gh_oneshot_token.nix"), secrets }
+oci_agent <= { unsafe("oci_agent.nix"), secrets }
+remote_agent_dispatch <= { unsafe("remote_agent_dispatch.nix"), tailscale }
+serve_aiboard <= { unsafe("serve_aiboard.nix"), expose_services, hermes_agent, secrets, tailnet_gate }
+serve_alook <= { unsafe("serve_alook.nix"), ssh_server }
+translate_hermes <= { unsafe("translate_hermes.nix"), hermes_agent, gpu_queue }
+use_aiboard <= { unsafe("use_aiboard.nix"), tailnet_web, find_home_server }
+use_alook <= { unsafe("use_alook.nix"), find_home_server }

@@ -1,7 +1,7 @@
 # Minecraft バックアップの設計
 
 使い方: [Minecraft バックアップ](../howtouse/minecraft-backup.md)
-実装: [minecraft_backup.star](../../config/elements/minecraft_backup.star)、[minecraft-common.sh](../../modules/home-manager/minecraft-common.sh) と各コマンドの本体
+実装: [minecraft_backup.nix](../../props/media/minecraft_backup.nix)、[minecraft-common.sh](../../modules/home-manager/minecraft-common.sh) と各コマンドの本体
 
 ## 終了時のフックで取り込む
 
@@ -74,11 +74,11 @@ Drive の一覧が取れなければ、その旨を出して 0 で返す。
 `/mnt/backup` は nixos-desktop にしかない。
 インスタンスの場所は PrismLauncher が決める `~/.local/share/PrismLauncher/instances` を使う。
 
-`/mnt/backup` は root のものなので、`minecraft_backup` の `user_config` が tmpfiles で `minecraft_repo` の親を、`game` を選んだユーザーのものとして作る。
+`/mnt/backup` は root のものなので、`minecraft_backup` の `user_nixos` が tmpfiles で `minecraft_repo` の親を、`game` を選んだユーザーのものとして作る。
 `/mnt/backup` の直下は、用途ごとに所有者を分けられるよう root のまま残す。
 tmpfiles は `local-fs.target` の後に実行されるので、マウント前のルートにディレクトリができてマウントに隠されることはない。
 
-ユーザーの `[[users]]` の `purposes` で利用目的 `game` を選ぶと、`requires` の `minecraft` から `minecraft_backup` が入る。保存先も同じホストのファイルで指定し、コンポーネントがコマンドと timer を生成する。
+ユーザーの `purposes` で利用目的 `game` を選ぶと、`requires` の `minecraft` から `minecraft_backup` が入る。保存先も同じホストのファイルで指定し、コンポーネントがコマンドと timer を生成する。
 
 ## `prismlauncher.cfg` は Nix で管理しない
 

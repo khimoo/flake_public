@@ -1,7 +1,7 @@
 # 変更の検証
 
 設計: [構成の境界](../architecture/configuration.md)
-実装: [check.sh](../../scripts/check.sh) / [モジュール検証](../../tests/default.nix) / [文書検証](../../scripts/check-docs.py)
+実装: [check.sh](../../scripts/check.sh) / [flake の check](../../tests/default.nix) / [文書検証](../../scripts/check-docs.py)
 
 ## 変更範囲に応じた検証の選択
 
@@ -11,13 +11,60 @@
 |---|---|
 | ドキュメントのみ | `python3 scripts/check-docs.py .` および `git diff --check` |
 | パッケージ | 変更したパッケージを単体でビルドし、既存の installCheck まで確認（後述参照） |
-| ホスト・Home Manager モジュール | `bash scripts/check.sh`（変更が影響するホストと check を選択） |
+| ホスト・Home Manager モジュール | `bash scripts/check.sh` |
 | エディタ設定 | 対象設定ファイルや Lua の構文チェックと、実機での機能確認 |
 | システム構成の組み立て、overlay、IFD を伴う評価の変更 | `bash scripts/check.sh --full` |
 
-リグレッションへの対策としては、既存の check を拡張して壊れた契約を検出できるようにするか、対象を絞った確認項目を追加します。単に実装コードの文面をなぞるだけのテストや、新しいテスト基盤の安易な追加は避けてください。
-
 Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-desktop` に作業ツリーをコピーして実行します。自分用サーバでは `/tmp` のコピーを使います。`nixos-spin713` では実行しません。評価中にも依存の取得・ビルドが起き、`--no-build` でも評価時依存のビルドは防げません。ユーザーから検証を省略するよう指示された場合はそれに従い、未検証であることを明記して報告します。ドキュメント整備の進め方については [文書整備](documentation.md) を参照してください。
+
+## 一時的な検証と恒久テスト
+
+変更の確認は、既定で一時的な検証として行います。恒久テストは、リポジトリに置いて繰り返し実行するテストです（flake の check、[tools/purposes-cli](../../tools/purposes-cli/) のテスト、[scripts/check-neovim-parser-merge.lua](../../scripts/check-neovim-parser-merge.lua) など）。恒久テストは [恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。恒久テストを足さない変更でも、前節の表で選んだ確認はすべて行います。
+
+### 一時的な検証
+
+一時的な検証は、変更をその場で確かめ、結果だけを報告に残す確認です。次の確認は一時的な検証で行います。
+
+- 実験：上流のモジュールが option の既定値をどう決めるかを、`nix eval` で試します。
+- 移行の同等性：移行やリファクタリングの前後で、各ホストの `config.system.path` のストアパスと変更対象の値を比べます（[原因切り分け時の評価手順](#原因切り分け時の評価手順)）。
+- 不具合の再現：修正前に失敗したコマンドを、修正後にもう一度実行します。
+- その変更だけの確認：足したパッケージが `system.path` に入ったことを、評価した値で確かめます。
+
+一時的な検証は次の手順で行います。
+
+1. 式、スクリプト、比較結果を、リポジトリの外（エージェントの scratch ディレクトリなど）に置きます。Nix の値は `nix eval --apply` や `nix eval --impure --expr` で読み、リポジトリにファイルを足しません。
+2. 実行したコマンド、比べた値、結果を報告に書きます。
+3. 一時ファイル、check、fixture が作業ツリーに残っていないことを `git status` で確かめます。
+
+### 恒久テストを残す条件
+
+恒久テストは、次の2つを両方満たすときだけ追加し、維持します。
+
+- 将来も守り続ける具体的な要件が1つあり、その要件は利用目的や十分条件の選び方が変わっても成り立つ。要件は、ある機能を選んだときだけ成り立つものでもかまいません。例えば「バックアップを選んだユーザーは、バックアップから元に戻せる」です。このような check は、その機能を選んだ実在のホストとユーザーをすべて確かめ、選んだものがなければ何も確かめません。特定のホストがその機能を選んでいることは前提にしません。
+- その要件を破る変更のうち、ほかの保証（purposes の検査、評価の assertion、既存の恒久テスト）をすべて通るものを、観測できる結果（評価した値、ビルドしたファイル、スクリプトの終了状態と出力）で示せる。
+
+新しい恒久テストを書く前に、同じ要件を確かめる既存の恒久テストを探し、それを使うか一般化します。要件がなくなった恒久テストと、ほかの保証が同じ反例を止めるようになった恒久テストは消します。
+
+次の例は条件を満たします。
+
+- ローカルのアダプタの境界：このリポジトリが purposes の plan を読み、コンポーネントの Nix ファイルを NixOS と Home Manager のモジュールにする部分です。`adapter-rejections` は、存在しないファイルを `unsafe` で名指す規則と、同じファイルを名指す2つ目の規則を止めることを確かめます。
+- `unsafe` のファイルが持つ実行時の動作と副作用：`activation` は、clone に失敗した後に再実行でき、既存の checkout を変えないことを確かめます。
+- ほかの要件から独立した不変条件：ユーザーの分離です。`config-rejections` は、取り込み先が別のユーザーの home を指す構成を止めることを確かめます。
+
+次のものは、恒久テストにも決まりにもしません。
+
+- DSL やホストのファイルに書いた値を、評価結果から読んで同じか比べるテスト（宣言した値の複製）。
+- 生成結果の snapshot。
+- ホストと利用目的の組み合わせごとのテスト。
+- 生成ファイルの書式やメッセージの言い回しなど、要件でない文面を比べるテスト。
+- `unsafe` のファイルごとに恒久テストを必須にする決まり。
+- どの変更でどの検証をしたかを記録する、変更ごとのメタデータ。検証の根拠は報告に書きます。
+
+### 判断の受け持ち
+
+- 利用目的と、十分条件に何を並べるかは、ユーザーが決めます。恒久テストはその選び方を固定しません。要件を外す変更は、ユーザーが DSL とホストのファイルの差分をレビューして確かめます。
+- DSL の構文、要求の代数（`relation` の `lower`、`=`、`has`、`in` の意味）、宣言した要求をマージ後の `config` で確かめる assertion（`moduleFor`）は、上流の [purposes](https://github.com/khimoo/purposes) が受け持ちます。同じ内容を、このリポジトリの恒久テストにしません。
+- DSL の到達関係と評価の成功は、実行時の動作を証明しません。設定やファイルが無いことも証明しません。[実行時の依存と状態](../architecture/rules.md#規則が保証しないこと) と、`props/` の外の Nix モジュールが足す設定は、DSL に現れないためです。実行時の動作は一時的な検証か実機で確かめます。無いことは、評価した値かビルドしたファイルで確かめます。
 
 ## GitHub Actions で依存を更新する
 
@@ -36,30 +83,50 @@ PR 本文に更新された lock ノードと変更前後の `rev` / `narHash` �
 実行には Nix（Flakes 有効）、Python 3、Git、Bash が必要です。なお、世代の切り替え（switch）は行いません。
 
 ```sh
-bash scripts/check.sh          # 変更が影響するコンポーネント・ホスト・check を検証
-bash scripts/check.sh --all    # 全ホストと全 home の軽量評価、全 check のビルド
-bash scripts/check.sh --full   # toplevel の評価、nix flake check、全システムの check 評価も実施
+bash scripts/check.sh          # 全ホストと全 home の軽量評価、この system の全 check のビルド
+bash scripts/check.sh --full   # さらに toplevel と全システムの check を nix flake check で評価
 ```
 
-引数なしでは、`git merge-base HEAD @{upstream}` を基準にした差分と、未コミット・ステージ済み・未追跡ファイルの和を対象にします。上流がない場合は未コミットの変更だけを対象にします。confgen は flake と同じ nixpkgs から `nix build` で用意し、`confgen affected <repo-root> <変更ファイル>...` の JSON 出力にある `elements` と `hosts` から検証範囲を選びます。`elements = ["ALL"]` の場合は `--all` と同じ範囲を検証します。
+引数なしでは、次を順に実行します。変更したファイルから対象を選ぶことはしません。入力が変わっていない check は Nix が前回のビルド結果を使うので、変更に関係する check だけが実際に動きます。
 
-選んだコンポーネント、ホスト、check の名前をそれぞれ1行で表示してから、ドキュメント検証、`tools/confgen` の `go test ./...`、選択したホストの軽量評価と check のビルド、`git diff --check` を実行します。Go は confgen と同じ nixpkgs のものを使います。ホストの軽量評価は `hosts` に入った名前に限定します。変更ファイルがなければ、ドキュメント検証、Go テスト、差分の空白検査だけを実行します。
+1. 全 NixOS ホストの assertions と `system.path` の drvPath、全 `homeConfigurations` の activation の drvPath を評価します。
+2. 実行中の system の check をすべてビルドします（`--keep-going`）。文書検証（`docs`）と [tools/purposes-cli](../../tools/purposes-cli/) の単体テスト（`purposes-cli`）も check に含まれます。
+3. `scripts/purposes.sh graph-options` で、purposes CLI が実在の全ホストの plan を読めることを確かめます。CLI が使う [diagnostics.nix](../../tools/purposes-cli/diagnostics.nix) は、ほかの check では評価しません。
+4. `git diff --check` で差分の空白を検査します。
 
-### check を追加する
+`--full` は、さらに `nix flake check --all-systems --no-build` を実行します。各ホストの `system.build.toplevel` と、aarch64-darwin を含む全システムの check を評価します。Haskell 版 `purposes`（IFD）の結果は手順 1 と 2 で作られるので、`--no-build` でも読めます。
 
-共通の補助関数と check の集約は [tests/default.nix](../../tests/default.nix)、コンポーネントの検査は `tests/elements/<主なコンポーネント>.nix`、実在ホストの検査は [tests/hosts.nix](../../tests/hosts.nix) に置きます。コンポーネントのファイルは `{ lib, pkgs, system, helpers, ... }: { <名前> = <derivation>; }` の形でテストの attrset を返します。架空のホストは `tests/hosts/`、架空のホストが使う持ち主の値は [tests/owner.toml](../../tests/owner.toml) に置きます。テスト用の設定ディレクトリは、実在と架空のホスト、`config/elements/`、`tests/owner.toml` を合わせて作られます。実在のホストの生成結果を確かめるときは、`config/` をそのまま使います。持ち主の値を差し替えて生成が止まることを確かめるときは、`rejectsPurposeWithOwner` に TOML の本文を渡します。
+一部だけを確かめるときは、check や評価を直接実行します。
 
-各 check には次の札を1つ以上付けます。`check.sh` は札のない check の名前を表示して停止します。札の読み取りで未選択の構成まで評価しないよう、既存のテストと同じく `lib.lazyDerivation { derivation = <検査>; } // { <札>; }` で包みます。
+```sh
+nix build --no-link .#checks.x86_64-linux.privacy        # 1つの check
+nix build --no-link .#checks.x86_64-linux.{adapter-wiring,adapter-rejections}
+nix eval --json .#checks.x86_64-linux --apply builtins.attrNames   # check の一覧
+```
 
-- `elements = [ "コンポーネント名" ... ];`：生成結果を確かめるコンポーネントをすべて挙げます。影響するコンポーネントと重なればビルドします。例えば activation は `private_repos` と `secrets` です。シェルや Python を直接検査する場合も、そのファイルを読むコンポーネントを指定します。例えば windows-vm は `windows_vm` です。
-- `hosts = [ "ホスト名" ... ];`：評価する実在ホストを挙げます。影響するホストと重なればビルドします。
-- `always = true;`：読むコンポーネントのない graphify-smoke などに使います。変更がある場合と `--all` / `--full` で、常にビルドします。
+ホストを1台だけ評価する手順は [原因切り分け時の評価手順](#原因切り分け時の評価手順) を参照してください。
+
+### check の置き場所
+
+check は、[恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。まず同じ要件を確かめる既存の check を探し、そこに条件を足します。check は [tests/default.nix](../../tests/default.nix) が集め、次の3つのファイルに分けます。
+
+| ファイル | 確かめること |
+|---|---|
+| [tests/adapter.nix](../../tests/adapter.nix) | ローカルのアダプタ（[lib/purpose-config.nix](../../lib/purpose-config.nix) など）が plan をモジュールにすること（`adapter-wiring`）と、誤った構成を止めること（`adapter-rejections`）。[tests/purpose-config](../../tests/purpose-config/) の小さな props とホストを使います。 |
+| [tests/invariants.nix](../../tests/invariants.nix) | 利用目的の選び方によらない要件。ユーザーの分離と、会社 PC・クラウドの VM・画面共有へ私的なデータを出さないこと（`privacy`）、起動とファイルの安全（`boot-safety`、`home-safety`）、2つの生成ファイルの一致（`config-consistency`）、コンポーネントが危険な構成を止めること（`config-rejections`）。 |
+| [tests/scripts.nix](../../tests/scripts.nix) | スクリプトとパッケージの実行時の動作（偽の道具を使う `tests/<名前>.py` など）と、生成ファイルをそのツール自身で読む検証（`niri-config`、`keyd-config`）。 |
+
+要件の条件は、`holds` に「要件の説明 = 真偽値」の attrset として渡します。偽になった要件の説明が、ビルドの失敗として表示されます。生成を止める構成は `rejects` で確かめます。
+
+- 実在のホストで成り立つ要件は、flake の `nixosConfigurations` を読みます。機能を選んだ実在のホスト・ユーザーをすべて確かめ、ホスト名で対象を決めません。
+- 複数のユーザーの違いが要る要件（ユーザーの分離）と、生成を止める構成は、架空のホスト `tests/hosts/<名前>.nix`（実在のホストと同じく `framework.host` を返すファイル）を使います。架空のホストは、持ち主の値として [tests/owner.nix](../../tests/owner.nix) を読みます。持ち主の値を差し替えて生成が止まることを確かめるときは、`rejects` の `owner` に attrset を渡します。
+- `nixos-desktop` などのホスト名を、check の対象を選ぶために書きません。
 
 ### 評価の範囲
 
-軽量評価では、選択した NixOS ホストの assertions と `system.path` の drvPath、および選択した `homeConfigurations` の activation の drvPath を評価します。`--all` と `--full` は全ホストを選びます。`--full` は各ホストの `system.build.toplevel` も評価し、`nix flake check --no-build --no-update-lock-file` と全システムの check の評価を行います。軽量評価の成功は、toplevel のビルドや実機の動作確認を意味しません。
+既定の実行の評価は、各ホストの assertions、`system.path`、home の activation までです。toplevel のビルドや実機の動作確認を意味しません。
 
-Niri の [check](../../tests/elements/niri.nix) は、寄与なし・UI 一式・センサー付きの構成と、desktop・spin713 の KDL を、flake の入力 `niri`（khimoo/niri の overlay ブランチ）で読みます。nixpkgs の Niri 26.04 は Super 単押しのバインドも `overlay` の節も読めないので、構文の確認には使えません。
+`niri-config` は、Niri を使う実在のユーザーの KDL を、flake の入力 `niri`（khimoo/niri の overlay ブランチ）で読みます。nixpkgs の Niri 26.04 は Super 単押しのバインドも `overlay` の節も読めないので、構文の確認には使えません。
 
 Git flake は未追跡（untracked）ファイルを認識しません。新規ファイルは必ず `git add <path>`（差分をステージングしたくない場合は `git add -N <path>`）を実行してから検証してください。また、lock ファイルの更新作業は検証作業と切り離して扱います。
 
