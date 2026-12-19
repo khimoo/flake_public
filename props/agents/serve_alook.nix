@@ -7,6 +7,6 @@
   home =
     { }:
     {
-      home.packages = [ (pkgs.callPackage ../../packages/alook { }) ];
+      home.packages = [ (pkgs.callPackage ./alook { }) ];
     };
 }

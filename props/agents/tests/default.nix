@@ -1,0 +1,95 @@
+# The scripts of the agent components, and the guard of the managed agent skill links.
+{
+  pkgs,
+  named,
+  python,
+  mockPaths,
+  package,
+  agentsHome,
+  fixtureUsers,
+  ...
+}:
+{
+  agent-sync = python "agent-sync" ./agent-sync.py {
+    tools = [
+      pkgs.bash
+      pkgs.jq
+    ];
+    args = [
+      (pkgs.writeText "agent-sync.sh" (mockPaths "/home/test" (package agentsHome "agent-sync").text))
+    ];
+    env.packages = [ (package agentsHome "agent-sync") ];
+  };
+
+  # Fits the residents' profiles to agents.json, with a fake hermes.
+  aiboard-sync-profiles =
+    pkgs.runCommand "aiboard-sync-profiles"
+      { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ]; }
+      ''
+        cp ${../aiboard/sync-profiles.py} sync-profiles.py
+        cp ${./aiboard-sync-profiles.py} test_sync_profiles.py
+        python3 -m unittest test_sync_profiles
+        touch "$out"
+      '';
+
+  alook-open = python "alook-open" ./alook-open.py {
+    tools = [
+      pkgs.bash
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
+    args = [ ../alook-open.sh ];
+    env.packages = named "alook-open";
+  };
+
+  gemini-decide = python "gemini-decide" ./gemini-decide.py {
+    env.GEMINI_DECIDE_UNDER_TEST = ../gemini-decide.py;
+  };
+
+  gh-oneshot-token = python "gh-oneshot-token" ./gh-oneshot-token.py {
+    tools = [ pkgs.openssl ];
+    repo = [ ../gh-oneshot-token.py ];
+  };
+
+  # Home Manager may replace a managed agent skill entry only when it is its own link of an earlier or the
+  # current generation; anything else stops the switch instead of moving the user's files to .bak.
+  home-file-guard =
+    pkgs.runCommand "home-file-guard"
+      { check = pkgs.writeText "check.sh" fixtureUsers.carol.home.activation.homeFileGuard.data; }
+      ''
+        . ${./home-file-guard.sh}
+        D=.local/share/agent-skills/claude
+        ok true first
+        ok true
+        ok "mkdir -p $D && ln -s $old/$D/poteto-mode $D/poteto-mode"
+        ok "mkdir -p $D && ln -s $new/$D/poteto-mode $D/poteto-mode"
+        ok "mkdir -p .claude && ln -s $old/.claude/skills .claude/skills"
+        ok "mkdir -p .claude && ln -s $new/.claude/skills .claude/skills"
+        fails "mkdir -p $D && ln -s /nix/store/0000000000000000000000000000000-home-manager-files/x $D/poteto-mode"
+        fails "mkdir -p $D && ln -s $old/$D/arena $D/poteto-mode"
+        fails "mkdir -p $D && ln -s $old/$D/poteto-mode $D/poteto-mode" first
+        fails "mkdir -p .claude && ln -s $old/.claude/skills .claude/skills" first
+        fails "mkdir -p .codex/skills/poteto-mode && echo local > .codex/skills/poteto-mode/SKILL.md"
+        test "$(cat "$HOME/.codex/skills/poteto-mode/SKILL.md")" = local
+        fails "mkdir -p .codex/skills && ln -s /nix/store/0000000000000000000000000000000-source/skills/arena .codex/skills/arena"
+        fails "mkdir -p .codex/skills && ln -s $TMPDIR/elsewhere .codex/skills/how"
+        fails "mkdir -p .claude/skills/mine"
+        test -d "$HOME/.claude/skills/mine"
+        fails "mkdir -p .claude && ln -s $TMPDIR/repo .claude/skills"
+        # A link among the ancestors would send the write elsewhere.
+        for link in .claude .local .local/share .local/share/agent-skills $D .codex .codex/skills; do
+          destination="$TMPDIR/target$n"
+          fails "mkdir -p $destination \$(dirname $link) && ln -s $destination $link"
+          test -d "$destination" && test -z "$(ls -A "$destination")"
+        done
+        touch "$out"
+      '';
+
+  remote-agent-dispatch = python "remote-agent-dispatch" ./remote-agent-dispatch.py {
+    tools = [ pkgs.bash ];
+    env = {
+      DISPATCH_UNDER_TEST = ../remote-agent-dispatch.py;
+      QUOTA_UNDER_TEST = ../agent-quota.py;
+    };
+  };
+}

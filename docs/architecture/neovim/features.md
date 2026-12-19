@@ -1,7 +1,7 @@
 # Neovim のプラグインと外部の道具を機能として組にする
 
 使い方: [Neovim の設定の変更](../../howtouse/neovim/README.md#設定の変更)
-実装: [neovim.nix](../../../props/editor/neovim/neovim.nix)（仕組み）、`props/editor/neovim/nvim_<名前>.nix`（機能ごとの依存）、[lazy.lua](../../../modules/home-manager/dev/neovim/config/lua/config/lazy.lua)、[nix.lua](../../../modules/home-manager/dev/neovim/config/lua/config/nix.lua)
+実装: [neovim.nix](../../../props/editor/neovim/neovim.nix)（仕組み）、`props/editor/neovim/nvim_<名前>.nix`（機能ごとの依存）、[lazy.lua](../../../props/editor/neovim/config/lua/config/lazy.lua)、[nix.lua](../../../props/editor/neovim/config/lua/config/nix.lua)
 
 外部コマンドや Nix の生成物を使うプラグインは、コンポーネント `props/editor/neovim/nvim_<名前>.nix` と `lua/features/<名前>.lua` の spec を組にする。コンポーネントは `neovim` に機能の名前、道具、Lua に渡す値を書き込む（[purpose-config.md](../purpose-config.md)）。
 機能のコンポーネントを参照元のコンポーネントの `requires` や仮引数から外すと、spec の読み込み、Neovim の PATH に入れる道具、Lua に渡す値が一緒に外れる。プラグインと道具の対応を、コメントや人の記憶ではなくコンポーネントの参照で持つため。

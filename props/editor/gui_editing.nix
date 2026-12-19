@@ -19,7 +19,7 @@
         (pkgs.writeShellApplication {
           name = "ng-edit";
           runtimeInputs = [ ng.package ];
-          text = builtins.readFile ../../modules/home-manager/dev/ng-edit/ng-edit.sh;
+          text = builtins.readFile ./ng-edit.sh;
         })
       ];
     };

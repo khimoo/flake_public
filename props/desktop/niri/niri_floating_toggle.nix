@@ -7,7 +7,7 @@
     { niri }:
     let
       script_file = pkgs.writeText "niri-toggle-floating.py" (
-        (builtins.readFile ../../../modules/home-manager/gui/niri/toggle-floating.py)
+        (builtins.readFile ./toggle-floating.py)
       );
       helper = pkgs.writeShellApplication {
         name = "niri-toggle-floating";

@@ -49,7 +49,7 @@ PDF の出力は保存時のみ（`exportPdf = "onSave"`）にし、背景プレ
 tinymist のデフォルト動作では、現在開いているバッファ自身を起点としてコンパイルする。そのため、`#include` されている子ファイルを開くとメインファイルの `show` ルールが適用されず、他ファイルのラベルへの参照が未解決エラーとして診断に表示されてしまう。
 起点のファイル名を設定に固定記述すると文書ごとに書き換える手間が生じるため、`#include` や `#import` の依存関係を遡って起点を自動特定し、`tinymist.pinMain` で LSP と背景プレビューの両方に反映する構成にした。
 
-ライブプレビューは、文書ごとにランダムポートで別プロセスを起動する `typst-preview.nvim` ではなく、`tinymist` LSP 組み込みの背景プレビュー（`preview.background.enabled`、固定ポート `127.0.0.1:23635`）と枠なしブラウザ窓（[preview_browser.lua](../../../modules/home-manager/dev/neovim/config/lua/config/preview_browser.lua)）の組み合わせにした。これにより、Zen Browser の資料タブに混ざらず、別文書への切り替えや Neovim の再起動をまたいでも同じ 1 窓を再利用できる。なお、固定ポートのため同時に 2 つの Neovim から別々の Typst を開くと 2 つ目はポートが競合する。
+ライブプレビューは、文書ごとにランダムポートで別プロセスを起動する `typst-preview.nvim` ではなく、`tinymist` LSP 組み込みの背景プレビュー（`preview.background.enabled`、固定ポート `127.0.0.1:23635`）と枠なしブラウザ窓（[preview_browser.lua](../../../props/editor/neovim/config/lua/config/preview_browser.lua)）の組み合わせにした。これにより、Zen Browser の資料タブに混ざらず、別文書への切り替えや Neovim の再起動をまたいでも同じ 1 窓を再利用できる。なお、固定ポートのため同時に 2 つの Neovim から別々の Typst を開くと 2 つ目はポートが競合する。
 
 ブラウザから Neovim へのクリックジャンプは LSP 標準の `window/showDocument`、Neovim からブラウザへのカーソル追従は `CursorMoved` で `tinymist.scrollPreview` を呼ぶ形で実現している。
 

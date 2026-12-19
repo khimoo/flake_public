@@ -4,6 +4,6 @@
   home =
     { }:
     {
-      home.packages = [ (pkgs.callPackage ../../packages/happy { }) ];
+      home.packages = [ (pkgs.callPackage ./happy { }) ];
     };
 }

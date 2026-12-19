@@ -24,7 +24,7 @@
             runtimeEnv = {
               ALOOK_OPEN_REMOTES = remotes;
             };
-            text = builtins.readFile ../../modules/home-manager/dev/alook-open.sh;
+            text = builtins.readFile ./alook-open.sh;
           })
         ];
       };

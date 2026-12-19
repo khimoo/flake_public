@@ -10,7 +10,7 @@
   home =
     { agent_links }:
     {
-      imports = [ ../../modules/home-manager/pstack-t3-catalog.nix ];
+      imports = [ ./pstack-t3-catalog.nix ];
       # pstack-t3 は flake の入力で revision を固定する。スキルのリンクは pstack-t3-catalog.nix が張る。
       home.file.".local/share/pstack-t3".source = pkgs.pstack-t3;
       # $setup-pstack が書く役割ごとのモデルの表（roles.json）を、設定 repo に置いて全ホストで共有する。

@@ -1,6 +1,6 @@
 # kitty
 
-設定ファイルは [kitty.conf](../../../modules/home-manager/gui/kitty/kitty.conf) です。リポジトリ内のファイルへのシンボリックリンクになっているため、ファイルを編集すれば `switch` を実行しなくても変更が反映されます。
+設定ファイルは [kitty.conf](../../../props/gui/kitty.conf) です。リポジトリ内のファイルへのシンボリックリンクになっているため、ファイルを編集すれば `switch` を実行しなくても変更が反映されます。
 kitty 上で `Ctrl+Shift+F5` を押すと設定が再読み込みされます。ただし、`listen_on` と `dynamic_background_opacity` の変更のみ、kitty を再起動するまで反映されません。
 会社 PC（nixos-work-wsl）でも、WSLg 上で同じ設定の kitty が動作します（詳細は [wsl.md](../wsl.md#kitty-と-gui-アプリ) を参照）。
 

@@ -53,7 +53,7 @@ mimikopi-env uv run --no-project --python 3.11 python -c 'import sys; print(sys.
 
 mimikopi-env では、ROCm 版 PyTorch が読み込む `libzstd`、`libdrm`、`libnuma`、`libelf`、`liblzma`、`libbz2` が `/usr/lib` に配置されており、`ffmpeg` も利用可能です。
 
-設定される環境変数（データディレクトリ配下の配置パス、`MIMIKOPI_DATA_DIR`、`HSA_OVERRIDE_GFX_VERSION` など）は [packages/mimikopi-env](../../../packages/mimikopi-env/default.nix) で定義されています。データディレクトリの実体は、`@mimikopi` のマウント先である `~/.local/share/mimikopi` です。
+設定される環境変数（データディレクトリ配下の配置パス、`MIMIKOPI_DATA_DIR`、`HSA_OVERRIDE_GFX_VERSION` など）は [props/media/mimikopi-env](../../../props/media/mimikopi-env/default.nix) で定義されています。データディレクトリの実体は、`@mimikopi` のマウント先である `~/.local/share/mimikopi` です。
 
 ## マウントされていない場合
 
@@ -68,4 +68,4 @@ subvol は存在するもののマウントされていない場合は、前述�
 
 ## ライブラリが不足している場合
 
-wheel のインポート時に `cannot open shared object file` エラーが発生した場合は、該当ライブラリを含むパッケージを [packages/mimikopi-env](../../../packages/mimikopi-env/default.nix) の `targetPkgs` に追加してください。
+wheel のインポート時に `cannot open shared object file` エラーが発生した場合は、該当ライブラリを含むパッケージを [props/media/mimikopi-env](../../../props/media/mimikopi-env/default.nix) の `targetPkgs` に追加してください。

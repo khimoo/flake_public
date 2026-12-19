@@ -1,6 +1,6 @@
 # Alook: ローカル Web UI を使う
 
-`alook-app` は [Nix パッケージ](../../../packages/alook/) で管理し、自分用サーバ（nixos-desktop）の `purposes` に入れる [serve_alook.nix](../../../props/agents/serve_alook.nix) から導入する。
+`alook-app` は [Nix パッケージ](../../../props/agents/alook/) で管理し、自分用サーバ（nixos-desktop）の `purposes` に入れる [serve_alook.nix](../../../props/agents/serve_alook.nix) から導入する。
 Node.js はパッケージに含まれ、エージェントは導入済みの Claude Code / Codex を使う。
 操作の根拠は [上流の Quick Start（revision 9f236d1）](https://github.com/alookai/alook/blob/9f236d176f1d7981c8a0c0163bbcd4ae938f87ac/src/app/README.md)。
 
@@ -62,15 +62,15 @@ Alook のログインは `http://localhost:15210` から開いたときだけ受
 ## 更新と復旧
 
 1. `alook-app stop` でサーバーを停止し、`~/.alook/self-hosted/` 全体を安全な場所へバックアップする。
-2. `packages/alook/package.json` の `dependencies."@alook/app"` を更新する。
+2. `props/agents/alook/package.json` の `dependencies."@alook/app"` を更新する。
    Nix パッケージの版はこの値から決まる。
    0.1.60 の同梱デーモンで不足する `quickjs-emscripten` は別途固定しているため、
    上流がこの依存を含めた版へ更新するときは補完の要否も確認する。
    同梱ファイルを Nix ストアからコピーしても設定を更新できるよう、
-   [パッチ](../../../packages/alook/writable-install.patch) を当てている。
+   [パッチ](../../../props/agents/alook/writable-install.patch) を当てている。
    上流がコピー先の書き込み権限を保証する版になったら、このパッチを外せる。
-3. `packages/alook` で `npm install --package-lock-only --ignore-scripts` を実行する。
-4. `packages/alook/default.nix` の `npmDepsHash` を一時的に `lib.fakeHash` にし、
+3. `props/agents/alook` で `npm install --package-lock-only --ignore-scripts` を実行する。
+4. `props/agents/alook/default.nix` の `npmDepsHash` を一時的に `lib.fakeHash` にし、
    [検証ガイドの単体 build](../validation.md#対象別の確認手順) の `happy` を `alook` に置き換えて実行する。
    表示された正しいハッシュを設定し、同じ単体 build を再実行する。
 5. rebuild して新しい Nix 世代へ切り替えた後、`alook-app update` を実行する。

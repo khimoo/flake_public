@@ -28,7 +28,7 @@ in
     { niri, ng }:
     let
       script_file = pkgs.writeText "niri-ng-draft.py" (
-        builtins.readFile ../../../modules/home-manager/gui/niri/ng-draft.py
+        builtins.readFile ./ng-draft.py
       );
       helper = pkgs.writeShellApplication {
         name = "niri-ng-draft";

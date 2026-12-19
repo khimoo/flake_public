@@ -12,8 +12,8 @@
         REMOTE_AGENT_TAILSCALE_BIN = lib.getExe' pkgs.tailscale "tailscale";
         REMOTE_AGENT_LISTEN = "127.0.0.1:8785";
       };
-      dispatch_script = "${../../modules/home-manager/dev/remote-agent-dispatch.py}";
-      quota_script = "${../../modules/home-manager/dev/agent-quota.py}";
+      dispatch_script = "${./remote-agent-dispatch.py}";
+      quota_script = "${./agent-quota.py}";
       deps = [
         pkgs.python3
         pkgs.bash

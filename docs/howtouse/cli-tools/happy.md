@@ -1,7 +1,7 @@
 # Happy: スマホから Codex を操作する
 
 Happy 本体・Node.js 24・npm 依存関係は Nix が管理する。
-`packages/happy/` のバージョンとロックファイルを使うため、`npm install -g` は不要。
+`props/agents/happy/` のバージョンとロックファイルを使うため、`npm install -g` は不要。
 `props/agents/happy.nix` から導入し、`codex.nix` が `requires` に挙げる。
 
 ## 試す
@@ -37,9 +37,9 @@ happy daemon stop
 
 ## パッケージを更新する
 
-1. `packages/happy/package.json` の `version` と `dependencies.happy` を更新する。
+1. `props/agents/happy/package.json` の `version` と `dependencies.happy` を更新する。
    `default.nix` の版と起動チェックの期待値は `dependencies.happy` から決まる。
-2. `packages/happy` で `npm install --package-lock-only --ignore-scripts` を実行する。
+2. `props/agents/happy` で `npm install --package-lock-only --ignore-scripts` を実行する。
 3. `npmDepsHash` を一時的に `lib.fakeHash` にして [検証ガイドの単体 build](../validation.md#対象別の確認手順) を実行し、
    表示された正しいハッシュを設定する。
 4. 同じ単体 build と `result/bin/happy --version` を確認する。

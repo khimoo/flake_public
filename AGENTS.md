@@ -22,7 +22,8 @@
 
 [README](README.md) で対象環境を把握し、[使い方](docs/howtouse/README.md) と [設計判断](docs/architecture/README.md) から対象文書・設定・利用側の参照を追う。毎回リポジトリ全体を調べる必要はない。
 
-- `props/` のコンポーネント定義（DSL の規則と、規則が名指す Nix ファイル）か、`hosts/<ホスト>/default.nix` の `purposes` を変えるときは、[flake_public のあるべき姿](docs/architecture/rules.md) の規則 A と規則 B を守る。
+- 依存の向きは [README の基本方針](README.md#基本方針)、ファイルの置き場所は [構成の境界](docs/architecture/configuration.md#ファイルの置き場所) に従う。
+- `props/` のコンポーネント定義（DSL の規則と、規則が名指す入口の Nix ファイル）か、`hosts/<ホスト>/default.nix` の `purposes` を変えるときは、[構成の設計](docs/architecture/purpose-config.md) の規則 A と規則 B を守る。
 - Nix の責務・合成・activation・パッケージの扱いは [構成の境界](docs/architecture/configuration.md) に従う。
 - 文書の配置・更新・索引は [文書整備](docs/howtouse/documentation.md) に従う。
 - 検証は [検証ガイド](docs/howtouse/validation.md) に従い、変更した境界を確認できる範囲を選ぶ。ユーザーが検証省略を指定した場合は従い、未検証と報告する。

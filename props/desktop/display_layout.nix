@@ -10,7 +10,7 @@
   pkgs,
 }:
 let
-  _KANSHI_DIR = "modules/home-manager/gui/kanshi";
+  _KANSHI_DIR = "props/desktop/kanshi";
   _KANSHI_SESSION_SH = ''
     if [ -n "''${XDG_RUNTIME_DIR:-}" ]; then
       kanshi-switch --sync-runtime
@@ -44,7 +44,7 @@ in
     { }:
     let
       switch_script = pkgs.writeText "kanshi-switch.py" (
-        builtins.readFile ../../modules/home-manager/gui/kanshi-switch.py
+        builtins.readFile ./kanshi-switch.py
       );
       kanshi_switch = pkgs.writeShellApplication {
         name = "kanshi-switch";
@@ -93,7 +93,7 @@ in
         switch_desktop
       ];
       environment.etc."kanshi/config".text =
-        builtins.readFile ../../modules/home-manager/gui/kanshi/config;
+        builtins.readFile ./kanshi/config;
       systemd.user.services.kanshi = {
         description = "Dynamic display configuration daemon (kanshi)";
         wantedBy = [ "graphical-session.target" ];

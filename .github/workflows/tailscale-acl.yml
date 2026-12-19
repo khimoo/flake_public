@@ -4,12 +4,12 @@ name: Sync Tailscale ACLs
   push:
     branches: [main]
     paths:
-      - tailscale/policy.hujson
+      - props/network/tailnet-policy.hujson
       - .github/workflows/tailscale-acl.yml
   pull_request:
     branches: [main]
     paths:
-      - tailscale/policy.hujson
+      - props/network/tailnet-policy.hujson
       - .github/workflows/tailscale-acl.yml
 
 concurrency:
@@ -35,7 +35,7 @@ jobs:
           oauth-client-id: ${{ secrets.TS_OAUTH_ID }}
           audience: ${{ secrets.TS_AUDIENCE }}
           tailnet: ${{ secrets.TS_TAILNET }}
-          policy-file: tailscale/policy.hujson
+          policy-file: props/network/tailnet-policy.hujson
           action: test
       - name: Apply ACL policy on main
         if: github.event_name == 'push'
@@ -44,5 +44,5 @@ jobs:
           oauth-client-id: ${{ secrets.TS_OAUTH_ID }}
           audience: ${{ secrets.TS_AUDIENCE }}
           tailnet: ${{ secrets.TS_TAILNET }}
-          policy-file: tailscale/policy.hujson
+          policy-file: props/network/tailnet-policy.hujson
           action: apply

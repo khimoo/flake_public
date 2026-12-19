@@ -2,7 +2,7 @@
 
 ターミナルで動作する Git の TUI。ステージ/コミット/プッシュ/ブランチ操作を高速に行える。
 
-> 設定: `modules/home-manager/git.nix`
+> 設定: [props/development/git.nix](../../../props/development/git.nix)
 > delta がページャーとして自動適用される (side-by-side diff)。
 
 ## 起動

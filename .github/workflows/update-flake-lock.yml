@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-nix
       - name: Test the lock update policy
-        run: python3 tests/flake-lock-update.py
+        run: python3 scripts/ci/tests/flake-lock-update.py
       - name: Update and evaluate the candidate lock
         id: update
         run: |

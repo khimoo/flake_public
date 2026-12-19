@@ -22,7 +22,7 @@
           pkgs.xset
           pkgs.coreutils
         ];
-        text = builtins.readFile ../../../modules/home-manager/gui/fcitx5-wslg/wait-x.sh;
+        text = builtins.readFile ./fcitx5-wslg/wait-x.sh;
       };
       screenWatch = pkgs.writeShellApplication {
         name = "fcitx5-wslg-screen-watch";
@@ -31,7 +31,7 @@
           pkgs.coreutils
           pkgs.systemd
         ];
-        text = builtins.readFile ../../../modules/home-manager/gui/fcitx5-wslg/screen-watch.sh;
+        text = builtins.readFile ./fcitx5-wslg/screen-watch.sh;
       };
     in
     {

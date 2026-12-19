@@ -28,7 +28,7 @@ in
         name = "niri-session-restore";
         runtimeInputs = [ pkgs.python3 ];
         text = (
-          "exec python3 ${pkgs.writeText "session-restore.py" (builtins.readFile ../../modules/home-manager/gui/niri/session-restore.py)} \"$@\"\n"
+          "exec python3 ${pkgs.writeText "session-restore.py" (builtins.readFile ./session-restore.py)} \"$@\"\n"
         );
       };
       config = pkgs.writeText "niri-session-restore.json" (

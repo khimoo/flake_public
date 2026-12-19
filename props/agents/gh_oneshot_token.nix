@@ -19,7 +19,7 @@
         text = (
           lib.concatStrings [
             "exec python3 \""
-            "${../../modules/home-manager/dev/gh-oneshot-token.py}"
+            "${./gh-oneshot-token.py}"
             ''
               " "$@"
             ''

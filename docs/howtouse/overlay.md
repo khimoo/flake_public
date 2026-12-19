@@ -1,7 +1,7 @@
 # オーバーレイを使う
 
 設計: [Niri のセッション](../architecture/niri.md#オーバーレイにハブとアプリを置く)
-実装: [niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) / [overlay.qml](../../modules/home-manager/gui/quickshell/hub/overlay.qml) / [draft](../../modules/home-manager/gui/draft/) / Niri と Media Pinboard の取得元は [flake.nix](../../flake.nix)
+実装: [niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) / [overlay.qml](../../props/desktop/panels/hub/overlay.qml) / [draft](../../props/desktop/niri/draft/) / Niri と Media Pinboard の取得元は [flake.nix](../../flake.nix)
 
 ## 開く、閉じる
 

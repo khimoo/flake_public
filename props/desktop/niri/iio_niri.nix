@@ -10,7 +10,7 @@
     { niri, host }:
     let
       script_file = pkgs.writeText "niri-rotate.py" (
-        builtins.readFile ../../../modules/home-manager/gui/niri/rotate.py
+        builtins.readFile ./rotate.py
       );
       helper = pkgs.writeShellApplication {
         name = "niri-rotate";

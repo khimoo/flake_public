@@ -21,7 +21,7 @@ in
       inherit (xsaved_base) values;
       port = values.web_port or defaultPort;
       database = databaseName (values.database or xsaved_base.default_database);
-      env = pkgs.callPackage ../../packages/xsaved-env (xsaved_base.env_args // { inherit database; });
+      env = pkgs.callPackage ./xsaved-env (xsaved_base.env_args // { inherit database; });
     in
     if !builtins.isInt port || port < 1 || port > 65535 then
       throw "xsaved: invalid web port"
@@ -40,7 +40,7 @@ in
             XSAVED_ML_EXTRA = xsaved_base.ml_extra;
             XSAVED_ROLE = "server";
           };
-          text = builtins.readFile ../../modules/home-manager/xsaved/xsaved.sh;
+          text = builtins.readFile ./xsaved.sh;
         };
         postgresql_extensions = pkgs.postgresql_17.withPackages (ps: [
           ps.pgvector
@@ -92,7 +92,7 @@ in
   home =
     { xsaved_base, serve_xsaved }:
     {
-      imports = [ ../../modules/home-manager/xsaved/nixos-only.nix ];
+      imports = [ ./nixos-only.nix ];
       home.packages = [
         serve_xsaved.env
         serve_xsaved.cli

@@ -2,7 +2,7 @@
 
 Gemini Decisions API（`gemini-decision-1`）を端末やスクリプトから直接呼ぶための CLI コマンド（`gemini-decide`）です。文章を生成せず、Yes/No（`noul`）・単一選択（`choice`）・ルーブリック採点（`score`）・最大 1,000 問の並列バッチ判定（`batch`）の較正済み確率と確信度（`confidence`）を JSON で返します。
 
-実装: [gemini_decisions.nix](../../props/agents/gemini_decisions.nix) · [gemini-decide.py](../../modules/home-manager/dev/gemini-decide.py)
+実装: [gemini_decisions.nix](../../props/agents/gemini_decisions.nix) · [gemini-decide.py](../../props/agents/gemini-decide.py)
 
 ## 前提・有効化
 

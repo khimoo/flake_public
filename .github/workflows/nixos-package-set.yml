@@ -18,14 +18,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Test the lock update policy
-        run: python3 tests/flake-lock-update.py
+        run: python3 scripts/ci/tests/flake-lock-update.py
       - name: Test exact-object GCS requests
         if: matrix.host == 'nixos-spin713'
-        run: PYTHONDONTWRITEBYTECODE=1 python3 tests/gcs-object.py
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/ci/tests/gcs-object.py
       - uses: ./.github/actions/install-nix
       - name: Test GCS cache publishing with a temporary signing key
         if: matrix.host == 'nixos-spin713'
-        run: nix shell --inputs-from . nixpkgs#age nixpkgs#sops nixpkgs#jq -c bash tests/flake-cache-publisher.sh
+        run: nix shell --inputs-from . nixpkgs#age nixpkgs#sops nixpkgs#jq -c bash scripts/ci/tests/flake-cache-publisher.sh
       - name: Evaluate system.path (not the full system)
         env:
           NIXOS_HOST: ${{ matrix.host }}

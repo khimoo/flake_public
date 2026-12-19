@@ -1,6 +1,6 @@
 { pkgs }:
 let
-  _NG_PKG = pkgs.callPackage ../../packages/ng { };
+  _NG_PKG = pkgs.callPackage ./ng { };
 in
 {
   needs = [ "linux" ];

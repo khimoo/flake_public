@@ -7,7 +7,7 @@
     { }:
     {
       home.packages = [
-        (pkgs.callPackage ../../packages/blender-gpu-defaults {
+        (pkgs.callPackage ./blender-gpu-defaults {
           blender = pkgs.pkgsRocm.blender;
         })
       ];

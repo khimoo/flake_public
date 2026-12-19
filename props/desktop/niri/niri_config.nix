@@ -3,7 +3,7 @@
 # 基本の操作・見た目・個人のキーバインドはホーム側の config.kdl（dotfiles-mode 経由）へ寄せる。
 { config, lib }:
 let
-  _CONFIG_FILE = "modules/home-manager/gui/niri/config.kdl";
+  _CONFIG_FILE = "props/desktop/niri/config.kdl";
   quote =
     text:
     "\""

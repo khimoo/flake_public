@@ -1,7 +1,7 @@
 # リモートビルドの設計
 
 使い方: [リモートビルド](../howtouse/remote-build.md)
-実装: [remote_build.nix](../../props/system/remote_build.nix)、[cargo-remote-run.sh](../../modules/home-manager/dev/cargo-remote-run.sh)
+実装: [remote_build.nix](../../props/system/remote_build.nix)、[cargo-remote-run.sh](../../props/development/cargo-remote-run.sh)
 
 マシン間 SSH の鍵とホスト鍵の扱いは [machine-ssh.md](./machine-ssh.md) にある。この文書は、ビルドを別のホストで行うための判断だけを扱う。
 

@@ -3,7 +3,7 @@
 # 同じファイルを持っているので宣言的に置ける。Neovim 側（nvim_smart_splits.nix）と同じパッケージ。
 { config, pkgs }:
 let
-  _CONFIG_FILE = "modules/home-manager/gui/kitty/kitty.conf";
+  _CONFIG_FILE = "props/gui/kitty.conf";
 in
 {
   writes =

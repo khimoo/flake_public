@@ -1,11 +1,11 @@
 # Neovim の使い方
 
 本環境における Neovim の設定変更方法と、各プラグインの使い方をまとめています。
-設定ファイルは [modules/home-manager/dev/neovim/](../../../modules/home-manager/dev/neovim/) に配置されており、本ドキュメント内で `lua/...` と表記しているパスは、その配下の `config/` からの相対パスです。
+設定ファイルは [props/editor/neovim/](../../../props/editor/neovim/) に配置されており、本ドキュメント内で `lua/...` と表記しているパスは、その配下の `config/` からの相対パスです。
 
 ## 設定の変更
 
-`~/.config/nvim` はチェックアウトした `modules/home-manager/dev/neovim/config/` へのシンボリックリンクになっているため、Lua ファイルを編集すれば、Home Manager を switch（反映）しなくても次回の Neovim 起動時から反映されます。
+`~/.config/nvim` はチェックアウトした `props/editor/neovim/config/` へのシンボリックリンクになっているため、Lua ファイルを編集すれば、Home Manager を switch（反映）しなくても次回の Neovim 起動時から反映されます。
 
 外部コマンドや Nix の値を利用するプラグインは、`lua/features/<名前>.lua` の spec と、コンポーネント `props/editor/neovim/nvim_<名前>.nix` がペアになっています（[利用目的ごとの設定](../purpose-config.md)）。
 機能の追加・削除や、利用するツール・設定値の変更は、Home Manager の適用（switch）によって反映されます。

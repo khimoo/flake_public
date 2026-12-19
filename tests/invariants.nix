@@ -6,7 +6,7 @@
   lib,
   pkgs,
   owner,
-  fixtures,
+  fixtureUsers,
   holds,
   rejects,
   real,
@@ -35,12 +35,7 @@ let
   secretsOf = user: user.home.activation.secrets.data or "";
   mentions = needle: text: lib.hasInfix needle text;
 
-  fixture =
-    (fixtures.mkSystem {
-      hostname = "test-agents-users";
-      modules = [ ../examples/new-host.nix ];
-    }).config.home-manager.users;
-  inherit (fixture) alice bob;
+  inherit (fixtureUsers) alice bob;
   wsl = hosts.nixos-work-wsl;
   wslUser = wsl.home-manager.users.nixos;
   ociUser = hosts.nixos-oci.home-manager.users.pomu;
@@ -79,7 +74,7 @@ in
           "age_key="
         ];
       "bob clones no private repository" = !hasPackage bob "clone-repos";
-      "a user without Home Manager gets no home configuration" = !(fixture ? unmanaged);
+      "a user without Home Manager gets no home configuration" = !(fixtureUsers ? unmanaged);
 
       # The company PC has no company AI account, so it must hold none of the owner's private data (docs/architecture/wsl.md).
       "the company PC receives no personal agent config" =

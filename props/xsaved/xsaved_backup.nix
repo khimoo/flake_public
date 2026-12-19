@@ -73,7 +73,7 @@ in
             ++ [ xsaved_base.postgresql ]
           );
           runtimeEnv = env;
-          text = (builtins.readFile ../../modules/home-manager/xsaved/backup.sh);
+          text = (builtins.readFile ./backup.sh);
         };
         restore = pkgs.writeShellApplication {
           name = "xsaved-restore-check";
@@ -87,7 +87,7 @@ in
             ++ [ serve_xsaved.postgresql_extensions ]
           );
           runtimeEnv = env;
-          text = (builtins.readFile ../../modules/home-manager/xsaved/restore-check.sh);
+          text = (builtins.readFile ./restore-check.sh);
         };
       in
       {

@@ -51,7 +51,7 @@
 
 ## 設定を変更する
 
-[ホームの config.kdl](../../modules/home-manager/gui/niri/config.kdl) と [Quickshell ハブの QML](../../modules/home-manager/gui/quickshell/hub/) は、既定で Nix store を参照します。オーバーレイに置くアプリは [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
+[ホームの config.kdl](../../props/desktop/niri/config.kdl) と [Quickshell ハブの QML](../../props/desktop/panels/hub/) は、既定で Nix store を参照します。オーバーレイに置くアプリは [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
 
 XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、2-in-1 画面回転など）は [niri_config.nix](../../props/desktop/niri/niri_config.nix) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
 
@@ -65,7 +65,7 @@ Dev モード ON 中の誤編集は Git で該当ファイルを復元するか�
 
 プロファイルの追加・個別編集・削除は、まずスタートメニュー右カラムの [Dev モード](dotfiles-mode.md) で **`kanshi` を ON** にしてから、右カラムの **「管理」** ボタン（またはスタートメニューの「ディスプレイ配置の切替 (kanshi)」／端末の `kanshi-switch`）で `fuzzel` ランチャーを開いて行います（OFF のままでも既存プロファイルの切替は可能です）：
 
-- **新規プロファイルを作成（`kanshi-switch --create`）**: プロファイル名を入力すると `wdisplays` が開きます。画面の ON/OFF・配置・倍率を調整して **Apply** し、`wdisplays` を閉じると [modules/home-manager/gui/kanshi/config](../../modules/home-manager/gui/kanshi/config) に名前付き `profile` として追記され、自動で再読み込み・切替されます。
+- **新規プロファイルを作成（`kanshi-switch --create`）**: プロファイル名を入力すると `wdisplays` が開きます。画面の ON/OFF・配置・倍率を調整して **Apply** し、`wdisplays` を閉じると [props/desktop/kanshi/config](../../props/desktop/kanshi/config) に名前付き `profile` として追記され、自動で再読み込み・切替されます。
 - **起動時の既定を変更（`kanshi-switch --set-default`）**: 選んだプロファイルを `kanshi/config` の先頭へ移動し、ログイン・再起動時の既定にします（複数プロファイルがあるとき、既定のボタンには `★` が付きます）。
 - **既存プロファイルを編集（`kanshi-switch --edit`）**: 対象プロファイルを選んで `wdisplays` で調整し、**Apply** → ウィンドウを閉じると、そのプロファイルのブロックだけを差し替えます（同じモニター構成で複数パターンがある場合でも他のプロファイルを壊しません）。
 - **プロファイルを削除（`kanshi-switch --delete`）**: 選択したプロファイルを `kanshi/config` から削除し、再読み込みします。
@@ -73,10 +73,10 @@ Dev モード ON 中の誤編集は Git で該当ファイルを復元するか�
 
 運用上の注意点：
 
-- GUI で作成・編集・削除した差分は `git diff modules/home-manager/gui/kanshi/config` で確認し、確定したらコミットします。コミット後に他ホストで `pull` / `switch` すると、同じ設定が共有されます（`mase` 向けの `/etc/kanshi/config` にも次の `switch` で反映されます）。
+- GUI で作成・編集・削除した差分は `git diff props/desktop/kanshi/config` で確認し、確定したらコミットします。コミット後に他ホストで `pull` / `switch` すると、同じ設定が共有されます（`mase` 向けの `/etc/kanshi/config` にも次の `switch` で反映されます）。
 - 同じモニター構成のプロファイルが複数ある場合、ファイル内で**一番上にあるもの**がログイン・再起動時の既定になります（セッション中に切り替えた場合は、ログアウトまで選んだプロファイルが再接続時も優先されます）。
-- GUI で誤った変更を保存した場合は `git checkout -- modules/home-manager/gui/kanshi/config` で戻し、`kanshi-switch --reload`（またはランチャーの「再読み込み」）を実行します。
-- [個人の config.kdl](../../modules/home-manager/gui/niri/config.kdl) に同じ出力の `output` ブロック（例: `output "eDP-1"`）があると起動時・リロード時に `kanshi` と競合する可能性があるため、該当出力を `kanshi` 側へ移したら `config.kdl` 側の重複記述は整理してください。
+- GUI で誤った変更を保存した場合は `git checkout -- props/desktop/kanshi/config` で戻し、`kanshi-switch --reload`（またはランチャーの「再読み込み」）を実行します。
+- [個人の config.kdl](../../props/desktop/niri/config.kdl) に同じ出力の `output` ブロック（例: `output "eDP-1"`）があると起動時・リロード時に `kanshi` と競合する可能性があるため、該当出力を `kanshi` 側へ移したら `config.kdl` 側の重複記述は整理してください。
 
 ## 適用後に確認する
 

@@ -58,4 +58,4 @@ marksman（LSP）が見出しを Document Symbol として抽出し（`<leader>f
 
 `render-markdown.nvim` は LaTeX パーサーを使って数式を検出するため、LaTeX パーサーが必須となる。このパーサーは文法定義（grammar）から生成・コンパイルされるため、`tree-sitter` の CLI と Node.js も必要になる。
 
-`--app` 窓のブラウザは、拡張機能を入れていない素の Google Chrome を優先し、無ければ Brave、どちらも無い環境（WSL 等）では Neovim 標準の `vim.ui.open` にフォールバックする（[preview_browser.lua](../../../modules/home-manager/dev/neovim/config/lua/config/preview_browser.lua)）。
+`--app` 窓のブラウザは、拡張機能を入れていない素の Google Chrome を優先し、無ければ Brave、どちらも無い環境（WSL 等）では Neovim 標準の `vim.ui.open` にフォールバックする（[preview_browser.lua](../../../props/editor/neovim/config/lua/config/preview_browser.lua)）。

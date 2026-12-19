@@ -5,7 +5,7 @@
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.nix の niri_overlay を quickshell_hub に替える。
 { pkgs, inputs }:
 let
-  _DRAFT_DIR = "modules/home-manager/gui/draft";
+  _DRAFT_DIR = "props/desktop/niri/draft";
   _STARTUP = [
     [
       "twindesk"

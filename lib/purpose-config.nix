@@ -3,8 +3,8 @@
 # hosts (machines) and the roles each user holds on any host (roles).
 #
 # Each host compiles its props: the DSL files that lib.sources of the purposes flake lists, read
-# as one namespace by tools/purpose-plan. A file is named by its path relative to root, so two
-# files with one name in different directories stay apart.
+# as one namespace by the planner (purpose-plan.hs). A file is named by its path relative to root,
+# so two files with one name in different directories stay apart.
 {
   # The package set that builds the planner. An evaluation without a store passes { lib } and planned.
   pkgs,
@@ -71,7 +71,7 @@ let
 
   planner = pkgs.runCommand "purpose-plan" { nativeBuildInputs = [ pkgs.ghc ]; } ''
     mkdir -p "$out/bin"
-    ghc --make -Wall -Werror -i${purposeSrc}/src -outputdir build ${../tools/purpose-plan/Main.hs} -o "$out/bin/purpose-plan"
+    ghc --make -Wall -Werror -i${purposeSrc}/src -outputdir build ${./purpose-plan.hs} -o "$out/bin/purpose-plan"
   '';
 
   compile =
@@ -107,29 +107,6 @@ let
         map (file: lib.nameValuePair (relative (dirOf file)) (dirOf file)) dslFiles
       );
       pathOf = file: directories.${dirOf file} + "/${baseNameOf file}";
-      # The Nix files below the directories of props, which only the rules may name. A DSL file
-      # given on its own brings only the files its rules name.
-      walk =
-        directory:
-        lib.concatMap (
-          entry:
-          let
-            path = directory + "/${entry.name}";
-          in
-          if lib.hasPrefix "." entry.name then
-            [ ]
-          else if entry.value == "directory" then
-            walk path
-          else if lib.hasSuffix ".nix" entry.name then
-            [
-              {
-                file = relative path;
-                type = entry.value;
-              }
-            ]
-          else
-            [ ]
-        ) (lib.attrsToList (builtins.readDir directory));
       # A component's Nix file is the one file its own rule names with unsafe("<file>.nix").
       sources = lib.mapAttrs (_: node: builtins.head node.unsafe) (
         lib.filterAttrs (_: node: node.rule.args == [ ] && node.unsafe != [ ]) nodes
@@ -143,9 +120,6 @@ let
         pathOf
         ;
       dslFiles = map relative dslFiles;
-      nixFiles = lib.concatMap (
-        path: lib.optionals (builtins.readFileType path == "directory") (walk path)
-      ) props;
       definitions = lib.mapAttrs (_: file: import (pathOf file)) sources;
     };
 

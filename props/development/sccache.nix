@@ -43,7 +43,7 @@ in
         )
       );
       launcher = pkgs.writeShellScript "cargo-sccache" (
-        sccacheScript (toolPaths + builtins.readFile ../../modules/home-manager/dev/cargo-sccache.sh)
+        sccacheScript (toolPaths + builtins.readFile ./cargo-sccache.sh)
       );
     in
     [

@@ -1,6 +1,6 @@
 # cargo のビルドの優先度
 
-実装: [build_slice.nix](../../props/development/build_slice.nix) / [cargo-build-slice.sh](../../modules/home-manager/dev/cargo-build-slice.sh)
+実装: [build_slice.nix](../../props/development/build_slice.nix) / [cargo-build-slice.sh](../../props/development/cargo-build-slice.sh)
 
 利用目的 `programming` を選んだユーザーの cargo と、その子プロセスは、systemd のユーザー slice `build.slice` に入る。[sccache](cargo-sccache.md) が引き受けたコンパイルは、同じ slice の `sccache.service` で動く。
 CPU やメモリが足りないときは、デスクトップのアプリを優先し、ビルドを遅らせる。ほかに負荷がなければ、ビルドは CPU を使い切れる。

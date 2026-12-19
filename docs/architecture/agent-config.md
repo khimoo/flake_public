@@ -1,7 +1,7 @@
 # エージェント設定の設計
 
 使い方: [エージェント設定](../howtouse/agent-config.md)
-実装: [codex_policy.nix](../../props/agents/codex_policy.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[同期スクリプト](../../modules/home-manager/dev/agent-sync.sh)、[pstack-t3 のカタログ](../../modules/home-manager/pstack-t3-catalog.nix)
+実装: [codex_policy.nix](../../props/agents/codex_policy.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[同期スクリプト](../../props/agents/agent-sync.sh)、[pstack-t3 のカタログ](../../props/agents/pstack-t3-catalog.nix)
 
 ## 設定 repo の clone へ out-of-store symlink する
 
@@ -32,7 +32,7 @@ flake_public が設定 repo について知るのは、`shared/`、`claude/`、`
 - Codex 0.172.0 は `~/.agents/skills` のほかに `$CODEX_HOME/skills`（`~/.codex/skills`）も読む（ソース名 `codex-home-skills`）。個人スキルの `~/.agents/skills` は設定 repo へのリンクのまま残し、カタログは `~/.codex/skills` に置く
 - 置き場は store のリンクと設定 repo のリンクが混ざるが、どちらも項目ごとのリンクなので、設定 repo の中に store パスを作らない。前の世代の `~/.claude/skills`（設定 repo へのリンク）を経由して書かないよう、`agent-sync` と Home Manager は新しい置き場のパスへ直接書く
 - 名前が重なる項目は奪わない。`agent-sync` は、すでに何かがある名前には張らずに警告する。所有は自分で張ったリンクの名前の記録（`~/.local/state/agent-sync/claude-skill-links`）で判断し、記録にあり、今も `shared/skills/<同じ名前>` を指していて、その先が消えたリンクだけを消す。リンクの形が同じでも、記録にないもの（手で作ったもの）は消さない。利用者が置き換えた名前は、記録から外して以後は触らない
-- `machine_base` が `backupFileExtension` を設定しているので、Home Manager は管理していない項目を `.bak` に退避して上書きする。そこで `checkLinkTargets` の前の activation（`homeFileGuard`、`modules/home-manager/home-file-guard.nix`）で、利用者のものがありうる target を調べる。`agent_sync` を使うユーザー全員の `~/.claude/skills` と、t3code を選んだユーザーのカタログの各項目が対象である。置き換えてよいのは、旧世代か、activation を再試行している新世代の `home-files` で同じ target を指すリンク（`$(readlink -e "$oldGenPath/home-files")/<target>` など）だけで、それ以外の実体やリンクがあれば switch を止める。Home Manager の `linkGeneration` がこの形でリンクを張る（固定版の `modules/files.nix`、`oldGenPath` と `newGenPath` は `modules/lib-bash/activation-init.sh`）。初回は旧世代がないので、何かあれば止まる。`/nix/store/*-home-manager-files/*` の形だけで判断すると、別の target を指す Home Manager のリンクや以前の `install.py` のリンクまで置き換えてしまう
+- `machine_base` が `backupFileExtension` を設定しているので、Home Manager は管理していない項目を `.bak` に退避して上書きする。そこで `checkLinkTargets` の前の activation（`homeFileGuard`、`props/agents/home-file-guard.nix`）で、利用者のものがありうる target を調べる。`agent_sync` を使うユーザー全員の `~/.claude/skills` と、t3code を選んだユーザーのカタログの各項目が対象である。置き換えてよいのは、旧世代か、activation を再試行している新世代の `home-files` で同じ target を指すリンク（`$(readlink -e "$oldGenPath/home-files")/<target>` など）だけで、それ以外の実体やリンクがあれば switch を止める。Home Manager の `linkGeneration` がこの形でリンクを張る（固定版の `modules/files.nix`、`oldGenPath` と `newGenPath` は `modules/lib-bash/activation-init.sh`）。初回は旧世代がないので、何かあれば止まる。`/nix/store/*-home-manager-files/*` の形だけで判断すると、別の target を指す Home Manager のリンクや以前の `install.py` のリンクまで置き換えてしまう
 - target の祖先（`.claude`、`.local`、`.local/share`、`.codex` など）か、`agent-sync` の置き場や状態（`~/.local/state/agent-sync` と `claude-skill-links`）までの経路にリンクがあると、リンク先（設定 repo など）を読み書きしてしまう。どちらもその場合は止める。`agent-sync` は、置き場の経路なら個人スキルの部分を、状態の経路なら個人スキルと Claude Code の設定の部分を飛ばして失敗する
 - `agent-sync` は、確かめた後に同じ名前が置かれる競合に備えて `ln -sT` でリンクを張る。同じ名前でディレクトリへのリンクが置かれていても、その中には張らずに失敗し、記録にも入れない。記録は1行ずつ読み、glob として展開しない
 - Claude が `~/.claude/skills/<新しい名前>` に直接作ったスキルは、そのホストの新しい置き場に残り、設定 repo には入らない。ユーザーはこれをそのホストに残ってよいものとした。ほかのホストと共有したいスキルは、従来の手順どおり `shared/skills/` に足し、`agent-sync` が反映する
@@ -101,7 +101,7 @@ flake_public にプロファイル名を並べると、設定 repo にファイ�
 
 指示を書くのは [agent_offload_notes.nix](../../props/agents/agent_offload_notes.nix) で、ユーザーが自分用サーバで作業する利用目的（`program_on_home_server`）の `requires` にある。`program_on_home_server` は `programming` を含むので、AI エージェントの手段の `codex_policy` も入る。
 指示が要るかどうかは、重い処理を任せる自分用サーバがあるかで決まり、ホスト名では決まらない。そこで、ホストごとの本文ファイルにせず、利用目的から導くコンポーネントにした。
-本文に書く接続名は、`find_home_server` の公開値から、自分用サーバで `serve_workspace` を動かすユーザーへの接続名を読む。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値は読めない（[規則 B](./rules.md)）。`find_home_server` の公開値は `roles` から作られ、どのユーザーについても同じなので読める。
+本文に書く接続名は、`find_home_server` の公開値から、自分用サーバで `serve_workspace` を動かすユーザーへの接続名を読む。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値は読めない（[規則 B](./purpose-config.md)）。`find_home_server` の公開値は `roles` から作られ、どのユーザーについても同じなので読める。
 
 同じ本文を両方のエージェントのシステム層に書き出す。
 

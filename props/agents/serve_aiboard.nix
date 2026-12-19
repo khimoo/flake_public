@@ -6,7 +6,7 @@ in
 {
   needs = [ "nixos_system" ];
   role = true;
-  # 住人のプロファイルへ書き写す鍵。activation の sync-profiles.py が読む（modules/home-manager/aiboard/default.nix）。
+  # 住人のプロファイルへ書き写す鍵。activation の sync-profiles.py が読む（aiboard/default.nix）。
   writes =
     { user, secrets }:
     [
@@ -36,7 +36,7 @@ in
   home =
     { tailnet_web }:
     {
-      imports = [ ../../modules/home-manager/aiboard/default.nix ];
+      imports = [ ./aiboard/default.nix ];
       aiboard.server.names = [ tailnet_web.names.serve_aiboard ];
       aiboard.server.port = port;
     };

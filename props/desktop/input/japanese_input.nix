@@ -7,7 +7,7 @@
     {
       i18n.inputMethod.fcitx5.addons = [
         pkgs.fcitx5-gtk
-        (pkgs.callPackage ../../../packages/meltype { })
+        (pkgs.callPackage ./meltype { })
       ];
       # 入力メソッドの一覧（~/.config/fcitx5/profile）。Home Manager は ~/.config/fcitx5 を丸ごと Nix のリンクにするので、
       # fcitx5 と設定画面はここに何も保存できない（全体の設定 config・アドオンの conf は fcitx5 の既定のまま）。変えるときはこのファイルを直す。

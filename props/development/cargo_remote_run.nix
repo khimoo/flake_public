@@ -20,7 +20,7 @@
             runtimeEnv = {
               CARGO_REMOTE_RUN_HOST = find_home_server.services.serve_workspace.tailnet;
             };
-            text = builtins.readFile ../../modules/home-manager/dev/cargo-remote-run.sh;
+            text = builtins.readFile ./cargo-remote-run.sh;
           })
         ];
       };

@@ -19,7 +19,7 @@ Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-de
 
 ## 一時的な検証と恒久テスト
 
-変更の確認は、既定で一時的な検証として行います。恒久テストは、リポジトリに置いて繰り返し実行するテストです（flake の check、[tools/purposes-cli](../../tools/purposes-cli/) のテスト、[scripts/check-neovim-parser-merge.lua](../../scripts/check-neovim-parser-merge.lua) など）。恒久テストは [恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。恒久テストを足さない変更でも、前節の表で選んだ確認はすべて行います。
+変更の確認は、既定で一時的な検証として行います。恒久テストは、リポジトリに置いて繰り返し実行するテストです（flake の check、[scripts/purposes-cli](../../scripts/purposes-cli/) のテスト、[props/editor/neovim/tests/parser-merge.lua](../../props/editor/neovim/tests/parser-merge.lua) など）。恒久テストは [恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。恒久テストを足さない変更でも、前節の表で選んだ確認はすべて行います。
 
 ### 一時的な検証
 
@@ -47,7 +47,7 @@ Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-de
 
 次の例は条件を満たします。
 
-- ローカルのアダプタの境界：このリポジトリが purposes の plan を読み、コンポーネントの Nix ファイルを NixOS と Home Manager のモジュールにする部分です。`adapter-rejections` は、存在しないファイルを `unsafe` で名指す規則と、同じファイルを名指す2つ目の規則を止めることを確かめます。
+- ローカルのアダプタの境界：このリポジトリが purposes の plan を読み、コンポーネントの Nix ファイルを NixOS と Home Manager のモジュールにする部分です。`adapter-rejections` は、存在しないファイルを `unsafe` で名指す規則と、同じファイルを名指す2つ目の規則を止めることを確かめます。`adapter-wiring` は、名指されたファイルが補助のファイルを import でき、どの規則も名指さないファイルが読まれないことを確かめます。
 - `unsafe` のファイルが持つ実行時の動作と副作用：`activation` は、clone に失敗した後に再実行でき、既存の checkout を変えないことを確かめます。
 - ほかの要件から独立した不変条件：ユーザーの分離です。`config-rejections` は、取り込み先が別のユーザーの home を指す構成を止めることを確かめます。
 
@@ -64,7 +64,7 @@ Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-de
 
 - 利用目的と、十分条件に何を並べるかは、ユーザーが決めます。恒久テストはその選び方を固定しません。要件を外す変更は、ユーザーが DSL とホストのファイルの差分をレビューして確かめます。
 - DSL の構文、要求の代数（`relation` の `lower`、`=`、`has`、`in` の意味）、宣言した要求をマージ後の `config` で確かめる assertion（`moduleFor`）は、上流の [purposes](https://github.com/khimoo/purposes) が受け持ちます。同じ内容を、このリポジトリの恒久テストにしません。
-- DSL の到達関係と評価の成功は、実行時の動作を証明しません。設定やファイルが無いことも証明しません。[実行時の依存と状態](../architecture/rules.md#規則が保証しないこと) と、`props/` の外の Nix モジュールが足す設定は、DSL に現れないためです。実行時の動作は一時的な検証か実機で確かめます。無いことは、評価した値かビルドしたファイルで確かめます。
+- DSL の到達関係と評価の成功は、実行時の動作を証明しません。設定やファイルが無いことも証明しません。[実行時の依存と状態](../architecture/purpose-config.md#保証の範囲) と、入口が import する Nix モジュールが足す設定は、DSL に現れないためです。実行時の動作は一時的な検証か実機で確かめます。無いことは、評価した値かビルドしたファイルで確かめます。
 
 ## GitHub Actions で依存を更新する
 
@@ -90,8 +90,8 @@ bash scripts/check.sh --full   # さらに toplevel と全システムの check 
 引数なしでは、次を順に実行します。変更したファイルから対象を選ぶことはしません。入力が変わっていない check は Nix が前回のビルド結果を使うので、変更に関係する check だけが実際に動きます。
 
 1. 全 NixOS ホストの assertions と `system.path` の drvPath、全 `homeConfigurations` の activation の drvPath を評価します。
-2. 実行中の system の check をすべてビルドします（`--keep-going`）。文書検証（`docs`）と [tools/purposes-cli](../../tools/purposes-cli/) の単体テスト（`purposes-cli`）も check に含まれます。
-3. `scripts/purposes.sh graph-options` で、purposes CLI が実在の全ホストの plan を読めることを確かめます。CLI が使う [diagnostics.nix](../../tools/purposes-cli/diagnostics.nix) は、ほかの check では評価しません。
+2. 実行中の system の check をすべてビルドします（`--keep-going`）。文書検証（`docs`）と [scripts/purposes-cli](../../scripts/purposes-cli/) の単体テスト（`purposes-cli`）も check に含まれます。
+3. `scripts/purposes.sh graph-options` で、purposes CLI が実在の全ホストの plan を読めることを確かめます。CLI が使う [diagnostics.nix](../../scripts/purposes-cli/diagnostics.nix) は、ほかの check では評価しません。
 4. `git diff --check` で差分の空白を検査します。
 
 `--full` は、さらに `nix flake check --all-systems --no-build` を実行します。各ホストの `system.build.toplevel` と、aarch64-darwin を含む全システムの check を評価します。Haskell 版 `purposes`（IFD）の結果は手順 1 と 2 で作られるので、`--no-build` でも読めます。
@@ -108,13 +108,13 @@ nix eval --json .#checks.x86_64-linux --apply builtins.attrNames   # check の�
 
 ### check の置き場所
 
-check は、[恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。まず同じ要件を確かめる既存の check を探し、そこに条件を足します。check は [tests/default.nix](../../tests/default.nix) が集め、次の3つのファイルに分けます。
+check は、[恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。まず同じ要件を確かめる既存の check を探し、そこに条件を足します。check は [tests/default.nix](../../tests/default.nix) が集めます。一つの機能だけの check は、その機能のディレクトリの `tests/default.nix`（[props/desktop/niri/tests/default.nix](../../props/desktop/niri/tests/default.nix) など）に置き、テストのスクリプトも同じ `tests/` に置きます。tests/default.nix は `props/` の下の `tests/default.nix` をすべて読みます。一つの機能に属さない check は、次の3つのファイルに分けます。2つのファイルが同じ名前の check を定義すると、評価が止まります。
 
 | ファイル | 確かめること |
 |---|---|
 | [tests/adapter.nix](../../tests/adapter.nix) | ローカルのアダプタ（[lib/purpose-config.nix](../../lib/purpose-config.nix) など）が plan をモジュールにすること（`adapter-wiring`）と、誤った構成を止めること（`adapter-rejections`）。[tests/purpose-config](../../tests/purpose-config/) の小さな props とホストを使います。 |
 | [tests/invariants.nix](../../tests/invariants.nix) | 利用目的の選び方によらない要件。ユーザーの分離と、会社 PC・クラウドの VM・画面共有へ私的なデータを出さないこと（`privacy`）、起動とファイルの安全（`boot-safety`、`home-safety`）、2つの生成ファイルの一致（`config-consistency`）、コンポーネントが危険な構成を止めること（`config-rejections`）。 |
-| [tests/scripts.nix](../../tests/scripts.nix) | スクリプトとパッケージの実行時の動作（偽の道具を使う `tests/<名前>.py` など）と、生成ファイルをそのツール自身で読む検証（`niri-config`、`keyd-config`）。 |
+| [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`purposes-cli`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）、overlay のパッチ（`smart-splits-kitty`）。 |
 
 要件の条件は、`holds` に「要件の説明 = 真偽値」の attrset として渡します。偽になった要件の説明が、ビルドの失敗として表示されます。生成を止める構成は `rejects` で確かめます。
 
@@ -140,7 +140,7 @@ Git flake は未追跡（untracked）ファイルを認識しません。新規�
 Happy の実行例:
 
 ```sh
-nix build --impure --expr '(builtins.getFlake (toString ./.)).nixosConfigurations.nixos-desktop.pkgs.callPackage ./packages/happy { }'
+nix build --impure --expr '(builtins.getFlake (toString ./.)).nixosConfigurations.nixos-desktop.pkgs.callPackage ./props/agents/happy { }'
 ```
 
 上記の `happy` を `dpt-rp1-py` に置き換えることで、そのパッケージ定義を確認できます。
@@ -160,10 +160,10 @@ nix build --impure --expr '(builtins.getFlake (toString ./.)).nixosConfiguration
 Neovim における Markdown パーサー指定のマージ処理は、lazy.nvim 導入済みの Neovim を使用し、リポジトリのルートから確認します。プラグインのダウンロードやパーサーのビルドは不要です。
 
 ```sh
-nvim --headless -n -u NONE -i NONE -l scripts/check-neovim-parser-merge.lua
+nvim --headless -n -u NONE -i NONE -l props/editor/neovim/tests/parser-merge.lua
 ```
 
-[回帰チェック](../../scripts/check-neovim-parser-merge.lua) では、実際の lazy.nvim のマージ処理を利用し、共通 spec と Markdown spec の読み込み順を入れ替えても必要なパーサーが保持されることを確認します。背景の詳細は [spec マージの設計](../architecture/neovim/spec-merge.md) を参照してください。
+[回帰チェック](../../props/editor/neovim/tests/parser-merge.lua) では、実際の lazy.nvim のマージ処理を利用し、共通 spec と Markdown spec の読み込み順を入れ替えても必要なパーサーが保持されることを確認します。背景の詳細は [spec マージの設計](../architecture/neovim/spec-merge.md) を参照してください。
 
 構成の適用は、ユーザー自身が README に記載されたコマンドに従って実行し、実行結果や必要に応じた復旧手順を確認してください。
 

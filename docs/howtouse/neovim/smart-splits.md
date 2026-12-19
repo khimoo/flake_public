@@ -2,7 +2,7 @@
 
 共通のキーバインドを用いて、Neovim の分割ウィンドウと kitty のペイン間をシームレスに移動・リサイズする。
 
-設定: Neovim 側は `lua/features/smart_splits.lua`、kitty 側は [kitty.conf](../../../modules/home-manager/gui/kitty/kitty.conf)
+設定: Neovim 側は `lua/features/smart_splits.lua`、kitty 側は [kitty.conf](../../../props/gui/kitty.conf)
 
 ## キー操作
 

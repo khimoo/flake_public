@@ -40,8 +40,8 @@
           ];
           runtimeEnv = env;
           text =
-            builtins.readFile ../../modules/home-manager/minecraft-common.sh
-            + builtins.readFile (../../modules/home-manager + "/minecraft-${name}.sh");
+            builtins.readFile ./minecraft-common.sh
+            + builtins.readFile (./. + "/minecraft-${name}.sh");
         }
       );
       setup = pkgs.writeShellApplication {
@@ -55,7 +55,7 @@
         runtimeEnv = {
           MC_PRISM_CFG = user.home + "/.local/share/PrismLauncher/prismlauncher.cfg";
         };
-        text = builtins.readFile ../../modules/home-manager/minecraft-setup-hooks.sh;
+        text = builtins.readFile ./minecraft-setup-hooks.sh;
       };
     in
     {

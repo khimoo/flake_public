@@ -1,7 +1,7 @@
 # kitty の設計
 
 使い方: [kitty](../howtouse/cli-tools/kitty.md)
-実装: [kitty.nix](../../props/gui/kitty.nix)、[kitty.conf](../../modules/home-manager/gui/kitty/kitty.conf)
+実装: [kitty.nix](../../props/gui/kitty.nix)、[kitty.conf](../../props/gui/kitty.conf)
 
 ## 端末は kitty にする
 
@@ -27,7 +27,7 @@ kitty 0.49.1 は Wayland の text-input-v3 で「端末です」（`CONTENT_PURP
 Meltype（[japanese_input.nix](../../props/desktop/input/japanese_input.nix)）は、キャレットの前が読めない端末を英数のコードの行として扱うので、Claude Code・Codex の「> 」の入力行も日本語にならない。
 そこで [overlays/default.nix](../../overlays/default.nix) で kitty にパッチを当て、macOS 版が使っている `screen_ime_text_around_cursor` の結果を `set_surrounding_text` で送る。
 送るのは、ウィンドウに入ったとき・キーや IME の更新のとき・描き直したとき（TUI が「> 」を描いた後にも届くように）で、前回と同じなら送らない。
-kitty は `delete_surrounding_text` を処理しないので、Meltype のアドオン側で端末では確定し直さない（`packages/meltype/terminal-no-delete.patch`）。
+kitty は `delete_surrounding_text` を処理しないので、Meltype のアドオン側で端末では確定し直さない（`props/desktop/input/meltype/terminal-no-delete.patch`）。
 上流の kitty が Wayland でも送るようになったら、overlay を外す。
 
 なお、タブ内ウィンドウが 1 つだけのタブを detach すると元の OS ウィンドウが空になって閉じるので、
@@ -124,6 +124,5 @@ kitty はスクロールバックの検索も vi 風の選択も持たない。`
 kitty の `include` は symlink の指す先ではなく、設定ファイルが置かれた場所（`~/.config/kitty/`）を
 基準に解決するので、リポジトリへの symlink と Nix の生成物を同じディレクトリに共存させられる。
 
-フォント定義（`plemoljp-nf` / "PlemolJP Console NF"）と `TERMINAL_TRANSPARENT` は
-`modules/home-manager/gui/default.nix` で定義する。前者は `_module.args` で kitty に渡し、
-後者は Neovim の背景透過 autocmd が読む。
+フォント定義（`plemoljp-nf` / "PlemolJP Console NF"）は [fonts.nix](../../props/gui/fonts.nix) の
+公開値 `terminal_font` で定義し、kitty はコンポーネント `fonts` の参照として受け取る。

@@ -27,12 +27,12 @@
         QUADERNO_RECEIVE_DIR = exchange.receive_dir;
         QUADERNO_RECEIVE_STATE = exchange.receive_state;
       };
-      dptrp1 = pkgs.callPackage ../../packages/dpt-rp1-py { };
+      dptrp1 = pkgs.callPackage ./dpt-rp1-py { };
       scripts = pkgs.runCommand "quaderno-scripts" { } ''
         mkdir -p "$out"
-        cp ${../../modules/home-manager/quaderno_plan.py} "$out/quaderno_plan.py"
-        cp ${../../modules/home-manager/quaderno_archive.py} "$out/quaderno_archive.py"
-        cp ${../../modules/home-manager/quaderno_transfer.py} "$out/quaderno_transfer.py"
+        cp ${./quaderno_plan.py} "$out/quaderno_plan.py"
+        cp ${./quaderno_archive.py} "$out/quaderno_archive.py"
+        cp ${./quaderno_transfer.py} "$out/quaderno_transfer.py"
       '';
       quaderno = pkgs.writeShellApplication {
         name = "quaderno";

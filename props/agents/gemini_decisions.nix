@@ -14,7 +14,7 @@
         text = (
           lib.concatStrings [
             "exec python3 \""
-            "${../../modules/home-manager/dev/gemini-decide.py}"
+            "${./gemini-decide.py}"
             ''
               " "$@"
             ''

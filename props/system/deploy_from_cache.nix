@@ -24,7 +24,7 @@
             pkgs.git
           ];
           runtimeEnv = env;
-          text = (builtins.readFile ../../modules/home-manager/dev/flake-deploy.sh);
+          text = (builtins.readFile ./flake-deploy.sh);
         })
       ];
     };

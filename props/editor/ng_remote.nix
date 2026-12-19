@@ -21,10 +21,10 @@
             runtimeEnv = {
               NG_REMOTE_HOST = find_home_server.services.serve_workspace.tailnet;
               NG_REMOTE_LUA = pkgs.writeText "ng-remote.lua" (
-                (builtins.readFile ../../modules/home-manager/dev/ng-remote/ng-remote.lua)
+                (builtins.readFile ./ng-remote.lua)
               );
             };
-            text = builtins.readFile ../../modules/home-manager/dev/ng-remote/ng-remote.sh;
+            text = builtins.readFile ./ng-remote.sh;
           })
         ];
       };

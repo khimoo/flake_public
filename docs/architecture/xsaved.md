@@ -1,7 +1,7 @@
 # X のいいねとブックマークの保存の設計
 
 使い方: [X のいいねとブックマークの保存と意味検索](../howtouse/xsaved.md)
-実装: [xsaved_base.nix](../../props/xsaved/xsaved_base.nix)（共通の値）、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)（DB と検索）、[collect_xsaved.nix](../../props/xsaved/collect_xsaved.nix)（取得と計算、定期実行）、[xsaved_backup.nix](../../props/xsaved/xsaved_backup.nix)、[xsaved-env](../../packages/xsaved-env/default.nix)
+実装: [xsaved_base.nix](../../props/xsaved/xsaved_base.nix)（共通の値）、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)（DB と検索）、[collect_xsaved.nix](../../props/xsaved/collect_xsaved.nix)（取得と計算、定期実行）、[xsaved_backup.nix](../../props/xsaved/xsaved_backup.nix)、[xsaved-env](../../props/xsaved/xsaved-env/default.nix)
 ホストの分け方を決めた経緯: [xsaved-oci.md](./xsaved-oci.md)
 
 ツール本体（取得、登録、OCR、埋め込み、検索）の設計は xsaved の `docs/design.md` にあり、この文書は、二つのホストに分けて動かすための環境、データベース、定期実行を扱う。
@@ -45,7 +45,7 @@ ssh は転送先の PostgreSQL が止まっていてもローカルのソケッ�
 約束は「DB の行が指すファイルと、取得済みの記録が指すメタデータは、行が確定する前からサーバーにある」ことである。サーバーのバックアップはダンプを先に取るので、ダンプにある行のファイルはすでに届いている。
 xsaved は、gallery-dl が終わるたびと `ingest` の直前に `XSAVED_PUBLISH` の `xsaved-publish` を実行し、失敗したら DB に書かない。`delete` は、DB の行を消す前に `XSAVED_UNPUBLISH` の `xsaved-publish --remove` で写しのファイルを消す。
 
-[publish.sh](../../modules/home-manager/xsaved/publish.sh) は、中断しても写しが壊れない順に送る。
+[publish.sh](../../props/xsaved/publish.sh) は、中断しても写しが壊れない順に送る。
 
 - `media/` は `--ignore-existing` で送る。手元で壊れたファイル（電源断で長さ 0 になったものなど）が、正常な写しを上書きしない。
 - 次に `meta/`、最後に gallery-dl の記録を送る。記録が先に届くと、その写しから復元したときに画像が取り直されない。記録は大きさと更新時刻が同じまま中身が変わりうるので `--checksum` を付ける。
@@ -59,7 +59,7 @@ OCR、埋め込み、タグ付け、`migrate` はロックを取らない。DB �
 
 ## FHS 環境を mimikopi-env と分ける
 
-[packages/xsaved-env](../../packages/xsaved-env/default.nix) は mimikopi-env と同じ形の buildFHSEnv で、ROCm 版の torch が読むライブラリを持つ。
+[props/xsaved/xsaved-env](../../props/xsaved/xsaved-env/default.nix) は mimikopi-env と同じ形の buildFHSEnv で、ROCm 版の torch が読むライブラリを持つ。
 mimikopi-env を、名前とデータディレクトリを引数で受け取る汎用の環境に作り替えれば定義は一つで済むが、耳コピの環境にも手が入る。
 用途が二つのうちは別の環境にし、三つ目が出てきたときにまとめるかを決める。
 

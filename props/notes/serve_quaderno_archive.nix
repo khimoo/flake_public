@@ -34,7 +34,7 @@ in
             QUADERNO_STATE_FILE = "${user.home}/.local/state/quaderno/state.json";
           };
           text = ''
-            exec python3 ${../../modules/home-manager/quaderno_archive.py} "$@"
+            exec python3 ${./quaderno_archive.py} "$@"
           '';
         })
       ];

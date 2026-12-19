@@ -39,12 +39,12 @@
           codex_bin = lib.getExe' pkgs.codex "codex";
           python_bin = lib.getExe' pkgs.python3 "python3";
         };
-        text = builtins.readFile ../../modules/home-manager/dev/agent-sync.sh;
+        text = builtins.readFile ./agent-sync.sh;
       };
       syncExe = "${sync}/bin/agent-sync";
     in
     {
-      imports = [ ../../modules/home-manager/home-file-guard.nix ];
+      imports = [ ./home-file-guard.nix ];
       # 設定 repo を直接指さず、個人スキルと pstack-t3 のカタログを並べた実体のディレクトリを Claude Code に読ませる。
       home.file.".claude/skills".source = config.lib.file.mkOutOfStoreSymlink claude_skills;
       # 以前の世代の Home Manager のリンク以外があれば、.bak に退避させずに switch を止める。

@@ -120,7 +120,7 @@
         text = (
           lib.concatStrings [
             "exec python3 \""
-            "${../../modules/home-manager/dev/dotfiles-mode.py}"
+            "${./dotfiles-mode.py}"
             ''
               " "$@"
             ''

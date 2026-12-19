@@ -22,7 +22,7 @@
           ''
             "
           ''
-          (builtins.readFile ../../modules/home-manager/dev/cargo-build-slice.sh)
+          (builtins.readFile ./cargo-build-slice.sh)
         ]
       );
     in

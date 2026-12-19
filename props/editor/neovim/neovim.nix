@@ -2,7 +2,7 @@
 # features.lua（lua/config/nix.lua）を作る。機能の一覧は寄与したコンポーネントから決まる。
 { config, lib }:
 let
-  _CONFIG_DIR = "modules/home-manager/dev/neovim/config";
+  _CONFIG_DIR = "props/editor/neovim/config";
 in
 {
   writes =

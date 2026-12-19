@@ -11,7 +11,7 @@
     }:
     let
       port = tailnet_web.gate_port;
-      auth = pkgs.callPackage ../../packages/tailnet-gate { };
+      auth = pkgs.callPackage ../../projects/tailnet-gate { };
     in
     {
       networking.firewall.interfaces.${tailscale.interface}.allowedTCPPorts = [ port ];

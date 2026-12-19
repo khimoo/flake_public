@@ -31,7 +31,7 @@ USB 接続や Android アプリの個別表示には、Android の開発者向�
 [公式 v3.2.1 の flake](https://github.com/InukaAsith/TwinDesk/blob/v3.2.1/flake.nix) は
 `shared/` 全体（`shared/web`・`shared/airplay` を含む）をコピーするようになったが、
 TwinDesk Web で参照する `web/` と `android/app/src/main/assets/web` はまだ含めない。
-[パッケージ定義](../../packages/twindesk/default.nix) は不足する Web 用の画面を追加し、
+[パッケージ定義](../../props/desktop/input/twindesk/default.nix) は不足する Web 用の画面を追加し、
 installCheck で `shared/web/webwire.js` と合わせて確認する。
 また、上流モジュールの `services.udev.extraRules`（`GROUP="input"`）は `hardware.uinput.enable` の `GROUP="uinput"` に上書きされるため、[twindesk.nix](../../props/desktop/input/twindesk.nix) で `GROUP:="input"` を補う。
 上流がこれらを解消した版へ更新するときは、補完を外せるか確認する。

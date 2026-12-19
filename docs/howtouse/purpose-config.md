@@ -1,10 +1,10 @@
 # ユーザーが選ぶ利用目的ごとの設定
 
-規則: [flake_public のあるべき姿](../architecture/rules.md)
+[リポジトリの基本方針](../../README.md#基本方針)
 設計: [purpose-config.md](../architecture/purpose-config.md)
-実装: [props/](../../props/)（コンポーネント）/ [hosts/](../../hosts/)（ホスト、ユーザー）/ [lib/purpose-config.nix](../../lib/purpose-config.nix)（ホストのファイルが使う枠組み、評価と検査）/ [lib/configurations.nix](../../lib/configurations.nix)（NixOS と Home Manager への反映）/ [tools/purposes-cli](../../tools/purposes-cli/)（`why`、`explain`、`affected`、`graph`）
+実装: [props/](../../props/)（コンポーネント）/ [hosts/](../../hosts/)（ホスト、ユーザー）/ [lib/purpose-config.nix](../../lib/purpose-config.nix)（ホストのファイルが使う枠組み、評価と検査）/ [lib/configurations.nix](../../lib/configurations.nix)（NixOS と Home Manager への反映）/ [scripts/purposes-cli](../../scripts/purposes-cli/)（`why`、`explain`、`affected`、`graph`）
 
-[props/](../../props/) の DSL ファイル（`.dsl`）に、すべてのコンポーネントの規則（十分条件）を書きます。設定の処理は、規則が `unsafe("<ファイル>.nix")` で名指す、DSL ファイルと同じディレクトリの Nix ファイルに書きます。どのコンポーネントが有効になるか、どのファイルを使うかは DSL だけで決まります。DSL ファイルは分野ごとのディレクトリに分けてありますが、ホストが `props` に挙げたすべての DSL ファイルが1つの名前空間になり、規則はほかのファイルの規則を名前だけで呼べます。
+[props/](../../props/) の DSL ファイル（`.dsl`）に、すべてのコンポーネントの規則（十分条件）を書きます。設定の処理は、規則が `unsafe("<ファイル>.nix")` で名指す、DSL ファイルと同じディレクトリの Nix ファイル（入口）に書きます。入口が使うスクリプト、設定ファイル、パッケージ定義、その機能だけのテストも同じディレクトリに置きます。どのコンポーネントが有効になるか、どのファイルを使うかは DSL だけで決まります。DSL ファイルは分野ごとのディレクトリに分けてありますが、ホストが `props` に挙げたすべての DSL ファイルが1つの名前空間になり、規則はほかのファイルの規則を名前だけで呼べます。
 各ホストの設定ファイル `hosts/<ホスト名>/default.nix`（standalone Home Manager では `hosts/<構成名>/default.nix`）は、`framework.host` に `props` と値を渡します。`machine` でハードウェアプロファイルを指定し、`users` の各ユーザーの `purposes` でユーザーごとの利用目的（コンポーネント群）を選択します。
 
 各ユーザーで有効になるコンポーネントは、ハードウェアプロファイルおよび利用目的から十分条件のつながりをたどることで決定されます。NixOS や Home Manager の switch の評価がこの計算も行うため、手動でコマンドを実行する必要はありません。
@@ -60,7 +60,7 @@ linux <= { unsafe("linux.nix") }
 
 ### Nix のファイルを規則で名指す
 
-コンポーネントの `.nix` は、その規則に `unsafe("<ファイル>.nix")` を書いて名指します。ファイルは、規則を書いた DSL ファイルと同じディレクトリに置きます。評価は名指されたファイルだけを import し、名指されないファイルは名前だけを見ます。ファイル名を規則の名前から推測しません。
+コンポーネントの入口の `.nix` は、その規則に `unsafe("<ファイル>.nix")` を書いて名指します。ファイルは、規則を書いた DSL ファイルと同じディレクトリに置きます。評価は名指されたファイルだけをコンポーネントとして import し、ファイル名を規則の名前から推測しません。入口は、補助のファイルを普通の Nix と同じく相対パスで読みます（`imports = [ ./portals.nix ];`、`pkgs.callPackage ./hhkb-bt-audio { }`、`./agent-sync.sh`）。
 
 ```text
 bluetooth <= {
@@ -74,7 +74,7 @@ bluetooth <= {
 - 1つのファイルを名指せる規則は1つだけです。2つの規則で同じ処理を使うときは、ファイルを名指す規則を両方の規則の右辺に書きます。
 - 1つの規則が名指せるファイルは1つだけです。
 - 引数を持つ規則は `unsafe` を書けません。ファイルは規則の引数を受け取れないためです。
-- `props` に挙げたディレクトリの下の `.nix` のうち、どの規則も名指さないファイルがあると、評価が止まります。DSL の要求を持つ規則でも、ファイルを名指し忘れると止まります。
+- どの規則も名指さないファイルは、入口から読まれない限り評価されません。テスト（`tests/`）、入口が読む補助の `.nix`、パッケージ定義を同じディレクトリに置けます。そのため、規則に `unsafe` を書き忘れたファイルも評価を止めず、使われないままになります。新しい入口を足したら、対象のホストを評価して設定が入ったことを確かめます。
 - 1つのコンポーネントが複数のユーザーや複数の規則から有効になっても、ファイルはホストの NixOS とユーザーごとの Home Manager に1回ずつ入ります。
 
 ### 参照と寄与の相手は規則で選ぶ
@@ -174,7 +174,7 @@ fonts <= { font_preference("PlemolJP Console NF") }
 - **`owner` 引数**: `hosts/owner.nix` に定義された値を参照できます（例: `owner.git_username`）。全ホスト・全ユーザーで共通の値となります。ただし、設定が生成されるのは `owner` を参照するコンポーネントがそのユーザーで有効な場合に限られます。
 - **`roles` 引数**: 役目を持つコンポーネント（定義に `role = true` を指定したもの）が「どのホストの誰に対して有効化されているか」を取得できます。`roles.hosts."nixos-desktop".pomu` は、そのユーザーで有効な役目コンポーネント名のリストを返します（役目を持たないユーザーやホストは含まれません）。
   - 有効コンポーネントの決定は値の評価前に完了しているため、評価は全ホストの構成を事前に解決してから各関数を呼び出します。
-  - `roles` は接続先やホスト名の解決のためにのみ使用し、「設定値を出力するかどうか（空にするかどうか）」の条件分岐に使用してはなりません（[規則](../architecture/rules.md) 規則 A-4）。
+  - `roles` は接続先やホスト名の解決のためにのみ使用し、「設定値を出力するかどうか（空にするかどうか）」の条件分岐に使用してはなりません（[規則 A](../architecture/purpose-config.md#有効無効の決定規則-a)）。
 
 ## コンポーネント定義の記述
 
@@ -205,7 +205,7 @@ fonts <= { font_preference("PlemolJP Console NF") }
 | `kind = "..."` | `"machine"`（ハードウェアプロファイル）または `"machine_fact"`（プラットフォームの事実）。通常の利用目的やツールには指定しない |
 | `role = true` | 役目コンポーネントの印。他ホストのコンポーネントが `roles` 引数経由で有効ユーザーを検出可能になる |
 
-- **値は Nix のまま書く**: パッケージは `pkgs.sshfs`、実行ファイルは `lib.getExe' pkgs.util-linux "findmnt"`、スクリプトは `pkgs.writeShellApplication { ... }`、flake の入力は `inputs.memex-nix.homeModules.memex` のように書きます。リポジトリのファイルは `../../modules/x.nix` のようにこのファイルからの相対パスで指します。
+- **値は Nix のまま書く**: パッケージは `pkgs.sshfs`、実行ファイルは `lib.getExe' pkgs.util-linux "findmnt"`、スクリプトは `pkgs.writeShellApplication { ... }`、flake の入力は `inputs.memex-nix.homeModules.memex` のように書きます。リポジトリのファイルは `./agent-sync.sh` や `../tests/hhkb-bt-audio.py` のようにこのファイルからの相対パスで指します。
 - **ユーザー依存値の制約**: `nixos` 内でユーザー依存の値（`user` や、ユーザー依存の値を参照している `public` の値など）を読み取ることはできません。ユーザーごとの NixOS の設定は `user_nixos` に書きます。
 - **合わさった値は読まない**: `public`、`writes`、`accept` はファイルの引数の `config` を読めません。`nixos`、`home`、`user_nixos` が読める `config` も `config.lib` だけです。ほかのコンポーネントの値は参照（仮引数）で受け取ります。
 - **呼び出し頻度**: `public` および `writes` は、ユーザー依存の値を参照している場合はユーザーごとに、参照していない場合はホストごとに 1 回呼び出されます。どちらも、値を使う設定が属するモジュール（NixOS か Home Manager）の `pkgs` で評価されます。
@@ -219,7 +219,7 @@ fonts <= { font_preference("PlemolJP Console NF") }
 以下の記述を行った場合、構成の評価がファイル名か規則の位置（`props/editor/sshfs/sshfs.dsl:9:1` のような DSL ファイルの行と列）を示して停止します。
 
 - 中身のない規則を書く
-- `props` に挙げたディレクトリの下の `.nix` をどの規則も `unsafe` で名指さない、または `unsafe` が存在しないファイルを名指す
+- `unsafe` が存在しないファイル、または通常のファイルでないもの（ディレクトリ、シンボリックリンク）を名指す
 - 2つの DSL ファイルに同じ名前の規則を書く（両方の位置を示します）
 - 1つのファイルを2つ以上の規則が名指す、1つの規則が2つ以上のファイルを名指す、引数を持つ規則が `unsafe` を書く
 - 関数が参照・寄与する相手を、その関数の持ち主の規則が `requires` に（たどって）含めていない

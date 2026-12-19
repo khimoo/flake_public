@@ -11,7 +11,7 @@
       isAdmin = account: account.admin or false;
     in
     {
-      imports = [ ../../modules/nixos/systemd-ordering.nix ];
+      imports = [ ./systemd-ordering.nix ];
       home-manager.backupFileExtension = "bak";
       home-manager.useGlobalPkgs = true;
       home-manager.useUserPackages = true;

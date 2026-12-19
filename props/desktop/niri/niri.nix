@@ -31,6 +31,6 @@
         Host *
           AddKeysToAgent yes
       '';
-      imports = [ ../../../modules/nixos/niri-portals.nix ];
+      imports = [ ./portals.nix ];
     };
 }

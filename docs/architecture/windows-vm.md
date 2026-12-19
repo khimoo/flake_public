@@ -1,7 +1,7 @@
 # デスクトップの Windows VM の設計
 
 使い方: [デスクトップの Windows VM](../howtouse/windows-vm.md)
-実装: [windows_vm.nix](../../props/windows/windows_vm.nix)、[windows_vm_gui.nix](../../props/windows/windows_vm_gui.nix)、[connect_to_ss.nix](../../props/windows/connect_to_ss.nix)、[work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../modules/home-manager/windows-vm.sh)、[freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)
+実装: [windows_vm.nix](../../props/windows/windows_vm.nix)、[windows_vm_gui.nix](../../props/windows/windows_vm_gui.nix)、[connect_to_ss.nix](../../props/windows/connect_to_ss.nix)、[work-vpn-tethering-route.sh](../../props/windows/work-vpn-tethering-route.sh)、[win11.xml](../../hosts/nixos-desktop/win11.xml)、[windows-vm.sh](../../props/windows/windows-vm.sh)、[freerdp-grab-once](../../props/windows/freerdp-grab-once/default.nix)
 
 nixos-desktop の libvirt VM（`win11`）は、VM の中の MotionPro（Array Networks の SSL VPN クライアント）と mstsc で会社 PC に接続するときと、たまに Windows を使うときに起動する。
 画面は SPICE ではなくホストの FreeRDP から RDP で表示し、VM は使うときだけランチャー（`windows-vm`）で起動する。
@@ -127,7 +127,7 @@ Windows をシャットダウンしたときに届く `ERRINFO_RPC_INITIATED_DIS
 接続失敗のとき、クライアントはエラーのダイアログ（「Terminate with (null) due to ERROR_INFO ERRINFO_RPC_INITIATED_DISCONNECT」）を出し、それが閉じられるまで終わらない（`sdl_context.cpp` の `sdl_client_cleanup` と `shallAbort`）。
 そのためウィンドウが残り、ランチャーも FreeRDP の終了を待ったまま進まなかった（2026-12-02）。
 
-上流の修正（FreeRDP PR #14168、commit 8e2a9000。3.34.0 で取り込み済み）を [packages/freerdp-grab-once](../../packages/freerdp-grab-once/default.nix) に `disconnect-exit-code.patch` として当てる。
+上流の修正（FreeRDP PR #14168、commit 8e2a9000。3.34.0 で取り込み済み）を [props/windows/freerdp-grab-once](../../props/windows/freerdp-grab-once/default.nix) に `disconnect-exit-code.patch` として当てる。
 修正後は、Windows 側からの切断・ログオフで、xfreerdp と同じくダイアログを出さずに終わる。
 nixpkgs の `freerdp` が 3.34.0 以上になったら、このパッチを外す。
 
@@ -137,7 +137,7 @@ FreeRDP がキーボードを掴んでいる間は、Wayland の keyboard-shortc
 
 FreeRDP 3.31.1 の SDL のクライアントは、マウスがウィンドウに入るとキーボードを掴み、出ると放す（`client/SDL/SDL3/sdl_disp.cpp`。2026-10-16 の master でも同じ）。ホットキーは、その状態を反転させるだけである。
 普段を掴まない状態にする設定はない。`-grab-keyboard` にすると、ホットキーでも掴めなくなる（`sdl_input.cpp` の `keyboard_grab` が、ホットキーの指示と `FreeRDP_GrabKeyboard` の論理積をとる）。
-そこで、FreeRDP にパッチを当てる（[packages/freerdp-grab-once](../../packages/freerdp-grab-once/default.nix)）。
+そこで、FreeRDP にパッチを当てる（[props/windows/freerdp-grab-once](../../props/windows/freerdp-grab-once/default.nix)）。
 
 - マウスがウィンドウに入っても掴まない。
 - ホットキーを押すと掴み、そのあとに押したキーがすべて離されたところで放す。Alt を押したまま Tab を何回か押す操作は、Alt を離すまでで一回になる。
@@ -200,7 +200,7 @@ mstsc の接続バーから開く接続情報のほうを使う。
 
 ## 会社 VPN の通信だけをテザリングへ流す
 
-[connect_to_ss.nix](../../props/windows/connect_to_ss.nix) は `networking.networkmanager.dispatcherScripts` に [work-vpn-tethering-route.sh](../../modules/nixos/work-vpn-tethering-route.sh) を置き、接続名が `tethering-*` のプロファイルが `up` または `dhcp4-change` になったときに、`/etc/work-vpn-hosts` の各エントリを `getent ahostsv4` で引いて `/32` ルートをそのインターフェースへ向ける。
+[connect_to_ss.nix](../../props/windows/connect_to_ss.nix) は `networking.networkmanager.dispatcherScripts` に [work-vpn-tethering-route.sh](../../props/windows/work-vpn-tethering-route.sh) を置き、接続名が `tethering-*` のプロファイルが `up` または `dhcp4-change` になったときに、`/etc/work-vpn-hosts` の各エントリを `getent ahostsv4` で引いて `/32` ルートをそのインターフェースへ向ける。
 
 `win11` 全体（`virbr0` の通信全体）をテザリングへ向ける案は採らない。VM 全体を流すと、起動後に走る Windows Update や Defender 更新の大量通信までモバイル回線に載ってしまう。MotionPro の接続先 IP だけに向ければ、ホストの通信も VM 内の更新も有線（`enp5s0`）に残る。
 

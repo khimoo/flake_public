@@ -3,7 +3,7 @@
 nixos-desktop の Blender（ROCm 版）は、画質に関わる設定を変えずに、描画を Vulkan、Cycles を HIP の GPU で動かす。
 起動中だけ GameMode で GPU の性能設定を固定し、CPU の標準の boost は常に許可する。
 
-実装: [blender.nix](../../props/media/blender.nix) / [起動ラッパー](../../packages/blender-gpu-defaults/blender.sh) / [Cycles の起動時スクリプト](../../packages/blender-gpu-defaults/scripts/startup/cycles_hip_gpu.py) / [cpu_boost.nix](../../props/system/cpu_boost.nix)
+実装: [blender.nix](../../props/media/blender.nix) / [起動ラッパー](../../props/media/blender-gpu-defaults/blender.sh) / [Cycles の起動時スクリプト](../../props/media/blender-gpu-defaults/scripts/startup/cycles_hip_gpu.py) / [cpu_boost.nix](../../props/system/cpu_boost.nix)
 
 ## 有効にする条件
 
@@ -60,11 +60,11 @@ blender -b ファイル.blend --python-expr 'import bpy; p = bpy.context.prefere
 ## 性能を測る
 
 ```sh
-python3 scripts/blender-bench.py                    # PATH の blender で 4 通りを測る
-python3 scripts/blender-bench.py --blender /nix/store/...-blender-5.2.3/bin/blender --repeat 5
+python3 props/media/blender-bench.py                    # PATH の blender で 4 通りを測る
+python3 props/media/blender-bench.py --blender /nix/store/...-blender-5.2.3/bin/blender --repeat 5
 ```
 
-[blender-bench.py](../../scripts/blender-bench.py) は同じ生成シーンを、Cycles の CPU と HIP、EEVEE の Vulkan と OpenGL で描画し、1 回目を除いた時間を JSON で出す。
+[blender-bench.py](../../props/media/blender-bench.py) は同じ生成シーンを、Cycles の CPU と HIP、EEVEE の Vulkan と OpenGL で描画し、1 回目を除いた時間を JSON で出す。
 空の HOME と `--factory-startup` で動かすので、ユーザー設定と起動時スクリプトは結果に影響しない。
 `--blender` に起動ラッパーを渡すと GameMode が有効になり、実機の GPU の性能レベルが変わる。
 

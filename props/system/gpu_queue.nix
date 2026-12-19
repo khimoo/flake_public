@@ -10,23 +10,7 @@
   public =
     { }:
     {
-      cli = pkgs.writeShellApplication {
-        name = "gpu-queue";
-        runtimeInputs = [
-          pkgs.gamemode
-          pkgs.python3
-        ];
-        runtimeEnv = { };
-        text = (
-          lib.concatStrings [
-            "exec python3 "
-            "${../../packages/gpu-queue}"
-            ''
-              /gpu_queue.py "$@"
-            ''
-          ]
-        );
-      };
+      cli = pkgs.callPackage ../../projects/gpu-queue { };
     };
   home =
     { gpu_queue, incoming }:

@@ -1,4 +1,4 @@
-# The local adapter (lib/purpose-config.nix, plan-host.nix, element-modules.nix, tools/purpose-plan): how
+# The local adapter (lib/purpose-config.nix, plan-host.nix, element-modules.nix, purpose-plan.hs): how
 # it turns the plan of a host into NixOS and Home Manager modules, and which definitions it stops. The DSL
 # itself and the meaning of its requirements belong to the purposes flake and are not tested here.
 {
@@ -106,6 +106,9 @@ in
           "beta"
         ]
       && (nixos "renamed" { }).test.values == [ "implementation" ];
+    # props/renamed/unread.nix throws when imported, and no rule names it.
+    "the file a rule names imports its helpers, and a file that no rule names stays unread" =
+      (nixos "renamed" { }).test.words == [ "helper" ];
     "a rule that no purpose reaches adds no settings" =
       (nixos "one" { }).test.values == [ "beta" ] && (nixos "one" { }).test.tags == [ "beta" ];
     "a module that two components reach through one component enters once" =
@@ -129,11 +132,6 @@ in
       (rejectsChange "absent-file" ''echo 'absent <= { unsafe("absent.nix") }' >> props/shared.dsl''
         ''props/shared.dsl:7:1: absent names unsafe("absent.nix"), but props/absent.nix does not exist''
       )
-      # The file throws when imported, so the message shows that the adapter did not read it.
-      (rejectsChange "unnamed-file" ''
-        sed -i 's/unsafe("component.nix"), //' props/alpha/alpha.dsl
-        echo 'throw "component.nix was imported"' > props/alpha/component.nix
-      '' "props/alpha/component.nix: no rule names it")
       (rejectsChange "file-beside-another-rule" "rm props/beta/component.nix"
         ''beta names unsafe("component.nix"), but props/beta/component.nix does not exist''
       )

@@ -51,7 +51,7 @@
       flake = false;
     };
     # memex(Obsidian vault)同期の mechanism(vault のバイナリを git-annex で Drive に置く同期 + secret 暗号文の
-    # 実行時復号)。flake_public は modules/home-manager/memex.nix で clone 位置だけ注入する。
+    # 実行時復号)。flake_public は props/notes/memex.nix で clone 位置だけ注入する。
     # mechanism は public repo に切り出したので github:(https 取得)で引く。ノート本文は別の
     # private repo。git+ssh をやめたことで、この flake の eval に SSH 鍵が要らなくなる。
     memex-nix = {
@@ -99,7 +99,7 @@
     {
       packages.x86_64-linux = {
         inherit (inputs.rustowl.packages.x86_64-linux) rustowl rustowl-nvim;
-        twindesk = nixpkgs.legacyPackages.x86_64-linux.callPackage ./packages/twindesk {
+        twindesk = nixpkgs.legacyPackages.x86_64-linux.callPackage ./props/desktop/input/twindesk {
           twindesk = inputs.twindesk.packages.x86_64-linux.twindesk;
         };
       };

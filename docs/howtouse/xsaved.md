@@ -239,7 +239,7 @@ nixos-desktop の `tweets/` が無事なら、restic から戻した `tweets/` �
 ## 環境内での挙動の変化
 
 ライブラリ、PATH、`/etc`、`sudo` の挙動は、同じ buildFHSEnv で構成された [mimikopi-env](./cli-tools/mimikopi-env.md#環境内での変更点) と同様です。
-設定される環境変数やデータディレクトリ内の配置構成については [xsaved-env](../../packages/xsaved-env/default.nix) を参照してください。
+設定される環境変数やデータディレクトリ内の配置構成については [xsaved-env](../../props/xsaved/xsaved-env/default.nix) を参照してください。
 
 ## トラブルシューティング
 

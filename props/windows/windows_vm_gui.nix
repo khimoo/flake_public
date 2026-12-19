@@ -16,7 +16,7 @@
             name = "windows-vm";
             runtimeInputs = [
               pkgs.coreutils
-              (pkgs.callPackage ../../packages/freerdp-grab-once { })
+              (pkgs.callPackage ./freerdp-grab-once { })
               pkgs.libnotify
               pkgs.libsecret
               pkgs.libvirt
@@ -30,7 +30,7 @@
               # Wayland の keyboard-shortcuts-inhibit が Niri へ届かないため Wayland を優先する。
               SDL_VIDEO_DRIVER = "wayland,x11";
             };
-            text = (builtins.readFile ../../modules/home-manager/windows-vm.sh);
+            text = (builtins.readFile ./windows-vm.sh);
           };
           executable = "${launcher}/bin/windows-vm";
         in

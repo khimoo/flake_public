@@ -5,7 +5,7 @@
 ## 何が決まるか
 
 `~/.config/inkscape/templates/default.svg` が
-[modules/home-manager/gui/inkscape/default.svg](../../modules/home-manager/gui/inkscape/default.svg)
+[props/media/inkscape/default.svg](../../props/media/inkscape/default.svg)
 への symlink になる。Inkscape は新規文書をこのテンプレートから作るので、ページ（紙）とデスク
 （紙の外側）の色がここで決まる。
 

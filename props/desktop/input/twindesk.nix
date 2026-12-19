@@ -2,7 +2,7 @@
 let
   _twindesk_pkg =
     { }:
-    (pkgs.callPackage ../../../packages/twindesk {
+    (pkgs.callPackage ./twindesk {
       twindesk = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
     });
 in

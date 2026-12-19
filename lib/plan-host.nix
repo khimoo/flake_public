@@ -122,10 +122,9 @@ let
 
   where = key: "${nodes.${key}.location}: ${key}";
 
-  # Only the names below the directories of props are read here. A file is imported only as the
-  # definition of the rule that names it, so a file that shares a rule's name but is not named
-  # stays unread.
-  nixFiles = lib.listToAttrs (map (f: lib.nameValuePair f.file f.type) config.nixFiles);
+  # A file is imported only as the definition of the rule that names it: unsafe names the entry of a
+  # component, and the entry imports its helpers like any Nix file. Files that no entry reaches,
+  # such as tests beside the entries, stay unread.
   # file -> the ground calls whose own clauses name it with unsafe
   namedBy = lib.zipAttrs (
     lib.concatMap (key: map (file: { ${file} = key; }) nodes.${key}.unsafe) (attrNames nodes)
@@ -135,7 +134,7 @@ let
     let
       path = config.pathOf file;
     in
-    nixFiles.${file} or (if builtins.pathExists path then builtins.readFileType path else "missing");
+    if builtins.pathExists path then builtins.readFileType path else "missing";
 
   fileChecks =
     map (
@@ -159,20 +158,17 @@ let
         type = typeOf file;
       in
       checked [
-        (fail (by != [ ] && type == "missing")
+        (fail (type == "missing")
           "${where (head by)} names unsafe(\"${baseNameOf file}\"), but ${file} does not exist; the file lies beside the DSL file of the rule"
         )
         (fail (type != "missing" && type != "regular")
           "${file}: is a ${type}; a component's Nix file must be a regular file beside the DSL file that names it"
         )
-        (fail (by == [ ])
-          "${file}: no rule names it; add unsafe(\"${baseNameOf file}\") to the rule whose component it implements, in a DSL file beside it, or delete the file"
-        )
         (fail (length by > 1)
           "${file}: ${concatStringsSep " and " by} all name it with unsafe; one rule owns a file, so let the others require ${head by}"
         )
       ] null
-    ) (lib.unique (attrNames nixFiles ++ attrNames namedBy));
+    ) (attrNames namedBy);
 
   definitionChecks = lib.concatMap (
     name:

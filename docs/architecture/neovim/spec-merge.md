@@ -1,7 +1,7 @@
 # 言語ごとの設定を spec のマージで足す
 
 使い方: [LSP のサーバーの追加](../../howtouse/neovim/lsp.md#サーバーの追加)、[Treesitter](../../howtouse/neovim/treesitter.md)
-実装: [lua/plugins/lang/](../../../modules/home-manager/dev/neovim/config/lua/plugins/lang/)
+実装: [lua/plugins/lang/](../../../props/editor/neovim/config/lua/plugins/lang/)
 
 Markdown や Typst のような言語ごとの設定は、`lua/plugins/lang/<言語>/` に集める。言語の設定には、言語専用のプラグインのほかに、nvim-treesitter に足すパーサーや、nvim-lspconfig に足すサーバーの設定も含まれる。
 これらは、共通のプラグインと同じ名前の spec を言語のディレクトリに書き、lazy.nvim の spec のマージで共通の spec の `opts` に足す。共通の spec は言語を知らず、言語を足すときは `lang/<言語>/` を作るだけで済む。
@@ -20,7 +20,7 @@ Markdown や Typst のような言語ごとの設定は、`lua/plugins/lang/<言
 
 lazy.nvim は、表の形の `opts` の配列をマージせず、上書きする。そのため、一覧に足す側は `opts = function(_, opts) vim.list_extend(...) end` の形にする。
 共通の spec も関数の形にし、一覧がまだないときだけ空の一覧で初期化する。共通の spec を `opts = { ensure_installed = {} }` にしていたとき、言語の spec が先に処理されると、足した一覧が空で上書きされ、latex のパーサーが入らずに数式が表示されなかった。
-lazy.nvim 2025-11-06 の `lua/lazy/core/plugin.lua` の `values` と `_values` で、どちらの順で読んでも一覧が残ることを確かめた。[回帰チェック](../../../scripts/check-neovim-parser-merge.lua) が、実際の lazy.nvim のマージで両方の順を確かめる（[検証ガイド](../../howtouse/validation.md)）。
+lazy.nvim 2025-11-06 の `lua/lazy/core/plugin.lua` の `values` と `_values` で、どちらの順で読んでも一覧が残ることを確かめた。[回帰チェック](../../../props/editor/neovim/tests/parser-merge.lua) が、実際の lazy.nvim のマージで両方の順を確かめる（[検証ガイド](../../howtouse/validation.md)）。
 
 ## 代償
 

@@ -13,7 +13,7 @@
           pkgs.gawk
           pkgs.coreutils
         ];
-        text = (builtins.readFile ../../modules/nixos/work-vpn-tethering-route.sh);
+        text = (builtins.readFile ./work-vpn-tethering-route.sh);
       };
     in
     {

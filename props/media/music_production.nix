@@ -10,7 +10,7 @@ let
   jackApps = pkgs.symlinkJoin {
     name = "music-apps-pipewire-jack";
     paths = [
-      (pkgs.callPackage ../../packages/jjazzlab { })
+      (pkgs.callPackage ./jjazzlab { })
       pkgs.ardour
       pkgs.surge-xt
       pkgs.vital

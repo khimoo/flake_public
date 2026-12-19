@@ -39,7 +39,7 @@ names=$(nix eval --raw --no-update-lock-file ".#checks.$system" \
 mapfile -t checks <<< "$names"
 nix build --no-link --keep-going --no-update-lock-file "${checks[@]/#/.#checks.$system.}"
 
-# The CLI reads every host's plan through tools/purposes-cli/diagnostics.nix, which no check evaluates.
+# The CLI reads every host's plan through scripts/purposes-cli/diagnostics.nix, which no check evaluates.
 scripts/purposes.sh graph-options > /dev/null
 
 if [ "${1:-}" = --full ]; then

@@ -9,7 +9,7 @@
   pkgs,
 }:
 let
-  _HUB_DIR = "modules/home-manager/gui/quickshell/hub";
+  _HUB_DIR = "props/desktop/panels/hub";
   _HUB_FILES = [
     "qmldir"
     "Theme.qml"
@@ -76,7 +76,7 @@ in
     { niri }:
     let
       vault_script = pkgs.writeText "hub-vault.py" (
-        builtins.readFile ../../../modules/home-manager/gui/quickshell/hub-vault.py
+        builtins.readFile ./hub-vault.py
       );
       vault_app = pkgs.writeShellApplication {
         name = "qs-hub-vault";
@@ -156,7 +156,7 @@ in
       environment.etc = lib.genAttrs' _HUB_FILES (
         name:
         lib.nameValuePair "xdg/quickshell/hub/${name}" {
-          text = builtins.readFile (../../.. + "/modules/home-manager/gui/quickshell/hub/${name}");
+          text = builtins.readFile (../../.. + "/${_HUB_DIR}/${name}");
         }
       );
     };

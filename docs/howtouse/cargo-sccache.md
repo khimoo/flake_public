@@ -56,4 +56,4 @@ workspace 内のクレートとパス依存を渡さないのは、proc-macro �
 
 ラッパーは sccache に渡す環境変数から `CARGO_CACHE_RUSTC_INFO` も外し、端末と systemd から起動したエージェントで同じ結果を再利用できるようにする。
 
-実装は [sccache.nix](../../props/development/sccache.nix) と [cargo-sccache.sh](../../modules/home-manager/dev/cargo-sccache.sh) にある。
+実装は [sccache.nix](../../props/development/sccache.nix) と [cargo-sccache.sh](../../props/development/cargo-sccache.sh) にある。

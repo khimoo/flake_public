@@ -1,6 +1,6 @@
 # tailnet の端末に自分用サーバの Web UI を届ける
 
-実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nix](../../props/network/tailnet_gate.nix)（サーバの門番）、[tailnet-gate](../../packages/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.nix](../../props/agents/serve_aiboard.nix)、[use_aiboard.nix](../../props/agents/use_aiboard.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.nix](../../props/xsaved/use_xsaved.nix)）
+実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nix](../../props/network/tailnet_gate.nix)（サーバの門番）、[tailnet-gate](../../projects/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.nix](../../props/agents/serve_aiboard.nix)、[use_aiboard.nix](../../props/agents/use_aiboard.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.nix](../../props/xsaved/use_xsaved.nix)）
 
 ## 目的
 

@@ -3,6 +3,7 @@
   nixos =
     { }:
     {
+      imports = [ ./helper.nix ];
       test.values = [ "implementation" ];
     };
 }

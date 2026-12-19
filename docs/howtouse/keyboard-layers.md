@@ -8,10 +8,10 @@ HID の入力形式、keyd のキーコード変換、Niri の XKB とショー�
 
 | 層 | 担当役割 | 設定場所 | 調査用ツール |
 |----|------|------|-----------|
-| HID | 機器の申告を Linux のキー入力に変換。HHKB-BT の音量キーは HID-BPF で申告を補正 | [HHKB-BT 補正](../../packages/hhkb-bt-audio/) | HID の生レポートと evdev の比較 |
+| HID | 機器の申告を Linux のキー入力に変換。HHKB-BT の音量キーは HID-BPF で申告を補正 | [HHKB-BT 補正](../../props/desktop/hhkb-bt-audio/) | HID の生レポートと evdev の比較 |
 | keyd | evdev レベルのキーコード変換 | `/etc/keyd/*.conf`（[keyd.nix](../../props/hardware/keyd.nix) が集約） | `keyd monitor`, `keyd listen` |
 | xkb | レイアウトとシフトレベル（Shift / AltGr） | [xkb.nix](../../props/desktop/input/xkb.nix) を正本とし、Niri（`generated.kdl`）とログイン画面（`services.xserver.xkb` と `console.useXkbConfig`）の両方が参照 | `xkbcli compile-keymap`, `xkbcli interactive-wayland` |
-| コンポジタ / アプリ | Niri のショートカット、IME（fcitx5）、各アプリケーション | [config.kdl](../../modules/home-manager/gui/niri/config.kdl)、各アプリケーションの設定 | Niri の `Mod+?`、各アプリケーションの設定画面 |
+| コンポジタ / アプリ | Niri のショートカット、IME（fcitx5）、各アプリケーション | [config.kdl](../../props/desktop/niri/config.kdl)、各アプリケーションの設定 | Niri の `Mod+?`、各アプリケーションの設定画面 |
 
 keyd は物理キーボードの入力を直接キャッチし、変換後のキーコードを `keyd virtual keyboard` という仮想デバイスとしてシステムへ流し直します。
 xkb に届くのは変換済みの結果のみであるため、XKB の配列図には keyd による変換内容は反映されません。

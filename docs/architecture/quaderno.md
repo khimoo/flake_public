@@ -1,7 +1,7 @@
 # Quaderno の取り込みと送信の設計
 
 使い方: [Quaderno の取り込みと送信](../howtouse/quaderno.md)
-実装: [quaderno.nix](../../props/notes/quaderno.nix)、[quaderno_transfer.py](../../modules/home-manager/quaderno_transfer.py)、[quaderno_plan.py](../../modules/home-manager/quaderno_plan.py)、[dpt-rp1-py](../../packages/dpt-rp1-py/)
+実装: [quaderno.nix](../../props/notes/quaderno.nix)、[quaderno_transfer.py](../../props/notes/quaderno_transfer.py)、[quaderno_plan.py](../../props/notes/quaderno_plan.py)、[dpt-rp1-py](../../props/notes/dpt-rp1-py/)
 
 Fujitsu のクラウド同期は無料枠が 10MB しかなく、使うには有償のプランか、USB で Digital Paper App（Windows と macOS だけ）を使うことになる。
 同じ LAN にいるときに取り込めれば、どちらも要らない。
@@ -22,7 +22,7 @@ Fujitsu のクラウド同期は無料枠が 10MB しかなく、使うには有
 Gen2 の登録は、PyPI の最新版（0.1.19、2025-10-14）では約半分の確率で失敗する（[issue #134](https://github.com/janten/dpt-rp1-py/issues/134) の `error_code 40301`、[issue #124](https://github.com/janten/dpt-rp1-py/issues/124) の `KeyError: 'a'`）。
 本体は Diffie-Hellman の公開値 `yb` を Java の `BigInteger.toByteArray()` で直列化するので、最上位ビットが立つと先頭に `0x00` が付いて 257 バイトになる。dpt-rp1-py はこれを 256 バイトに詰め直して HMAC を計算していたので、本体側の計算と食い違う。
 [commit 7a0ef07](https://github.com/janten/dpt-rp1-py/commit/7a0ef077)（2026-07-12）が受け取ったバイト列をそのまま使うよう直したが、この修正を含むリリースは PyPI にまだない。
-そこで `packages/dpt-rp1-py/` は rev を固定して GitHub から取る。
+そこで `props/notes/dpt-rp1-py/` は rev を固定して GitHub から取る。
 
 ## 双方向のマージをしない
 
@@ -140,7 +140,7 @@ BLE を有効にした Quaderno は、スキャンしても Quaderno と分か�
 ## 取り込みは自分用サーバに集める
 
 取り込み先のアーカイブと取り込みの記録は、自分用サーバ（nixos-desktop）の1か所に置く。
-Quaderno を見つけたホスト（クライアント）は、文書を落として検査し、ssh でサーバの `quaderno-archive store` に渡す（[quaderno_archive.py](../../modules/home-manager/quaderno_archive.py)）。
+Quaderno を見つけたホスト（クライアント）は、文書を落として検査し、ssh でサーバの `quaderno-archive store` に渡す（[quaderno_archive.py](../../props/notes/quaderno_archive.py)）。
 サーバは記録を `flock` で排他してから、一時ファイルに書いて rename し、記録を更新する。
 同じ改訂がすでに記録されていれば書かずに答えるので、desktop と spin713 が同時に Quaderno を見つけても、アーカイブは1つで、同じ改訂を二度取り込まない。
 記録がホストごとに分かれていたときは、2台で有効にすると両方が全件を取り込むので、取り込むホストを1台に限る必要があった。
@@ -178,4 +178,4 @@ Drive への同期を自動化するときは、片方向の層を足してか�
 ## 見直す条件
 
 - 登録の修正を含むリリースが PyPI に出たら、rev の固定をやめる
-- nixpkgs に dpt-rp1-py が入ったら、`packages/` から消す（2026-09-15 には `python3Packages` になかった）
+- nixpkgs に dpt-rp1-py が入ったら、`props/notes/dpt-rp1-py/` を消す（2026-09-15 には `python3Packages` になかった）

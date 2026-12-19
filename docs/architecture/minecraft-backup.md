@@ -1,7 +1,7 @@
 # Minecraft バックアップの設計
 
 使い方: [Minecraft バックアップ](../howtouse/minecraft-backup.md)
-実装: [minecraft_backup.nix](../../props/media/minecraft_backup.nix)、[minecraft-common.sh](../../modules/home-manager/minecraft-common.sh) と各コマンドの本体
+実装: [minecraft_backup.nix](../../props/media/minecraft_backup.nix)、[minecraft-common.sh](../../props/media/minecraft-common.sh) と各コマンドの本体
 
 ## 終了時のフックで取り込む
 

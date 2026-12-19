@@ -26,7 +26,7 @@
       gpu_queue,
     }:
     let
-      env = pkgs.callPackage ../../packages/mimikopi-env {
+      env = pkgs.callPackage ./mimikopi-env {
         dataDir = "${user.home}/.local/share/mimikopi";
         hsaOverrideGfxVersion = host.mimikopi_hsa_override or null;
       };

@@ -1,0 +1,10 @@
+{
+  "defaults": {
+    "max_turns": 60,
+    "chain_limit": 30,
+    "hourly_limit": 60,
+    "toolsets": null,
+    "reasoning": null
+  },
+  "agents": {}
+}

@@ -240,12 +240,12 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 | ファイル | 変更 |
 |---|---|
-| `packages/xsaved-env/default.nix` | DB のソケットのディレクトリと、`XSAVED_PUBLISH`、`XSAVED_UNPUBLISH` を引数で受け取る |
-| `modules/home-manager/xsaved/publish.sh` | 新規。マウントを確かめ、`media/`、`meta/`、gallery-dl の記録の順に rsync する。`--remove` のときは、標準入力のパスだけを nixos-oci から消す |
-| `modules/home-manager/xsaved/process.sh` | 最後に `huggingface/hub` を送り、バックアップの新しさを確かめる |
-| `modules/home-manager/xsaved/backup.sh` | ロックをデータディレクトリのファイルに変え、成功した時刻を記録する |
+| `props/xsaved/xsaved-env/default.nix` | DB のソケットのディレクトリと、`XSAVED_PUBLISH`、`XSAVED_UNPUBLISH` を引数で受け取る |
+| `props/xsaved/publish.sh` | 新規。マウントを確かめ、`media/`、`meta/`、gallery-dl の記録の順に rsync する。`--remove` のときは、標準入力のパスだけを nixos-oci から消す |
+| `props/xsaved/process.sh` | 最後に `huggingface/hub` を送り、バックアップの新しさを確かめる |
+| `props/xsaved/backup.sh` | ロックをデータディレクトリのファイルに変え、成功した時刻を記録する |
 | `modules/home-manager/xsaved/update.sh` | desktop 用にする（下の「更新」） |
-| `modules/home-manager/xsaved/xsaved.sh` | サーバーでは `serve`、`search`、`similar`、`status` だけを許す。desktop ではファイルを書くサブコマンドを排他ロックにする |
+| `props/xsaved/xsaved.sh` | サーバーでは `serve`、`search`、`similar`、`status` だけを許す。desktop ではファイルを書くサブコマンドを排他ロックにする |
 | `hosts/nixos-oci/hardware.nix`、`hosts/cloud-disk.nix` | 新規。後者は nixos-gce と共有する |
 | `.sops.yaml`、`secrets/xsaved-backup.yaml` | 受信者とファイルを足す |
 | `.github/workflows/publish-nixos-cache.yml` | 変えない。リポジトリの変数 `FLAKE_CACHE_PUBLISH_ENABLED` を `false` にして止める |

@@ -1,7 +1,7 @@
 # JJazzLab
 
 JJazzLab は、コード進行とリズムのスタイルから伴奏を生成するアプリ。
-パッケージは [packages/jjazzlab](../../packages/jjazzlab/default.nix) で、[music_production.nix](../../props/media/music_production.nix) が利用目的 `make_music` の `requires` から入ると導入する。ユーザーの `purposes` で `make_music` を選ぶ。無効にするにはユーザーの `purposes` から `make_music` を外す。
+パッケージは [props/media/jjazzlab](../../props/media/jjazzlab/default.nix) で、[music_production.nix](../../props/media/music_production.nix) が利用目的 `make_music` の `requires` から入ると導入する。ユーザーの `purposes` で `make_music` を選ぶ。無効にするにはユーザーの `purposes` から `make_music` を外す。
 利用目的 `make_music` は nixos-desktop の pomu が選んでいる。
 
 ## 起動する
@@ -32,14 +32,14 @@ nixpkgs の FluidSynth で選べるのは `alsa`、`jack`、`pulseaudio`、`oss`
 ## バージョンを上げる
 
 1. [GitHub のリリース](https://github.com/jjazzboss/JJazzLab/releases)で新しいバージョンを確かめる。
-2. `packages/jjazzlab/default.nix` の `version` を書き換え、配布物とアイコンのハッシュを取り直す。
+2. `props/media/jjazzlab/default.nix` の `version` を書き換え、配布物とアイコンのハッシュを取り直す。
 
    ```sh
    nix store prefetch-file --json https://github.com/jjazzboss/JJazzLab/releases/download/<バージョン>/JJazzLab-<バージョン>-linux-x64.tar.xz
    nix store prefetch-file --json https://raw.githubusercontent.com/jjazzboss/JJazzLab/<バージョン>/graphics/logo-JJazzLab.svg
    ```
 
-3. [検証ガイドの単体 build](validation.md#対象別の確認手順) で `./packages/jjazzlab` をビルドする。
+3. [検証ガイドの単体 build](validation.md#対象別の確認手順) で `./props/media/jjazzlab` をビルドする。
    `etc/jjazzlab.conf` の書き換えに失敗したときと、`libfluidsynth.so.3` が無いときは、ビルドが止まる。
 4. JJazzLab のリポジトリの `pom.xml` の `jjazzlab.compiler.release` が 25 から変わっていたら、`jdk25` をそのバージョンの JDK に替える。
 

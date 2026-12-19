@@ -58,10 +58,10 @@ in
           pkgs.findutils
         ];
         runtimeEnv = remote;
-        text = builtins.readFile ../../modules/home-manager/xsaved/publish.sh;
+        text = builtins.readFile ./publish.sh;
       };
       publishExe = "${publish}/bin/xsaved-publish";
-      env = pkgs.callPackage ../../packages/xsaved-env (
+      env = pkgs.callPackage ./xsaved-env (
         xsaved_base.env_args
         // {
           inherit database;
@@ -83,7 +83,7 @@ in
           XSAVED_ROLE = "collect";
           XSAVED_COOKIES_FROM_BROWSER = xsaved_base.cookies_from_browser;
         };
-        text = builtins.readFile ../../modules/home-manager/xsaved/xsaved.sh;
+        text = builtins.readFile ./xsaved.sh;
       };
       cliExe = "${cli}/bin/xsaved";
       process = pkgs.writeShellApplication {
@@ -96,7 +96,7 @@ in
           pkgs.coreutils
         ];
         runtimeEnv = remote;
-        text = builtins.readFile ../../modules/home-manager/xsaved/process.sh;
+        text = builtins.readFile ./process.sh;
       };
       waitDb = pkgs.writeShellScript "xsaved-wait-db" ''
         # ssh は転送先の PostgreSQL が止まっていてもソケットを作るので、ソケットの有無ではなく応答を待つ。

@@ -24,7 +24,7 @@ in
         pkgs.brightnessctl
         step
       ];
-      services.udev.packages = [ (pkgs.callPackage ../../packages/hhkb-bt-audio { }) ];
+      services.udev.packages = [ (pkgs.callPackage ./hhkb-bt-audio { }) ];
     };
   writes =
     { niri_config }:

@@ -59,7 +59,7 @@ Drive 上にどのマシンの領域が存在するかは `rclone lsf --dirs-onl
 
 `instance.cfg`、`mmc-pack.json`、および `minecraft/` ディレクトリ内の `saves`、`mods`、`config`、`options.txt`、`resourcepacks`、`shaderpacks`、`screenshots` のみを対象とします。
 `minecraft/backups`（ゲーム内バックアップ機能の出力先）、`logs`、`cache` は除外され、`assets/` や `libraries/` はランチャーによって必要時に再ダウンロードされます。
-対象を変更する場合は [minecraft-common.sh](../../modules/home-manager/minecraft-common.sh) 内の `MC_ITEMS` を編集してください。
+対象を変更する場合は [minecraft-common.sh](../../props/media/minecraft-common.sh) 内の `MC_ITEMS` を編集してください。
 
 ## ローカルリポジトリから過去の世代へ復元する
 

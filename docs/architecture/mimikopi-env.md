@@ -1,7 +1,7 @@
 # mimikopi-env の設計
 
 使い方: [mimikopi-env](../howtouse/cli-tools/mimikopi-env.md)
-実装: [packages/mimikopi-env](../../packages/mimikopi-env/default.nix)、[mimikopi.nix](../../props/media/mimikopi.nix)
+実装: [props/media/mimikopi-env](../../props/media/mimikopi-env/default.nix)、[mimikopi.nix](../../props/media/mimikopi.nix)
 
 ## 使いみち
 
@@ -23,7 +23,7 @@
 
 ## buildFHSEnv で動かす
 
-[packages/mimikopi-env](../../packages/mimikopi-env/default.nix) は buildFHSEnv で、ROCm 版の torch が読むライブラリと `ffmpeg` を FHS の配置に並べる。
+[props/media/mimikopi-env](../../props/media/mimikopi-env/default.nix) は buildFHSEnv で、ROCm 版の torch が読むライブラリと `ffmpeg` を FHS の配置に並べる。
 nix-ld をこのホストで有効にする案は退けた。uv が取得する Python に限らず、ダウンロードしたビルド済みのバイナリがホスト全体で動くようになり、Nix の管理外のものが入り込んでも起動の失敗で気づけなくなる。
 会社 PC では nix-ld を有効にしている（[wsl.md](./wsl.md#uv-が取得する-python-を-nix-ld-で動かす)）。
 
