@@ -3,13 +3,13 @@
 nixos-desktop の Blender（ROCm 版）は、画質に関わる設定を変えずに、描画を Vulkan、Cycles を HIP の GPU で動かす。
 起動中だけ GameMode で GPU の性能設定を固定し、CPU の標準の boost は常に許可する。
 
-実装: [blender.nix](../../props/media/blender.nix) / [起動ラッパー](../../props/media/blender-gpu-defaults/blender.sh) / [Cycles の起動時スクリプト](../../props/media/blender-gpu-defaults/scripts/startup/cycles_hip_gpu.py) / [cpu_boost.nix](../../props/system/cpu_boost.nix)
+実装: [blender.home.nix](../../props/media/blender.home.nix) / [起動ラッパー](../../props/media/blender-gpu-defaults/blender.sh) / [Cycles の起動時スクリプト](../../props/media/blender-gpu-defaults/scripts/startup/cycles_hip_gpu.py) / [cpu_boost.nixos.nix](../../props/system/cpu_boost.nixos.nix)
 
 ## 有効にする条件
 
 ユーザーの `purposes` に `game_development` を入れると `blender` が入る。
 `blender` は `rocm_compute` のホストでだけ使え、`gamemode` を一緒に入れる。
-`cpu_boost` は nixos-desktop のハードウェアプロファイル（[machine_nixos_desktop.nix](../../props/machines/machine_nixos_desktop.nix)）が入れるので、Blender を外しても残る。
+`cpu_boost` は nixos-desktop のハードウェアプロファイル（[machine_nixos_desktop.nixos.nix](../../props/machines/machine_nixos_desktop.nixos.nix)）が入れるので、Blender を外しても残る。
 
 ## 起動すると決まること
 

@@ -12,7 +12,15 @@ let
   missing = {
     "$missing" = true;
   };
-  values = root: pairs: builtins.listToAttrs (map (p: lib.nameValuePair p.display (show (lib.attrByPath p.parts missing root))) pairs);
+  values =
+    root: pairs:
+    builtins.listToAttrs (
+      map (
+        p:
+        assert p.parts != [ ];
+        lib.nameValuePair p.display (show (lib.attrByPath p.parts missing root))
+      ) pairs
+    );
 
   # An element can write below an option, such as programs.git.settings.init.defaultBranch inside
   # the programs.git.settings option, so the declaration is that of the longest prefix that is an option.
@@ -32,32 +40,33 @@ let
           inherit (d) line;
         }) ((lib.attrByPath found null opts).declarationPositions or [ ]);
       };
-  declarations = opts: pairs: builtins.listToAttrs (map (p: lib.nameValuePair p.display (declaration opts p.parts)) pairs);
+  declarations =
+    opts: pairs:
+    builtins.listToAttrs (map (p: lib.nameValuePair p.display (declaration opts p.parts)) pairs);
   finalForHost =
     host: want:
     if !(flake.nixosConfigurations ? ${host}) then
       throw "Unknown NixOS host: ${host}"
     else
-    let
-      inherit (flake.nixosConfigurations.${host}) config options;
-      homeUsers = config.home-manager.users or { };
-    in
-    {
-      nixos = values config want.nixos;
-      users = lib.mapAttrs (
-        user: pairs:
-        if homeUsers ? ${user} then values homeUsers.${user} pairs else null
-      ) want.users;
-      declarations = {
-        nixos = declarations options want.nixos;
+      let
+        inherit (flake.nixosConfigurations.${host}) config options;
+        homeUsers = config.home-manager.users or { };
+      in
+      {
+        nixos = values config want.nixos;
         users = lib.mapAttrs (
-          user: pairs:
-          if homeUsers ? ${user} then
-            declarations options.home-manager.users.valueMeta.attrs.${user}.configuration.options pairs
-          else
-            null
+          user: pairs: if homeUsers ? ${user} then values homeUsers.${user} pairs else null
         ) want.users;
+        declarations = {
+          nixos = declarations options want.nixos;
+          users = lib.mapAttrs (
+            user: pairs:
+            if homeUsers ? ${user} then
+              declarations options.home-manager.users.valueMeta.attrs.${user}.configuration.options pairs
+            else
+              null
+          ) want.users;
+        };
       };
-    };
 in
 lib.mapAttrs finalForHost wanted

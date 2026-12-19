@@ -82,7 +82,7 @@ xsaved は `nixos-oci` へ移します。`nixos-gce` から切り替える手順
 
 ## 4. NixOS 構成の自動更新（`auto_upgrade`）
 
-hosts/nixos-gce/default.nix（削除済み） で `auto_upgrade`（[auto_upgrade.nix](../../props/system/auto_upgrade.nix)）を有効にすると、NixOS の `system.autoUpgrade` により毎日 03:00（JST、最大 15 分のランダム遅延あり）に `github:khimoo/flake_public#nixos-gce` から自動で `nixos-rebuild switch` を実行します。カーネル更新があっても自動再起動はしません（`allowReboot = false`）。
+hosts/nixos-gce/default.nix（削除済み） で `auto_upgrade`（[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)）を有効にすると、NixOS の `system.autoUpgrade` により毎日 03:00（JST、最大 15 分のランダム遅延あり）に `github:khimoo/flake_public#nixos-gce` から自動で `nixos-rebuild switch` を実行します。カーネル更新があっても自動再起動はしません（`allowReboot = false`）。
 
 - **初回反映**: `auto_upgrade` を有効にする最初の 1 回は手元から適用します。
   ```sh

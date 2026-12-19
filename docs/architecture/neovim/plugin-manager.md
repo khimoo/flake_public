@@ -1,7 +1,7 @@
 # Neovim のプラグインの管理
 
 使い方: [プラグインの更新](../../howtouse/neovim/README.md#プラグインの更新)
-実装: [neovim.nix](../../../props/editor/neovim/neovim.nix)、[lazy.lua](../../../props/editor/neovim/config/lua/config/lazy.lua)
+実装: [neovim.home.nix](../../../props/editor/neovim/neovim.home.nix)、[lazy.lua](../../../props/editor/neovim/config/lua/config/lazy.lua)
 
 ## lazy.nvim がプラグインを取り、lazy-lock.json で固定する
 

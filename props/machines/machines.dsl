@@ -1,5 +1,5 @@
 machine_nixos_desktop <= {
-  unsafe("machine_nixos_desktop.nix"),
+  unsafe("machine_nixos_desktop.nixos.nix"),
   x86_64_linux,
   nixos_system,
   rocm_compute,
@@ -10,7 +10,7 @@ machine_nixos_desktop <= {
   personal_folders
 }
 machine_nixos_gce <= {
-  unsafe("machine_nixos_gce.nix"),
+  unsafe("machine_nixos_gce.nixos.nix"),
   x86_64_linux,
   nixos_system,
   machine_base,
@@ -20,7 +20,7 @@ machine_nixos_gce <= {
   connect_ssh_tailnet
 }
 machine_nixos_oci <= {
-  unsafe("machine_nixos_oci.nix"),
+  unsafe("machine_nixos_oci.nixos.nix"),
   linux,
   nixos_system,
   machine_base,
@@ -30,7 +30,7 @@ machine_nixos_oci <= {
   connect_ssh_tailnet
 }
 machine_nixos_spin713 <= {
-  unsafe("machine_nixos_spin713.nix"),
+  unsafe("machine_nixos_spin713.nixos.nix"),
   x86_64_linux,
   nixos_system,
   has_orientation_sensor,
@@ -48,7 +48,7 @@ machine_nixos_spin713 <= {
   pkgs.alsa-utils in nixos.environment.systemPackages
 }
 machine_nixos_work_wsl <= {
-  unsafe("machine_nixos_work_wsl.nix"),
+  unsafe("machine_nixos_work_wsl.nixos.nix"),
   x86_64_linux,
   nixos_system,
   runs_in_wsl,

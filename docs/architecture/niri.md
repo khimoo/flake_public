@@ -1,11 +1,11 @@
 # Niri のセッション
 
 使い方: [Niri](../howtouse/niri.md) / [キーの変換](../howtouse/keyboard-layers.md)
-実装: [desktop.nix](../../props/desktop/desktop.nix) / [niri_config.nix](../../props/desktop/niri/niri_config.nix) / [display_layout.nix](../../props/desktop/display_layout.nix) / [niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) / [quickshell_hub_base.nix](../../props/desktop/panels/quickshell_hub_base.nix) / [niri.nix](../../props/desktop/niri/niri.nix)
+実装: [desktop.nixos.nix](../../props/desktop/desktop.nixos.nix) / [niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix) / [display_layout.home.nix](../../props/desktop/display_layout.home.nix) / [niri_overlay.home.nix](../../props/desktop/niri/niri_overlay.home.nix) / [quickshell_hub_base.nix](../../props/desktop/panels/quickshell_hub_base.nix) / [niri.nix](../../props/desktop/niri/niri.nix)
 
 ## ログイン画面と共通サービスを GNOME から外す
 
-ログイン画面は greetd の上の tuigreet（文字だけの画面）にし、ログインすると `niri-session` を起動する（[greetd.nix](../../props/desktop/greetd.nix)）。セッションは Niri だけなので、tuigreet にセッションを選ばせない。仮想コンソールのキー配列は `console.useXkbConfig` で Niri と同じ XKB の配列にする。GDM は GNOME Shell と gnome-settings-daemon を連れてくるので使わない。
+ログイン画面は greetd の上の tuigreet（文字だけの画面）にし、ログインすると `niri-session` を起動する（[greetd.nixos.nix](../../props/desktop/greetd.nixos.nix)）。セッションは Niri だけなので、tuigreet にセッションを選ばせない。仮想コンソールのキー配列は `console.useXkbConfig` で Niri と同じ XKB の配列にする。GDM は GNOME Shell と gnome-settings-daemon を連れてくるので使わない。
 
 Niri の外側で要る共通サービスは、GNOME セッションを前提にしない部品で揃える（[niri.nix](../../props/desktop/niri/niri.nix)、[niri-portals.nix](../../props/desktop/niri/portals.nix)）。
 
@@ -16,7 +16,7 @@ Niri の外側で要る共通サービスは、GNOME セッションを前提に
 | polkit エージェント | soteria（`security.soteria`） | どのデスクトップでも動き、nixpkgs にユーザーユニットがある |
 | ファイル選択、画面共有、スクリーンショット | xdg-desktop-portal-cosmic | 固定した Niri が実装する `ext-image-copy-capture` で画面を取り込むので、Mutter 互換の D-Bus を使う GNOME の portal が要らない |
 | その他の portal | GTK の portal（既定）、Secret は oo7-portal | Settings（色の設定）、Access、Notification を GTK が受け持つ |
-| ファイラー | COSMIC Files（[cosmic_files.nix](../../props/desktop/cosmic_files.nix)） | `inode/directory` の既定にし、`xdg-open` とハブの Files はこれで開く。`org.freedesktop.FileManager1` は登録しない。それを持つ cosmic-files-applet はデスクトップアイコンも描くからである。ブラウザの「フォルダーを開く」は親フォルダーを COSMIC Files で開き、ファイルは選択されない |
+| ファイラー | COSMIC Files（[cosmic_files.home.nix](../../props/desktop/cosmic_files.home.nix)） | `inode/directory` の既定にし、`xdg-open` とハブの Files はこれで開く。`org.freedesktop.FileManager1` は登録しない。それを持つ cosmic-files-applet はデスクトップアイコンも描くからである。ブラウザの「フォルダーを開く」は親フォルダーを COSMIC Files で開き、ファイルは選択されない |
 
 nixpkgs 26.11 の `programs.niri` は `gnome-keyring` を `mkDefault` で有効にし、portal の組（`xdg-desktop-portal-gnome` と `Secret = gnome-keyring`）を `mkDefault` なしで書く（[nixpkgs ddb397f の niri.nix](https://github.com/NixOS/nixpkgs/blob/ddb397fda8b255035d717e1d2b9170f57a8edfc7/nixos/modules/programs/wayland/niri.nix)）。そのため gnome-keyring は明示して切り、portal の組は `mkForce` で置き換える。`useNautilus = false` で、GNOME の portal のファイル選択用に D-Bus へ登録される Nautilus も外す。
 
@@ -41,7 +41,7 @@ COSMIC の portal で画面共有の映像が流れなかったときは、`xdg-
 
 ## KDL の寄与と手編集を分ける
 
-ホストや有効コンポーネントと連動する設定（XKB、環境変数、Quickshell ハブ・ロック・音量・画面回転などの寄与）だけを [niri_config.nix](../../props/desktop/niri/niri_config.nix) が `~/.config/niri/generated.kdl` に生成し、基本の操作キー・見た目・個人設定をまとめたホームの [config.kdl](../../props/desktop/niri/config.kdl) から `include "generated.kdl"` で読み込む。同じファイル内で `input` や `binds` を重複させるとエラーになるが、別ファイルの節は合成される。include の後のキー割り当ては、同じキーの生成設定より優先される。[Niri 26.04 の ConfigPart](https://github.com/niri-wm/niri/blob/8ed0da44d974c32c6877d2f4630c314da0717ecb/niri-config/src/lib.rs) がこの区別を実装する。
+ホストや有効コンポーネントと連動する設定（XKB、環境変数、Quickshell ハブ・ロック・音量・画面回転などの寄与）だけを [niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix) が `~/.config/niri/generated.kdl` に生成し、基本の操作キー・見た目・個人設定をまとめたホームの [config.kdl](../../props/desktop/niri/config.kdl) から `include "generated.kdl"` で読み込む。同じファイル内で `input` や `binds` を重複させるとエラーになるが、別ファイルの節は合成される。include の後のキー割り当ては、同じキーの生成設定より優先される。[Niri 26.04 の ConfigPart](https://github.com/niri-wm/niri/blob/8ed0da44d974c32c6877d2f4630c314da0717ecb/niri-config/src/lib.rs) がこの区別を実装する。
 
 寄与同士の同一キーや、値が異なる環境変数は 構成の評価で拒否する。生成成功だけでは KDL の正しさを保証できないため、[niri-config](../../tests/repository.nix) では、Niri を使う各ユーザーの設定を、そのホストで採用した Niri で検証する。
 
@@ -63,13 +63,13 @@ nixpkgs の `pkgs.niri` には、オーバーレイが niri-wm/niri に取り込
 
 keyd の `overload(meta, f24)` で Super 単押しを F24 に変える案は退けた。keyd が Super の押下・解放の間に Ctrl（修飾キーのガード）と F24 を挟むので、Windows VM（`sdl-freerdp`）で右 Alt の直後に Super を単押ししても、Windows には Super の単押しとして伝わらない。
 
-アプリがショートカットを抑止している間は、Niri はこのバインドを実行せず、Mod をアプリへ渡す（同じ commit の [`should_intercept_key`](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/src/input/mod.rs)）。FreeRDP は右 Alt の直後だけ抑止を求めるため、Niri 上で `sdl-freerdp` が XWayland（`xwayland-satellite`）へ落ちて `keyboard-shortcuts-inhibit` が届かなくなるのを防ぐ目的で [windows_vm_gui.nix](../../props/windows/windows_vm_gui.nix) に `SDL_VIDEO_DRIVER=wayland,x11` を設定している。2026-12-03 に Niri（`0e0d706`）と Windows VM（`SDL_VIDEO_DRIVER=wayland`）で右 Alt → Super の動作を実機で確認した。
+アプリがショートカットを抑止している間は、Niri はこのバインドを実行せず、Mod をアプリへ渡す（同じ commit の [`should_intercept_key`](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/src/input/mod.rs)）。FreeRDP は右 Alt の直後だけ抑止を求めるため、Niri 上で `sdl-freerdp` が XWayland（`xwayland-satellite`）へ落ちて `keyboard-shortcuts-inhibit` が届かなくなるのを防ぐ目的で [windows_vm_gui.home.nix](../../props/windows/windows_vm_gui.home.nix) に `SDL_VIDEO_DRIVER=wayland,x11` を設定している。2026-12-03 に Niri（`0e0d706`）と Windows VM（`SDL_VIDEO_DRIVER=wayland`）で右 Alt → Super の動作を実機で確認した。
 
 keyd 2.6.0 では、`layer(meta)` の単押しにガードの Ctrl は付かない。デスクトップの ◇ + 右 Alt（ターボの切り替え）では、Super を離すときに Ctrl が挟まる。この Ctrl で Niri のリリースバインドが取り消され、ハブは開かない（[keyboard.c](https://github.com/rvaiya/keyd/blob/v2.6.0/src/keyboard.c) の `OP_LAYER` と `update_mods`、`keyd` の `test-io` で確認）。
 
 ## オーバーレイにハブとアプリを置く
 
-[niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) は、Niri のオーバーレイ（モニターごとに通常のワークスペースとは別に持つ、横スクロールの列）に、ハブと常駐アプリのウィンドウを置く。アプリは `spawn-at-startup` で起動し、`open-in-overlay` のウィンドウルールでオーバーレイに置く。`overlay` の節の `default-focus-app-id "org.quickshell"` で、開いたときにハブへフォーカスを移す。
+[niri_overlay.home.nix](../../props/desktop/niri/niri_overlay.home.nix) は、Niri のオーバーレイ（モニターごとに通常のワークスペースとは別に持つ、横スクロールの列）に、ハブと常駐アプリのウィンドウを置く。アプリは `spawn-at-startup` で起動し、`open-in-overlay` のウィンドウルールでオーバーレイに置く。`overlay` の節の `default-focus-app-id "org.quickshell"` で、開いたときにハブへフォーカスを移す。
 
 オーバーレイのウィンドウは Niri が管理する普通のウィンドウなので、ハブから開くアプリ、ダイアログ、通知のポップアップは、どれも同じ `WAYLAND_DISPLAY` の上に出る。通常のワークスペースに新しいウィンドウが開くか、そこのウィンドウにフォーカスが移ると、Niri がオーバーレイを閉じる（`7027a805` の `src/layout/mod.rs` の `add_window` と `activate_window`）。そのため Media Pinboard の付箋の編集画面（`ng-pin-edit`）にも `open-in-overlay` を付け、開いてもオーバーレイが閉じないようにしている。
 
@@ -83,11 +83,11 @@ flake の入力 `qml-media-pinboard` は `nixpkgs` を追従させ、ハブの Q
 
 ## ウィンドウの配置を保存して戻す
 
-[restore_desktop_session.nix](../../props/desktop/restore_desktop_session.nix) が入れる `niri-session-restore`（[session-restore.py](../../props/desktop/session-restore.py)）は、通常のワークスペースとオーバーレイの両方のウィンドウの並びを `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存し、次のログインで戻す。Niri とは `$NIRI_SOCKET` の Unix ソケットで、1行1つの JSON の要求と応答をやり取りする（`335b91aa` の `niri-ipc/src/socket.rs` と同じ形式）。
+[restore_desktop_session.home.nix](../../props/desktop/restore_desktop_session.home.nix) が入れる `niri-session-restore`（[session-restore.py](../../props/desktop/session-restore.py)）は、通常のワークスペースとオーバーレイの両方のウィンドウの並びを `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存し、次のログインで戻す。Niri とは `$NIRI_SOCKET` の Unix ソケットで、1行1つの JSON の要求と応答をやり取りする（`335b91aa` の `niri-ipc/src/socket.rs` と同じ形式）。
 
 - **保存する内容**: モニターごとに、通常のワークスペース（`idx` と名前）とオーバーレイのそれぞれで、列を左から、列の中のウィンドウを上から記録する。列ごとに表示（`normal` か `tabbed`）と幅、縦に並べた `normal` の列ではウィンドウごとの高さ、フローティングのウィンドウは幅と高さを持つ。ウィンドウは `app_id` で見分け、ハブ（`org.quickshell`）だけはタイトルも記録する。起動中だけ出て本体のウィンドウが開くと閉じるスプラッシュ（いまは Discord の `Discord Updater`）は、保存せず、記録の位置も渡さない。スプラッシュが本体と同じ `app_id` で先に開き、記録の位置を取ったまま閉じると、本体が既定の位置に開くため。Wayland にはスプラッシュかどうかを伝える仕組みが無い（X11 の `_NET_WM_WINDOW_TYPE_SPLASH` に当たるものが `xdg-shell` に無く、Niri の IPC も伝えない）ので、`session-restore.py` の `TRANSIENT_WINDOWS` に `app_id` と題名の組で書く。幅と高さは `window_size`（枠線を含まない大きさ）を使う。`SetColumnWidth` と `SetWindowHeight` の `SetFixed` が枠線を含まない大きさを受け取るので（`335b91aa` の `src/layout/scrolling.rs`）、`tile_size` を保存すると、保存と復元を繰り返すたびに枠線の分だけ広がる。
 - **起動コマンド**: 通常のワークスペースのウィンドウには、`$XDG_DATA_HOME` と `$XDG_DATA_DIRS` の `applications` から探した `.desktop` の `Exec=` を `launch_command` として残す。ファイル名、大文字小文字を無視したファイル名、`StartupWMClass` の順に探し、`NoDisplay=true` の項目はほかに候補が無いときだけ使う。`Terminal=true` なら `xdg-terminal-exec` を前に付ける。オーバーレイのウィンドウは `niri_overlay` の `spawn-at-startup` が起動するので、起動コマンドを持たない。
-- **起動しないアプリ**: `restore_desktop_session.nix` の `skip_spawn_apps` に挙げたアプリ（オーバーレイか XDG Autostart がログイン時に起動するものと、二重に起動すると困る常駐アプリ）は、保存した数に足りなくても起動しない。開いていれば並べ直す。
+- **起動しないアプリ**: `restore_desktop_session.home.nix` の `skip_spawn_apps` に挙げたアプリ（オーバーレイか XDG Autostart がログイン時に起動するものと、二重に起動すると困る常駐アプリ）は、保存した数に足りなくても起動しない。開いていれば並べ直す。
 - **ホストで分岐しない**: モニターを `make`、`model`、`serial` の組で見分ける（`make` と `model` が両方空のときだけコネクタ名を使う）。
 - **モニター構成ごとに記録する**: `session.json` は有効なモニターの組（トポロジ）ごとに配置を持つ。kanshi で無効にしたモニターも `Outputs` の応答に `current_mode: null` で残るので（`khimoo/niri@84e17c94`）、`current_mode` が null でないモニターだけを有効とみなす。保存ではいまの組の記録だけを差し替え、別の組（1画面、2画面、外部モニターをつないだノート PC など）の記録は残す。復元ではいまの組とちょうど同じ組の記録だけを使う。有効なモニターが1台も無い瞬間は保存も復元もしない。`version` 1 のファイルは、ウィンドウを記録したモニターだけで1つの組とみなして読む。
 - **ログイン中の構成の切り替え**: `khimoo/niri@84e17c94` の `remove_output` は、外したモニターのオーバーレイのウィンドウを残りのモニターのオーバーレイの末尾へ1列に1つずつ移し、`add_output` でも元のモニターへ戻さない。通常のワークスペースは `original_output` で元のモニターへ戻る。そこで `run` は、`WorkspacesChanged` に載るワークスペースの出力名の組が変わったら構成の切り替えとみなし、予定していた保存を取り消して `--topology-settle` 秒（既定 0.5 秒）待つ。保存を取り消さないと、寄せ集められたオーバーレイでその構成の記録を上書きする。待ったあとの組に記録があれば、オーバーレイだけを並べ直す。すでに記録どおりなら何も送らない。並べ直したあとは、オーバーレイが閉じていたら閉じて、通常のワークスペースでフォーカスしていたウィンドウにフォーカスを戻す。記録の無い組では並べ直さず、その後の保存で記録を作る。イベントは順に読むので、0.3 秒ほどの瞬断で同じ組に戻った場合も途中の組の変化を検知し、並べ直す。

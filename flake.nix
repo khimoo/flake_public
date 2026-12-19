@@ -45,13 +45,13 @@
     };
     llm-agents.url = "github:numtide/llm-agents.nix";
     # T3 Code 上で動かす pstack（poteto の作業手順スキル集）の移植版。revision を固定し、
-    # props/agents/t3code.nix が ~/.local/share/pstack-t3 にリンクする。
+    # props/agents/t3code.home.nix が ~/.local/share/pstack-t3 にリンクする。
     pstack-t3 = {
       url = "github:creedants/pstack-t3";
       flake = false;
     };
     # memex(Obsidian vault)同期の mechanism(vault のバイナリを git-annex で Drive に置く同期 + secret 暗号文の
-    # 実行時復号)。flake_public は props/notes/memex.nix で clone 位置だけ注入する。
+    # 実行時復号)。flake_public は props/notes/memex.home.nix で clone 位置だけ注入する。
     # mechanism は public repo に切り出したので github:(https 取得)で引く。ノート本文は別の
     # private repo。git+ssh をやめたことで、この flake の eval に SSH 鍵が要らなくなる。
     memex-nix = {
@@ -107,7 +107,7 @@
       nixosConfigurations = configurations.nixosHosts;
 
       # Mac のホストのファイル（hosts/pomu-macos/default.nix）は、会社のインターンで使い始めるまで置かない。
-      # purpose-plan を aarch64-darwin で build するため、置くと Linux の check.sh からはこの構成を評価できなくなる
+      # purposes を aarch64-darwin で build するため、置くと Linux の check.sh からはこの構成を評価できなくなる
       homeConfigurations = configurations.homeHosts;
 
       checks = import ./tests { inherit inputs; };

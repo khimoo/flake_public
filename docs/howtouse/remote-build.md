@@ -129,7 +129,7 @@ nixos-rebuild build --flake .#<ホスト> --build-host desktop-ts --use-substitu
 - `Host key verification failed`: デスクトップが `hosts/<ホスト>/default.nix` に登録されているか確認してください。手動で受け入れる場合は `ssh-keyscan -H nixos-desktop.local >> ~/.ssh/known_hosts` を実行します。
 - `error: cannot add path '/nix/store/...' because it lacks a signature`: いずれかのホストで `pomu` ユーザーが trusted ユーザーになっていません。両ホストで `nix store info --store daemon` を実行し、`Trusted: 1` になるか確認してください（`pomu` が `wheel` グループに所属していれば `Trusted: 1` になります）。
 - `ping: nixos-desktop.local: System error`: 初回は Avahi のキャッシュが空なだけの場合があるため、数秒待ってから再試行してください。
-- `nixos-desktop.local` が `192.168.122.*` に解決される: デスクトップ側の libvirt 仮想ブリッジでもホスト名がアドバタイズされています。デスクトップ上で `getent hosts nixos-desktop.local` を実行し、LAN 側（`192.168.11.*`）以外が返される場合は、`props/network/ssh_server.nix` の `nixos` に `"services.avahi.denyInterfaces": ["virbr0", "vnet*"]` を追加してください。
+- `nixos-desktop.local` が `192.168.122.*` に解決される: デスクトップ側の libvirt 仮想ブリッジでもホスト名がアドバタイズされています。デスクトップ上で `getent hosts nixos-desktop.local` を実行し、LAN 側（`192.168.11.*`）以外が返される場合は、`props/network/ssh_server.nixos.nix` の `nixos` に `"services.avahi.denyInterfaces": ["virbr0", "vnet*"]` を追加してください。
 
 ## 別のマシンから switch する（`--target-host`）
 
@@ -142,7 +142,7 @@ nixos-rebuild switch --flake .#nixos-spin713 --target-host pomu@nixos-spin713.lo
 ```
 
 実行すると最初に spin713 の `pomu` の sudo パスワードを聞かれます。
-spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[machine_base.nix](../../props/system/machine_base.nix) の `nixos-rebuild` だけ）に入らないためです。
+spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[machine_base.nixos.nix](../../props/system/machine_base.nixos.nix) の `nixos-rebuild` だけ）に入らないためです。
 
 `nixos-spin713.local` は Avahi（mDNS）で解決するので、両方のマシンが同じ LAN にいるときだけ使えます。
 

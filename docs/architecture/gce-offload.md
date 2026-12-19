@@ -3,7 +3,7 @@
 > **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
 
 使い方: [GCE へのオフロードとローカル復帰](../howtouse/gce-offload.md)
-実装: [find_home_server.nix](../../props/network/find_home_server.nix)、[expose_services.nix](../../props/network/expose_services.nix)、[machine_nixos_gce.nix](../../props/machines/machine_nixos_gce.nix)、[auto_upgrade.nix](../../props/system/auto_upgrade.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
+実装: [find_home_server.nix](../../props/network/find_home_server.nix)、[expose_services.user.nix](../../props/network/expose_services.user.nix)、[machine_nixos_gce.nixos.nix](../../props/machines/machine_nixos_gce.nixos.nix)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
 
 Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial 仕様](https://cloud.google.com/free/docs/free-cloud-features)）を活用して、Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved` を GCE 上の NixOS VM で動かし、期間終了後に `purposes` の変更だけで `nixos-desktop` へ戻せるようにするための判断。
 
@@ -28,7 +28,7 @@ Quaderno の取り込みやリモートの GUI アプリ（waypipe）は手元�
 
 GCE の E2 シリーズは Nested Virtualization（`/dev/kvm`）に非対応である一方、N2D 等のシリーズや `nixos-desktop` は KVM を持つ（[GCE 汎用マシンシリーズ仕様](https://cloud.google.com/compute/docs/general-purpose-machines)）。
 `serve_builds` と `serve_kvm_builds`（`needs = [ "local_kvm" ]`, `serve_kvm_builds <= { serve_builds }`, `role = true`）を分け、`remote_build` は接続先のビルダーホストが `serve_kvm_builds` も持つときだけ `supportedFeatures` に `kvm` と `nixos-test` を加える。
-同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先は-find_home_server-が求めジョブ数と-feature-は-remote_buildnix-に置く)）。
+同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先は-find_home_server-が求めジョブ数と-feature-は-remote_buildnixosnix-に置く)）。
 
 `serve_workspace` には、`cargo remote-run` が内部で使用する `nix copy --no-check-sigs` 用の `trusted-users` 設定と `rsync` パッケージを持たせ、`serve_builds` と別のホストへ移しても単体で動作するようにした。
 
@@ -46,7 +46,7 @@ xsaved は、取得と計算を `nixos-desktop`（`collect_xsaved`）、DB と�
 
 ## 自動更新は `flake-deploy` ではなく `system.autoUpgrade` で行う
 
-`nixos-gce` の定期更新は [auto_upgrade.nix](../../props/system/auto_upgrade.nix) で NixOS 標準の `system.autoUpgrade` を使い、持ち主のリポジトリ（[owner.nix](../../hosts/owner.nix) の `flake_repo`）の `main` を毎日 03:00（最大 15 分遅延）に自前ビルドして `switch` する。
+`nixos-gce` の定期更新は [auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix) で NixOS 標準の `system.autoUpgrade` を使い、持ち主のリポジトリ（[owner.nix](../../hosts/owner.nix) の `flake_repo`）の `main` を毎日 03:00（最大 15 分遅延）に自前ビルドして `switch` する。
 
 - **既存の GCS キャッシュ配布（`flake-deploy`）に乗せない理由**: [publish-cache.sh](../../scripts/ci/publish-cache.sh) と `flake-cache-worker` は `nixos-desktop` / `nixos-spin713` 向けの恒久基盤であり、90 日間限定のオフロード VM のためにワーカー・テスト・VM サービスアカウント権限を広げると、追加と撤去の双方で保守負担が増える。`nixos-gce` 自身は `serve_builds` を引き受ける VM であり、ヘッドレス構成の自前ビルドに余裕がある。
 - **時刻と再起動方針**: `xsaved-process` が毎日 04:00 に始まるため、それより前の 03:00 台に実行して CPU・メモリの競合を避ける。`xsaved` のバッチ系ユニットには `X-SwitchMethod = "keep-old"` が付いているため、再起動を伴わない `switch` なら処理中のバッチを止めない。一方、自動再起動（`allowReboot = true`）はバッチやリモートビルドを中断させるため無効にしている。

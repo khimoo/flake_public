@@ -1,7 +1,7 @@
 # ユーザー管理の設計
 
 使い方: [ユーザー管理](../howtouse/users.md)
-実装: [machine_base.nix](../../props/system/machine_base.nix) / [factory](../../lib/configurations.nix)
+実装: [machine_base.nixos.nix](../../props/system/machine_base.nixos.nix) / [factory](../../lib/configurations.nix)
 
 ## ユーザーと権限の導出
 

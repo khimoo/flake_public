@@ -1,7 +1,7 @@
 # LLM Wiki の設計
 
 使い方: [LLM Wiki](../howtouse/llm-wikis.md)
-実装: ホストの `private_repos` に指定した URL とホームからの相対パスを、[personal_files.nix](../../props/personal/personal_files.nix) が [private_repos.nix](../../props/personal/private_repos.nix) に渡す
+実装: ホストの `private_repos` に指定した URL とホームからの相対パスを、[personal_files.home.nix](../../props/personal/personal_files.home.nix) が [private_repos.nix](../../props/personal/private_repos.nix) に渡す
 
 ## 何を解決するか
 

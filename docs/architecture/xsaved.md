@@ -1,7 +1,7 @@
 # X のいいねとブックマークの保存の設計
 
 使い方: [X のいいねとブックマークの保存と意味検索](../howtouse/xsaved.md)
-実装: [xsaved_base.nix](../../props/xsaved/xsaved_base.nix)（共通の値）、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)（DB と検索）、[collect_xsaved.nix](../../props/xsaved/collect_xsaved.nix)（取得と計算、定期実行）、[xsaved_backup.nix](../../props/xsaved/xsaved_backup.nix)、[xsaved-env](../../props/xsaved/xsaved-env/default.nix)
+実装: [xsaved_base.nix](../../props/xsaved/xsaved_base.nix)（共通の値）、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)（DB と検索）、[collect_xsaved.home.nix](../../props/xsaved/collect_xsaved.home.nix)（取得と計算、定期実行）、[xsaved_backup.home.nix](../../props/xsaved/xsaved_backup.home.nix)、[xsaved-env](../../props/xsaved/xsaved-env/default.nix)
 ホストの分け方を決めた経緯: [xsaved-oci.md](./xsaved-oci.md)
 
 ツール本体（取得、登録、OCR、埋め込み、検索）の設計は xsaved の `docs/design.md` にあり、この文書は、二つのホストに分けて動かすための環境、データベース、定期実行を扱う。
@@ -69,7 +69,7 @@ mimikopi-env で測ったときは、ROCm 版の torch の環境は展開後に�
 
 ## データを SATA の専用 subvol に置く
 
-nixos-desktop では、SATA SSD に `@xsaved` を作り、`~/.local/share/xsaved` にマウントする（[xsaved_data.nix](../../props/xsaved/xsaved_data.nix)。ユーザーの `xsaved` の `data_subvolume` で subvol を指定し、`xsaved_data` を `purposes` に挙げる）。
+nixos-desktop では、SATA SSD に `@xsaved` を作り、`~/.local/share/xsaved` にマウントする（[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)。ユーザーの `xsaved` の `data_subvolume` で subvol を指定し、`xsaved_data` を `purposes` に挙げる）。
 取得したメディアと、uv の環境とモデルのチェックポイントはどれも大きく、読み書きはシーケンシャルが中心なので、[disk-tiering.md](./disk-tiering.md) の分け方ではコールド層に当たる。
 
 取得したツイート（`tweets/`）と、取得し直せる環境（`venv/`、`uv-cache/`、`python/`、`huggingface/`）を一つの subvol に置く。
@@ -94,7 +94,7 @@ nixpkgs の `ensureDBOwnership` はユーザーと同じ名前のデータベー
 拡張は所有者には作れないので、同じ所で superuser として作る。pgvector と PGroonga の control ファイルには `trusted = true` がなく、superuser でないロールは `CREATE EXTENSION` を実行できない（Postgres 17.11、pgvector 0.8.2、PGroonga 4.0.5、nixpkgs 26.05 の 4feb8eb で確認）。superuser が拡張を作ったデータベースを一般ロールに所有させれば、そのロールで migrate、全文検索、距離計算が通る。xsaved の migrate の `CREATE EXTENSION IF NOT EXISTS` は、作成済みなら何もしない。
 
 拡張を作るには superuser が要るので、Home Manager だけではデータベースを用意できない。
-`serve_xsaved` は `needs` に `nixos_system` を挙げるので、NixOS の設定を作らないホスト（Home Manager を単独で使う構成）で選ぶと 構成の評価が止まる。
+`serve_xsaved` は `assume()` に `nixos_system` を挙げるので、NixOS の設定を作らないホスト（Home Manager を単独で使う構成）で選ぶと 構成の評価が止まる。
 
 Postgres のメジャー版は 17 に固定する（`xsaved_base` の公開値）。既定値は `system.stateVersion` で決まり、メジャー版が変わるとデータディレクトリの移行が要るからである。
 
@@ -107,7 +107,7 @@ Postgres のメジャー版は 17 に固定する（`xsaved_base` の公開値�
 
 キューが GPU プロセスを起動する。接続が切れれば実行中の処理を止める。キュー自体の再起動時は systemd が同じサービスに残ったプロセスを終了する。前面の作業中は新しい処理を開始せず、実行中のバッチに SIGTERM を送る。自動実行の xsaved は前面作業が終わるまで待ち、DB に残る未処理分から再開する。
 
-[翻訳の設定](../../props/agents/translate_hermes.nix) が Vulkan 版 llama-server をキューに渡す。翻訳の間だけ一つの Hermes 接続にサーバーを貸す。次の翻訳まで最大 45 秒保温し、バッチやゲームが来たら翻訳完了後に解放する。Hermes のフック全体の時間制限を外すため、他のプラグインが応答しない場合も Hermes は待つ。翻訳の HTTP 通信には個別の制限がある。
+[翻訳の設定](../../props/agents/translate_hermes.home.nix) が Vulkan 版 llama-server をキューに渡す。翻訳の間だけ一つの Hermes 接続にサーバーを貸す。次の翻訳まで最大 45 秒保温し、バッチやゲームが来たら翻訳完了後に解放する。Hermes のフック全体の時間制限を外すため、他のプラグインが応答しない場合も Hermes は待つ。翻訳の HTTP 通信には個別の制限がある。
 
 検索は CPU で実行する。検索サーバーのモデルのアイドル解放は GPU キューから独立している。
 
@@ -133,7 +133,7 @@ ML の依存（ROCm 版の torch の wheel など）は xsaved の `uv.lock` で
 
 ## 定期実行
 
-[collect_xsaved.nix](../../props/xsaved/collect_xsaved.nix) が取得と計算、[xsaved_backup.nix](../../props/xsaved/xsaved_backup.nix) がバックアップの systemd user timer を定義する。
+[collect_xsaved.home.nix](../../props/xsaved/collect_xsaved.home.nix) が取得と計算、[xsaved_backup.home.nix](../../props/xsaved/xsaved_backup.home.nix) がバックアップの systemd user timer を定義する。
 
 `xsaved-sync` は、nixos-desktop の起動の 5 分後に 1 回、その後は前回の起動から 1 時間ごとに、いいね欄とブックマーク欄と、返信先と引用元を取得して登録する。
 gallery-dl は取得済みのツイートが 20 件続いたら止まるので、普段の実行は数秒から十数秒で終わる。
@@ -176,7 +176,7 @@ ROCm 版の torch を、耳コピの環境と別に持つ。
 ## Web UI はサーバーで常駐させる
 
 検索語をベクトルにするには、ruri と Qwen3-VL-Embedding を読み込む必要があり、CPU で約 4.8 GB のメモリを使い、読み込みに時間がかかる。
-[xsaved_web_resident.nix](../../props/xsaved/xsaved_web_resident.nix) は `xsaved-web-server.service` を `default.target` で常駐させ、`--preload` で起動時にモデルを読み込む。初回の検索で読み込みを待たずに済み、常駐するメモリは Oracle Cloud の回収の判定（メモリの使用率）にも出る（[xsaved-oci.md](./xsaved-oci.md)）。
+[xsaved_web_resident.home.nix](../../props/xsaved/xsaved_web_resident.home.nix) は `xsaved-web-server.service` を `default.target` で常駐させ、`--preload` で起動時にモデルを読み込む。初回の検索で読み込みを待たずに済み、常駐するメモリは Oracle Cloud の回収の判定（メモリの使用率）にも出る（[xsaved-oci.md](./xsaved-oci.md)）。
 検索語の埋め込みはサーバーの CPU（aarch64 の `ml-cpu`）で計算し、保存済みのベクトルは nixos-desktop の GPU で計算したものを比べる。
 ユーザーのセッションが OS の PostgreSQL より先に立ち上がっても失敗しないよう、起動前に PostgreSQL のソケットを最大 60 秒待つ。
 

@@ -2,7 +2,7 @@
 
 Happy 本体・Node.js 24・npm 依存関係は Nix が管理する。
 `props/agents/happy/` のバージョンとロックファイルを使うため、`npm install -g` は不要。
-`props/agents/happy.nix` から導入し、`codex.nix` が `requires` に挙げる。
+`props/agents/happy.home.nix` から導入し、`codex.nix` が `requires` に挙げる。
 
 ## 試す
 

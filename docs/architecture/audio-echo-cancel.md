@@ -1,12 +1,12 @@
 # WebRTC エコーキャンセルの設計
 
 使い方: [マイクへのスピーカーの音の回り込みを減らす](../howtouse/audio-echo-cancel.md)
-実装: [call_audio.nix](../../props/hardware/call_audio.nix) / [call_audio_virtual_sink.nix](../../props/hardware/call_audio_virtual_sink.nix)
+実装: [call_audio.nixos.nix](../../props/hardware/call_audio.nixos.nix) / [call_audio_virtual_sink.nixos.nix](../../props/hardware/call_audio_virtual_sink.nixos.nix)
 
 ## PipeWire の echo-cancel モジュールをホストの負荷に応じて使い分ける
 
 スピーカーの音をマイクから除くため、既存の PipeWire に `libpipewire-module-echo-cancel` と `aec/libspa-aec-webrtc` を足す。
-既定（`nixos-desktop`）では `monitor.mode = true` で既定の出力の monitor を参照し、アプリごとの出力切り替えなしに動画、音楽、通話の音をまとめて参照する。一方、2 コア 4 スレッドの `nixos-spin713` では [call_audio_virtual_sink.nix](../../props/hardware/call_audio_virtual_sink.nix) から `virtual_sink = true` を寄与して `monitor.mode = false` に切り替え、仮想の出力（`Echo-Cancel Sink`）に出された音だけを参照する。
+既定（`nixos-desktop`）では `monitor.mode = true` で既定の出力の monitor を参照し、アプリごとの出力切り替えなしに動画、音楽、通話の音をまとめて参照する。一方、2 コア 4 スレッドの `nixos-spin713` では [call_audio_virtual_sink.nixos.nix](../../props/hardware/call_audio_virtual_sink.nixos.nix) から `virtual_sink = true` を寄与して `monitor.mode = false` に切り替え、仮想の出力（`Echo-Cancel Sink`）に出された音だけを参照する。
 
 - PipeWire 1.6.11 のグラフ評価（`src/pipewire/context.c` の `run_nodes()`）では、`monitor.mode = true` で既定出力の monitor に `echo-cancel-reference` をつなぐと、任意のアプリが既定出力で音を鳴らした瞬間に monitor ポートから `echo-cancel-reference`、同じ `node.group` の `echo-cancel-capture`、さらに実マイクまで連動して `RUNNING` になる。`echo-cancel-source` を使う録音クライアントが 1 つもいなくても、ブラウザ等で音を再生している間ずっと 48 kHz で実マイクの取り込みと WebRTC AEC が回り続け、`nixos-spin713` で CPU を約 15% 消費した（2026-12-13 に両ホストの `pw-dump` と `pw-top` で確認）。16 コア 32 スレッドの `nixos-desktop` では負荷が軽微なため利便性を優先して `monitor.mode = true` を保ち、`nixos-spin713` では再生中の CPU 消費を防ぐため `monitor.mode = false` にする
 - `monitor.mode = false` にすると、通常のスピーカーへ直接出る音は `echo-cancel-sink` を通らないため、通話していない再生中は実マイクも AEC も `suspended` / `idle` のまま保たれる。代償として、エコーキャンセルを使う通話アプリでは入力に `Echo-Cancel Microphone`、出力に `Echo-Cancel Sink` の両方を選ぶ必要があり、通常のスピーカーへ直接出した別アプリの音は除去の参照に入らない

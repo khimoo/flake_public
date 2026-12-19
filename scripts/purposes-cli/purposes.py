@@ -1,6 +1,7 @@
 """Diagnostics for the purposes configuration: why, explain, affected and graph.
 
-The data comes from lib/purpose-config.nix through diagnostics.nix. This module only reads it.
+The data comes from lib/configurations.nix through diagnostics.nix: each user's plan, compiled by purposes,
+selects the calls; this module only reads the plans and walks the calls they require to explain them.
 """
 
 import json
@@ -15,28 +16,28 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 USAGE = """usage:
-  purposes why <host> <user> <element>   (prints the axiom and rules that make element true for user)
-  purposes explain <host> <element>      (prints what a change to element can affect on host)
+  purposes why <host> <user> <element>   (prints the root and rules that select element for user)
+  purposes explain <host> <element>      (prints what element requires, what requires it and what it sets on host)
   purposes affected <changed-path>...    (prints {"elements": [...], "hosts": [...]}; elements is ["ALL"] when every check must run)
   purposes graph-options
   purposes graph <out.html>"""
 
-# ALL stands for "every check": a changed file whose effect on elements cannot be seen
-# (a DSL file of the props, the bridge, the flake inputs, an unreferenced repo file).
+# ALL stands for "every check": a changed file whose effect cannot be traced to the calls that use it
+# (a DSL file, a host file, the owner's values, the adapter, an unreferenced repository file).
 ALL = "ALL"
-HOST_FACTS = ("host", "machines", "user", "roles")
 
 
 class Failure(Exception):
     pass
 
 
-# --- configuration --------------------------------------------------------------------------
+# --- plans ----------------------------------------------------------------------------------
 
 
 def derive(elements, axioms):
-    """Selects what the roots require, breadth first from every root, so each name keeps a shortest
-    explanation. Ties go to the root that sorts first.
+    """Explains a selection: breadth first from every root, so each call keeps a shortest explanation.
+    Ties go to the root that sorts first. The plan itself decides what is selected; this only walks the
+    calls the selected rules require.
 
     axioms maps a root to "machine" or "purposes". Returns {name: reason}, where a reason is
     {"axiom": kind} or {"rule": "requires", "from": [antecedent]}."""
@@ -62,48 +63,34 @@ def user_axioms(host, user):
     return axioms
 
 
-def user_reasons(elements, host, plan, user):
-    """The plan's reasons for a user, or the same derivation from the rows when there is no plan."""
-    planned = ((plan or {}).get("users") or {}).get(user["name"], {}).get("reasons")
-    return planned if planned is not None else derive(elements, user_axioms(host, user))
+def user_reasons(elements, host, user):
+    """The reason for each call of the user's plan."""
+    reasons = derive(elements, user_axioms(host, user))
+    return {n: reasons[n] for n in user["selected"] if n in reasons}
 
 
-# --- plan settings --------------------------------------------------------------------------
+def selected_on(host):
+    names = set()
+    for u in host["users"]:
+        names.update(u["selected"])
+    return names
 
 
-def option_parts(key):
-    """An option key is a dotted string, or the JSON list of its parts when a part has a dot."""
-    if key.startswith("["):
-        return json.loads(key)
-    return key.split(".")
+def facts(elements):
+    """The calls some rule assumes: the platform facts a machine leads to."""
+    return {a for e in elements.values() for a in e.get("assumptions", [])}
 
 
-def settings(value):
-    """Normalizes element settings to [(parts, value)], in a stable order.
-
-    The plan gives either a list of {"path": [...], "value": v} or an attrset of option keys."""
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return [(list(s["path"]), s["value"]) for s in value]
-    return [(option_parts(k), v) for k, v in sorted(value.items())]
-
-
-def host_outputs(plan, name):
-    return (plan.get("elements") or {}).get(name) or {}
-
-
-def user_outputs(plan, user, name):
-    return (((plan.get("users") or {}).get(user) or {}).get("elements") or {}).get(name) or {}
+def settings(rows):
+    return [(list(s["path"]), s["value"]) for s in rows or []]
 
 
 def option_names(plan, host, name):
-    """The options an element sets on a host, as class:dotted.path, for every user."""
-    planned = ((plan.get("graph") or {}).get(name) or {}).get("options")
-    if planned is not None:
-        return planned
+    """The options a call's modules and requirements set on a host, as class:dotted.path, for every user."""
     found = set()
-    outs = [host_outputs(plan, name)] + [user_outputs(plan, u["name"], name) for u in host["users"]]
+    outs = [(plan.get("elements") or {}).get(name) or {}]
+    outs += [(((plan.get("users") or {}).get(u["name"]) or {}).get("elements") or {}).get(name) or {}
+             for u in host["users"]]
     for out in outs:
         for cls in ("home", "nixos"):
             for parts, _ in settings(out.get(cls)):
@@ -114,14 +101,19 @@ def option_names(plan, host, name):
 # --- why and explain ------------------------------------------------------------------------
 
 
+def location(elements, name):
+    """Where the rule of a call is written, as file:line:column."""
+    return (elements.get(name) or {}).get("location") or "?"
+
+
 def why(elements, hosts, plan, host_name, user_name, name):
     host = hosts[host_name]
     user = next((u for u in host["users"] if u["name"] == user_name), None)
     if user is None:
         raise Failure(f'host {host_name} has no user "{user_name}"')
-    reasons = user_reasons(elements, host, plan, user)
+    reasons = user_reasons(elements, host, user)
     if name not in reasons:
-        return f"{name} is not true for {user_name} on {host_name}\n"
+        return f"{name} is not selected for {user_name} on {host_name}\n"
     lines = []
 
     def show(n, indent):
@@ -141,60 +133,25 @@ def why(elements, hosts, plan, host_name, user_name, name):
     return "\n".join(lines) + "\n"
 
 
-def location(elements, name):
-    """Where the rule of a call is written, as file:line:column."""
-    return (elements.get(name) or {}).get("location") or "?"
-
-
-def generated(elements, host, plan=None):
-    names = set()
-    for u in host["users"]:
-        names.update(user_reasons(elements, host, plan, u))
-    return names
-
-
-def writes_of(elements, plan, name):
-    """The elements name writes into: the plan's writes on the host, else every element parameter of writes."""
-    planned = ((plan.get("graph") or {}).get(name) or {}).get("writes")
-    return planned if planned is not None else elements[name]["writes"]
-
-
-def reads_of(elements, plan, name):
-    """The elements name reads: the parameters of its functions, without the write targets of writes."""
-    e = elements[name]
-    written = set(writes_of(elements, plan, name))
-    return [r for r in e["reads"] if r in e.get("readParams", e["reads"]) or r not in written]
-
-
 def explain(elements, hosts, plan, host_name, name):
     if name not in elements:
         raise Failure(f'unknown element "{name}"')
     host = hosts[host_name]
     e = elements[name]
-    read_by, written_by, required_by, needed_by = [], [], [], []
-    for other in sorted(elements):
-        o = elements[other]
-        if name in reads_of(elements, plan, other):
-            read_by.append(other)
-        if name in writes_of(elements, plan, other):
-            written_by.append(other)
-        if name in o["requires"]:
-            required_by.append(other)
-        if name in o["needs"]:
-            needed_by.append(other)
-    is_generated = name in generated(elements, host, plan)
+    on_host = selected_on(host)
+    required_by = sorted(o for o in on_host if name in elements.get(o, {}).get("requires", []))
+    assumed_by = sorted(o for o in on_host if name in elements.get(o, {}).get("assumptions", []))
+    is_selected = name in on_host
     lines = [
-        f"{name} ({e['file'] or e['location']})",
-        f"  rule at:        {e['location'] or ''}",
-        f"  generated on {host_name}: {'true' if is_generated else 'false'}",
-        f"  read by:        {', '.join(read_by)}",
-        f"  written by:     {', '.join(written_by)}",
+        f"{name} ({', '.join(e['unsafe']) or e['location']})",
+        f"  rule at:        {e['location']}",
+        f"  selected on {host_name}: {'true' if is_selected else 'false'}",
+        f"  requires:       {', '.join(e['requires'])}",
         f"  required by:    {', '.join(required_by)}",
-        f"  needed by:      {', '.join(needed_by)}",
-        f"  needs:          {', '.join(e['needs'])}",
+        f"  assumes:        {', '.join(e['assumptions'])}",
+        f"  assumed by:     {', '.join(assumed_by)}",
     ]
-    if is_generated and not e["virtual"]:
-        lines.append(f"  writes to:      {', '.join(writes_of(elements, plan, name))}")
+    if is_selected:
         lines.append(f"  sets options:   {', '.join(option_names(plan, host, name))}")
     return "\n".join(lines) + "\n"
 
@@ -206,7 +163,7 @@ NIX_PATH = re.compile(r"(?<![\w/.\"])((?:\.\./|\./)+[A-Za-z0-9_.+-]+(?:/[A-Za-z0
 
 
 def repo_paths(file, source):
-    """The repo paths an element file names: quoted repo-relative strings and Nix path literals."""
+    """The repo paths a file names: quoted repo-relative strings and Nix path literals."""
     found = set(QUOTED_PATH.findall(source))
     base = posixpath.dirname(file)
     for literal in NIX_PATH.findall(source):
@@ -216,71 +173,54 @@ def repo_paths(file, source):
     return found
 
 
-def leads_to_role(elements):
-    """The elements whose judgment can make a role element true: the role elements and the
-    elements that reference one of them."""
-    leads = {n for n, e in elements.items() if e["role"]}
-    changed = True
-    while changed:
-        changed = False
-        for n, e in elements.items():
-            if n in leads:
-                continue
-            if leads.intersection(e["requires"]) or leads.intersection(e["reads"]) or leads.intersection(e["writes"]):
-                leads.add(n)
-                changed = True
-    return leads
+def names(path, referenced):
+    """Whether path is one of the referenced repo paths or lies below one of them."""
+    return any(path == r or path.startswith(r + "/") for r in referenced)
 
 
-def affected(elements, sources, paths, host_files):
-    """Maps changed repo paths to the elements whose checks must run: each changed element, the
-    elements that read it and the elements it writes into.
+def affected(elements, sources, paths, shared_files):
+    """Maps changed repo paths to the calls whose modules can change: the calls whose unsafe files are a
+    changed file or reach it through the files they name.
 
-    The checks of other elements cannot change, because an element's output depends only on what
-    it reads and what is written into it (rule B in docs/architecture/purpose-config.md).
-    sources maps an element to (file, text) for the elements that have a file; host_files are the
-    files that declare the hosts."""
-    seeds = set()
+    A module can read any option of its configuration, so every call of a host that selects one of them
+    can see the change; affected_hosts returns those hosts. sources maps a repo file to its text, for the
+    files the unsafe files can reach; shared_files are the host files, the owner's values and the adapter,
+    whose values reach every module."""
+    reaches = {}
+
+    def reached(file, seen):
+        if file in reaches:
+            return reaches[file]
+        seen = seen | {file}
+        out = {file}
+        text = sources.get(file)
+        if text is not None:
+            for r in repo_paths(file, text):
+                for f in sources:
+                    if f not in seen and (f == r or f.startswith(r + "/")):
+                        out |= reached(f, seen)
+                out.add(r)
+        reaches[file] = out
+        return out
+
+    found = set()
     for p in paths:
         p = posixpath.normpath(p.replace(os.sep, "/"))
         if p.startswith("docs/") or (p.endswith(".md") and not p.startswith("props/")):
             continue
-        # A DSL file can change any rule, and through it every plan.
-        if p.endswith(".dsl"):
+        # A DSL file can change any rule, and through it every plan and every host's selections.
+        if p.endswith(".dsl") or p in shared_files or p.startswith("lib/"):
             return [ALL]
-        # An element's file is the one its rule names with unsafe, whatever the file's name.
-        owners = [n for n, e in elements.items() if e["file"] == p]
-        if owners:
-            seeds.update(owners)
-        elif p in host_files:
-            seeds.update(HOST_FACTS)
-        elif p == "hosts/owner.nix":
-            seeds.add("owner")
-        else:
-            users = sorted(n for n, (file, text) in sources.items()
-                           if any(p == r or p.startswith(r + "/") for r in repo_paths(file, text)))
-            if not users:
-                return [ALL]
-            seeds.update(users)
-    # A changed element can change the judgment of a role element on another host, which the
-    # readers of roles then see.
-    if seeds & leads_to_role(elements):
-        seeds.add("roles")
-    out = set(seeds)
-    for s in seeds:
-        out.update(elements.get(s, {}).get("writes", []))
-        out.update(n for n, e in elements.items() if s in e["reads"])
-    return sorted(out)
+        owners = {n for n, e in elements.items() if any(names(p, reached(f, frozenset())) for f in e["unsafe"])}
+        if not owners:
+            return [ALL]
+        found |= owners
+    return sorted(found)
 
 
-def affected_hosts(elements, hosts, names):
-    """The hosts where one of names is true for some user. Only these hosts can evaluate differently."""
-    found = []
-    for h, host in hosts.items():
-        selected = generated(elements, host)
-        if any(n == ALL or n in HOST_FACTS or n in selected for n in names):
-            found.append(h)
-    return found
+def affected_hosts(hosts, names_):
+    """The hosts where some user selects one of names. Only these hosts can evaluate differently."""
+    return [h for h, host in hosts.items() if ALL in names_ or selected_on(host) & set(names_)]
 
 
 # --- graph ----------------------------------------------------------------------------------
@@ -347,47 +287,42 @@ def display(v):
 
 def graph_settings(out, cls):
     result = [{"path": "import", "value": display(m)} for m in out.get(cls + "_imports") or []]
-    result += [{"path": option_path(parts), "value": display(v)} for parts, v in settings(out.get(cls))]
+    result += [{"path": option_path(list(s["path"])), "value": display(s["value"]), "file": s.get("file")}
+               for s in out.get(cls) or []]
     return result
 
 
-def graph_role(element, reason):
+def graph_role(name, reason, assumed):
     if reason.get("axiom") == "purposes":
         return "purpose"
     if reason.get("axiom") == "machine":
         return "machine"
-    if element["kind"] == "machine_fact":
+    if name in assumed:
         return "fact"
     return ""
 
 
-def shown(elements, name):
-    return name in elements and not elements[name]["virtual"]
-
-
 def graph_hosts(elements, hosts, plans):
-    """Per host: the NixOS settings once per host and, per user, the user's elements and edges."""
+    """Per host: the NixOS settings once per host and, per user, the user's calls and the calls they require."""
+    assumed = facts(elements)
     out = []
     for h, host in hosts.items():
         plan = plans[h]
         nixos = {}
         for name in sorted(plan.get("elements") or {}):
-            s = graph_settings(host_outputs(plan, name), "nixos")
+            s = graph_settings(plan["elements"][name], "nixos")
             if s:
                 nixos[name] = s
         users = []
         for u in host["users"]:
-            reasons = user_reasons(elements, host, plan, u)
+            reasons = user_reasons(elements, host, u)
+            homes = ((plan.get("users") or {}).get(u["name"]) or {}).get("elements") or {}
             nodes, edges = [], []
             for name in sorted(reasons):
-                if not shown(elements, name):
-                    continue
-                e = elements[name]
-                nodes.append({"id": name, "role": graph_role(e, reasons[name]),
-                              "home": graph_settings(user_outputs(plan, u["name"], name), "home")})
-                for kind, targets in (("requires", e["requires"]), ("reads", reads_of(elements, plan, name)),
-                                      ("writes", writes_of(elements, plan, name))):
-                    edges += [{"from": name, "to": t, "kind": kind} for t in targets if shown(elements, t)]
+                nodes.append({"id": name, "role": graph_role(name, reasons[name], assumed),
+                              "home": graph_settings(homes.get(name) or {}, "home")})
+                edges += [{"from": name, "to": t, "kind": "requires"} for t in elements[name]["requires"]
+                          if t in reasons]
             users.append({"name": u["name"], "nodes": nodes, "edges": edges})
         out.append({"name": h, "system": host["system"], "file": host["file"], "nixos": nixos, "users": users})
     return out
@@ -399,10 +334,10 @@ def graph_options(elements, hosts, plans):
         seen, result = set(), []
         for out in outs:
             for parts, _ in settings(out.get(cls)):
-                display = option_path(parts)
-                if display not in seen:
-                    seen.add(display)
-                    result.append({"display": display, "parts": parts})
+                shown_path = option_path(parts)
+                if shown_path not in seen:
+                    seen.add(shown_path)
+                    result.append({"display": shown_path, "parts": parts})
         return result
 
     result = {}
@@ -410,10 +345,11 @@ def graph_options(elements, hosts, plans):
         plan = plans[h]
         users = {}
         for u in host["users"]:
-            names = [n for n in sorted(user_reasons(elements, host, plan, u)) if shown(elements, n)]
-            users[u["name"]] = distinct([user_outputs(plan, u["name"], n) for n in names], "home")
+            homes = ((plan.get("users") or {}).get(u["name"]) or {}).get("elements") or {}
+            users[u["name"]] = distinct([homes.get(n) or {} for n in sorted(u["selected"])], "home")
         result[h] = {
-            "nixos": distinct([host_outputs(plan, n) for n in sorted(plan.get("elements") or {})], "nixos"),
+            "nixos": distinct([(plan.get("elements") or {})[n] for n in sorted(plan.get("elements") or {})],
+                              "nixos"),
             "users": users,
         }
     return result
@@ -437,7 +373,7 @@ def declaring_sources(final):
 
 
 def config_sources(repo, files):
-    """The text of the host declarations, the DSL files and the component files, by repo path."""
+    """The text of the host declarations, the DSL files and the unsafe files, by repo path."""
     return {f: Path(repo, f).read_text() for f in files if Path(repo, f).is_file()}
 
 
@@ -467,18 +403,24 @@ def nix_string(value):
 
 
 def diagnostics(repo, plans=()):
-    names = " ".join(nix_string(h) for h in plans)
+    names_ = " ".join(nix_string(h) for h in plans)
     return nix_eval(f"import {nix_string(str(HERE / 'diagnostics.nix'))} "
-                    f"{{ repo = {nix_string(str(repo))}; plans = [ {names} ]; }}")
+                    f"{{ repo = {nix_string(str(repo))}; plans = [ {names_} ]; }}")
 
 
-def element_sources(repo, elements):
-    sources = {}
-    for name, e in elements.items():
-        file = e["file"]
-        if file and Path(repo, file).is_file():
-            sources[name] = (file, Path(repo, file).read_text())
-    return sources
+def repo_sources(repo, files):
+    """The text of the repository files below the directories that hold unsafe files."""
+    roots = {posixpath.dirname(f) for f in files}
+    found = {}
+    for r in roots:
+        for path in Path(repo, r).rglob("*"):
+            if path.is_file() and path.suffix in (".nix", ".sh", ".py", ".lua", ".kdl", ".qml", ".js", ".json",
+                                                  ".conf", ".toml", ".yaml", ".md"):
+                try:
+                    found[str(path.relative_to(repo))] = path.read_text()
+                except (OSError, UnicodeDecodeError):
+                    pass
+    return found
 
 
 def run(repo, args):
@@ -489,8 +431,10 @@ def run(repo, args):
     if command == "affected" and rest:
         data = diagnostics(repo)
         elements, hosts = data["elements"], data["hosts"]
-        names = affected(elements, element_sources(repo, elements), rest, {h["file"] for h in hosts.values()})
-        print(json.dumps({"elements": names, "hosts": affected_hosts(elements, hosts, names)}, separators=(",", ":")))
+        unsafe = sorted({f for e in elements.values() for f in e["unsafe"]})
+        shared = {h["file"] for h in hosts.values()} | {"hosts/owner.nix"}
+        found = affected(elements, repo_sources(repo, unsafe), rest, shared)
+        print(json.dumps({"elements": found, "hosts": affected_hosts(hosts, found)}, separators=(",", ":")))
         return
     if command in ("why", "explain") and len(rest) == {"why": 3, "explain": 2}[command]:
         hosts = diagnostics(repo)["hosts"]
@@ -499,16 +443,16 @@ def run(repo, args):
         data = diagnostics(repo, [rest[0]])
         plan = data["plans"][rest[0]]
         if command == "why":
-            sys.stdout.write(why(data["elements"], hosts, plan, *rest))
+            sys.stdout.write(why(data["elements"], data["hosts"], plan, *rest))
         else:
-            sys.stdout.write(explain(data["elements"], hosts, plan, *rest))
+            sys.stdout.write(explain(data["elements"], data["hosts"], plan, *rest))
         return
     if (command == "graph" and len(rest) == 1) or (command == "graph-options" and not rest):
         hosts = diagnostics(repo)["hosts"]
         data = diagnostics(repo, sorted(hosts))
         elements = data["elements"]
-        graph = graph_hosts(elements, hosts, data["plans"])
-        options = graph_options(elements, hosts, data["plans"])
+        graph = graph_hosts(elements, data["hosts"], data["plans"])
+        options = graph_options(elements, data["hosts"], data["plans"])
         if command == "graph-options":
             print(json.dumps(options))
             return
@@ -518,8 +462,8 @@ def run(repo, args):
             final = nix_eval(f"import {nix_string(str(HERE / 'final-values.nix'))} {{ "
                              f"flakeRef = {nix_string('git+file://' + str(repo))}; "
                              f"optionsFile = {nix_string(str(options_file))}; }}")
-        files = {n: e["file"] for n, e in elements.items() if e["file"]}
-        locations = {n: e["location"] for n, e in elements.items() if e["location"]}
+        files = {n: e["unsafe"][0] for n, e in elements.items() if e["unsafe"]}
+        locations = {n: e["location"] for n, e in elements.items()}
         page = render_graph(graph, final, config_sources(repo, data["files"]), declaring_sources(final), files,
                             locations)
         Path(rest[0]).write_text(page)

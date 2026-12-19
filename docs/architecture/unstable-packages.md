@@ -30,7 +30,7 @@ Claude Code、Codex、Antigravity CLI（agy）は、サーバーの更新に追�
 
 Codex のビルド済みバイナリを使うため、llm-agents の nixpkgs を `follows` で差し替えず、上流の `packages.${system}` を直接使う。依存関係まで上流と同じ固定に保つことで、各 OS・CPU 向けのキャッシュとストアパスが一致する。代わりに、上流用の nixpkgs の評価と依存が増える。Claude Code にプラグイン用の Node.js を追加する [ラッパー](../../overlays/claude-code-node.nix) は、このパッケージの外側に重ねる。
 
-[llm_agents コンポーネント](../../props/agents/llm_agents.nix) は、AI ツールを選んだホストとユーザーに Numtide のキャッシュを設定する。[共通モジュール](../../props/agents/llm-agents-cache.nix) が、固定した上流ソースの `nixConfig` から URL と署名鍵を読む。AI ツールを選ばない環境には追加しない。NixOS では daemon に、Home Manager 単独ではユーザーの Nix 設定に反映する。管理者が別に運用する daemon を使う場合は、そちらにもキャッシュの利用許可が必要になる。
+[llm_agents コンポーネント](../../props/agents/llm_agents.home.nix) は、AI ツールを選んだホストとユーザーに Numtide のキャッシュを設定する。[共通モジュール](../../props/agents/llm-agents-cache.nix) が、固定した上流ソースの `nixConfig` から URL と署名鍵を読む。AI ツールを選ばない環境には追加しない。NixOS では daemon に、Home Manager 単独ではユーザーの Nix 設定に反映する。管理者が別に運用する daemon を使う場合は、そちらにもキャッシュの利用許可が必要になる。
 
 Codex は上流でソースからビルドされる。対応するキャッシュがあれば完成品を取得し、なければビルドが必要になる。非力な端末からのビルドは、既存の [リモートビルド](remote-build.md) の設定に従う。
 

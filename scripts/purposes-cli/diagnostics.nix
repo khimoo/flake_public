@@ -1,11 +1,12 @@
 # Exports what the purposes CLI reads, as JSON-safe data.
-#   elements: static metadata of every ground call of the props and every component
-#   hosts:    per host: its declaration file and the values that select its components
+#   elements: every call some user's plan selects: where its rule is written, the calls it requires, the
+#             assumptions it makes, the unsafe files it names and the requirements it declares
+#   hosts:    per host: its declaration file, system, machine, and each user's purposes and selected calls
 #   files:    the repository files the host declarations and the props consist of
-#   plans:    per requested host: the static plan (selections and reasons) and, for a NixOS host
-#             of the flake, the settings each component returns there
-# The settings come from the same component functions the modules call, run with the module
-# arguments of the evaluated host, so the diagnostics keep no copy of the configuration.
+#   plans:    per requested NixOS host of the flake: what each selected call's unsafe modules define there
+# The settings come from the modules the host imports, called with the module arguments of the evaluated
+# host, so the diagnostics keep no copy of the configuration. The plans are compiled with the package set
+# of this machine, so no host's system needs a builder.
 {
   repo,
   plans ? [ ],
@@ -16,84 +17,49 @@ let
   inherit (flake) inputs;
   pkgs = inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
   inherit (pkgs) lib;
-  names = import (root + "/lib/purpose-names.nix");
   configurations = import (root + "/lib/configurations.nix") { inherit inputs; };
-  purposes = configurations.purposesFor pkgs;
-  inherit (purposes) declarations;
-  configs = lib.mapAttrs (name: _: purposes.configOf name) declarations;
+  inherit (configurations) declarations callText relative;
+  compiled = configurations.plansWith pkgs;
   show = import ./show.nix lib {
     maxDepth = 64;
     maxAttrs = 100000;
   };
 
-  # Kind, needs, role and parameters do not depend on the module arguments of the file.
-  shapeOf =
-    raw:
-    if builtins.isFunction raw then
-      raw (lib.mapAttrs (_: _: null) (builtins.functionArgs raw))
-    else
-      raw;
-  params =
-    e: field:
-    if e ? ${field} then
-      lib.subtractLists names.injected (builtins.attrNames (builtins.functionArgs e.${field}))
-    else
-      [ ];
+  nodesOf = plan: if plan == null then [ ] else plan.report.nodes;
+  allNodes = lib.concatMap (p: lib.concatMap nodesOf (builtins.attrValues p.users)) (
+    builtins.attrValues compiled
+  );
+  at = l: "${relative l.file}:${toString l.line}:${toString l.column}";
+  elements = builtins.listToAttrs (
+    map (
+      n:
+      lib.nameValuePair (callText n.call) {
+        location = at n.location;
+        requires = map callText n.calls;
+        assumptions = n.direct.assumptions;
+        unsafe = map relative n.direct.unsafe;
+        facts = map (f: {
+          inherit (f) op value;
+          path = lib.splitString "." f.path;
+        }) n.direct.facts;
+      }
+    ) allNodes
+  );
 
-  component =
-    config: name: node:
-    let
-      e = if config.definitions ? ${name} then shapeOf config.definitions.${name} else { };
-      readParams = lib.unique (lib.concatMap (params e) ([ "public" ] ++ names.settings));
-      writeParams = params e "writes";
-    in
-    {
-      file = config.sources.${name} or null;
-      inherit (node) location;
-      kind = e.kind or "";
-      virtual = false;
-      role = e.role or false;
-      needs = e.needs or [ ];
-      requires = node.calls;
-      # Nix cannot tell which parameters a function body reads, or which parameters of writes
-      # are targets, so every parameter counts as read and every component parameter of writes as written.
-      reads = lib.unique (lib.sort lib.lessThan (readParams ++ writeParams));
-      inherit readParams;
-      writes = lib.sort lib.lessThan (lib.subtractLists names.virtual writeParams);
-    };
-  virtual = lib.genAttrs names.virtual (name: {
-    file = null;
-    location = null;
-    kind = "";
-    virtual = true;
-    role = false;
-    needs = [ ];
-    requires = [ ];
-    reads = [ ];
-    readParams = [ ];
-    writes = [ ];
-  });
-  # Hosts that list the same props share one config, and a call means the same rule in each.
-  elements = lib.foldl' (
-    acc: config: acc // lib.mapAttrs (component config) config.nodes
-  ) { } (builtins.attrValues configs);
-
-  hosts = lib.mapAttrs (_: d: {
+  hosts = lib.mapAttrs (name: d: {
     inherit (d) file;
-    system = d.record.system or null;
+    inherit (d.record) system;
     machine = d.record.machine or "";
     users = map (u: {
-      name = u.name or null;
-      purposes = u.purposes or [ ];
-    }) (d.record.users or [ ]);
+      inherit (u) name purposes;
+      selected = map (n: callText n.call) (nodesOf compiled.${name}.users.${u.name});
+    }) d.record.users;
   }) declarations;
   files = lib.unique (
     lib.sort lib.lessThan (
       [ "hosts/owner.nix" ]
-      ++ lib.concatMap (name: [ declarations.${name}.file ] ++ configs.${name}.dslFiles) (
-        builtins.attrNames declarations
-      )
-      ++ lib.concatMap (config: builtins.attrValues config.sources) (builtins.attrValues configs)
+      ++ map (d: d.file) (builtins.attrValues declarations)
+      ++ lib.concatMap (n: [ (relative n.location.file) ] ++ map relative n.direct.unsafe) allNodes
     )
   );
 
@@ -101,7 +67,11 @@ let
   # priorities. imports are kept apart.
   rows =
     prefix: v:
-    if builtins.isAttrs v && v ? _type then
+    # Empty definitions have no option path. Looking up [] would serialize the entire configuration.
+    # Assertion messages can refer to values that exist only when the assertion fails.
+    if (prefix == [ ] && v == { }) || prefix == [ "assertions" ] then
+      [ ]
+    else if builtins.isAttrs v && v ? _type then
       if v._type == "merge" then
         lib.concatMap (rows prefix) v.contents
       else if
@@ -130,119 +100,144 @@ let
           value = v;
         }
       ];
-  settingsOf =
-    class: m:
+  # What one module file defines, called with the arguments of the evaluated configuration.
+  defined =
+    available: file:
     let
-      settings = removeAttrs m [ "imports" ];
+      f = import (root + "/${file}");
+      m =
+        if builtins.isFunction f then
+          f (builtins.intersectAttrs (builtins.functionArgs f) available)
+        else
+          f;
+      settings =
+        if m ? config || m ? options then
+          m.config or { }
+        else
+          removeAttrs m [
+            "imports"
+            "_file"
+            "key"
+          ];
     in
     {
-      # A component that only imports modules has no rows.
-      ${class} = if settings == { } then [ ] else rows [ ] settings;
-      "${class}_imports" = m.imports or [ ];
+      rows = map (r: r // { inherit file; }) (rows [ ] settings);
+      imports = m.imports or [ ];
+    };
+  argsOf =
+    configuration:
+    {
+      lib = configuration._module.specialArgs.lib or configuration._module.args.pkgs.lib;
+    }
+    // configuration._module.args
+    // configuration._module.specialArgs
+    // {
+      inherit (configuration) config options;
     };
   joined =
-    a: b:
-    lib.zipAttrsWith (_: lib.concatLists) [
-      a
-      b
-    ];
+    lib.foldl'
+      (acc: x: {
+        rows = acc.rows ++ x.rows;
+        imports = acc.imports ++ x.imports;
+      })
+      {
+        rows = [ ];
+        imports = [ ];
+      };
+  scope = suffix: file: lib.hasSuffix suffix file;
+  facts =
+    class: element:
+    map (f: f // { path = lib.tail f.path; }) (
+      builtins.filter (f: builtins.head f.path == class) elements.${element}.facts
+    );
 
   planFor =
     name:
     let
-      plan = purposes.planHost name;
-      modules = purposes.modules name;
-      facts =
-        class: element:
-        map (fact: {
-          path = lib.tail (lib.splitString "." fact.path);
-          inherit (fact) op value;
-        }) (builtins.filter (fact: lib.hasPrefix "${class}." fact.path) configs.${name}.nodes.${element}.facts);
       host = flake.nixosConfigurations.${name} or null;
-      nixosOutputs =
-        if host == null then
-          { }
-        else
-          modules.outputs.nixos {
-            inherit (host) config;
-            inherit (host) pkgs;
-            lib = host.pkgs.lib;
-            inherit inputs;
-          };
-      homeOutputs =
+      plan = configurations.hostPlan name builtins.currentSystem;
+      users = hosts.${name}.users;
+      hostArgs = argsOf host;
+      homeArgs =
         user:
         let
           hm = host.options.home-manager.users.valueMeta.attrs.${user}.configuration or null;
         in
-        if hm == null then
-          { }
-        else
-          modules.outputs.homes.${user} {
-            inherit (hm) config;
-            inherit (hm._module.args) pkgs;
-            inherit (hm._module.specialArgs) lib;
-            inherit inputs;
-          };
-      nixosSettings = lib.mapAttrs (
-        _: out:
-        lib.foldl' joined { } (
-          lib.optional (out ? host) (settingsOf "nixos" out.host)
-          ++ map (settingsOf "nixos") (builtins.attrValues (out.users or { }))
-        )
-      ) nixosOutputs;
-      elements = lib.genAttrs plan.selected (
+        if hm == null then null else argsOf hm // { user = plan.users.${user}; };
+      selected = lib.unique (lib.concatMap (u: u.selected) users);
+      nixosOf =
         element:
-        joined (nixosSettings.${element} or { }) {
-          nixos = facts "nixos" element;
-        }
-      );
-      users = lib.mapAttrs (
-        user: u:
+        joined (
+          map (defined hostArgs) (builtins.filter (scope ".nixos.nix") elements.${element}.unsafe)
+          ++ lib.concatMap (
+            u:
+            lib.optionals (builtins.elem element u.selected) (
+              map (defined (hostArgs // { user = plan.users.${u.name}; })) (
+                builtins.filter (scope ".user.nix") elements.${element}.unsafe
+              )
+            )
+          ) users
+        );
+      homeOf =
+        user: element:
         let
-          homes = homeOutputs user;
+          available = homeArgs user;
         in
-        {
-          inherit (u) purposes reasons;
-          generated = u.selected;
-          elements = lib.genAttrs u.selected (
-            element:
-            joined (lib.optionalAttrs (homes ? ${element}) (settingsOf "home" homes.${element})) {
-              home = facts "home" element;
-            }
-          );
-        }
-      ) plan.users;
-      optionsOf =
-        out:
-        lib.concatMap (class: map (s: "${class}:${lib.concatStringsSep "." s.path}") (out.${class} or [ ]))
-          [
-            "home"
-            "nixos"
-          ];
+        if available == null then
+          {
+            rows = [ ];
+            imports = [ ];
+          }
+        else
+          joined (map (defined available) (builtins.filter (scope ".home.nix") elements.${element}.unsafe));
     in
     {
-      inherit (plan) host system machine;
-      generated = plan.selected;
-      inherit elements users;
-      graph = lib.genAttrs plan.selected (element: {
-        options = lib.unique (
-          lib.sort lib.lessThan (
-            optionsOf elements.${element}
-            ++ lib.concatMap (u: optionsOf u.elements.${element} or { }) (builtins.attrValues users)
-          )
-        );
-      });
+      inherit name;
+      inherit (hosts.${name}) system machine;
+      elements = lib.genAttrs selected (
+        element:
+        let
+          out =
+            if host == null then
+              {
+                rows = [ ];
+                imports = [ ];
+              }
+            else
+              nixosOf element;
+        in
+        {
+          nixos = out.rows ++ facts "nixos" element;
+          nixos_imports = out.imports;
+        }
+      );
+      users = lib.listToAttrs (
+        map (
+          u:
+          lib.nameValuePair u.name {
+            elements = lib.genAttrs u.selected (
+              element:
+              let
+                out = homeOf u.name element;
+              in
+              {
+                home = out.rows ++ facts "home" element;
+                home_imports = out.imports;
+              }
+            );
+          }
+        ) users
+      );
     };
 in
 {
-  elements = elements // virtual;
-  inherit hosts files;
+  inherit elements hosts files;
   plans = lib.genAttrs plans (
     name:
     let
       plan = planFor name;
     in
     # Forcing the plan first lets its rejection reach the user instead of becoming { $error }.
-    builtins.seq plan.generated (show plan)
+    builtins.seq plan.elements (show plan)
   );
 }

@@ -9,11 +9,11 @@ nixos-desktop では、高速な NVMe（`/`、`/nix/store`、`~/sagyo`）と SAT
 各サブボリュームの用途およびマウント設定の定義場所は以下の通りです。
 
 - **`@personal`（マウント先: `/mnt/personal`）**
-  個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。[personal_folders.nix](../../props/system/personal_folders.nix) により、全ユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
+  個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。[personal_folders.nixos.nix](../../props/system/personal_folders.nixos.nix) により、全ユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
 - **`@backup`（マウント先: `/mnt/backup`）**
-  バックアップ用領域です。[machine_nixos_desktop.nix](../../props/machines/machine_nixos_desktop.nix) 内の `mounts` でマウントが定義されています。
+  バックアップ用領域です。[machine_nixos_desktop.nixos.nix](../../props/machines/machine_nixos_desktop.nixos.nix) 内の `mounts` でマウントが定義されています。
 - **`@vm`、`@mimikopi`、`@xsaved`**
-  各コンポーネント（[windows_vm_images.nix](../../props/windows/windows_vm_images.nix)、[mimikopi.nix](../../props/media/mimikopi.nix)、[xsaved_data.nix](../../props/xsaved/xsaved_data.nix)）によってマウントされます。これら 3 つの subvol 名は コンポーネント定義ではなく、ホストのファイル設定ファイルで指定します。
+  各コンポーネント（[windows_vm_images.nixos.nix](../../props/windows/windows_vm_images.nixos.nix)、[mimikopi.home.nix](../../props/media/mimikopi.home.nix)、[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)）によってマウントされます。これら 3 つの subvol 名は コンポーネント定義ではなく、ホストのファイル設定ファイルで指定します。
   - `@vm`: `windows_vm_images_subvolume`
   - `@mimikopi`: `mimikopi_data_subvolume`
   - `@xsaved`: ユーザーの `xsaved` の `data_subvolume`
@@ -40,7 +40,7 @@ lsattr -d /var/lib/libvirt/images           # @vm が NOCOW に設定されて�
    sudo umount /mnt/sda
    ```
 
-2. `props/machines/machine_nixos_desktop.nix` の `mounts` に `("@newname", "/path/to/mount", data_opts)` を追記します。
+2. `props/machines/machine_nixos_desktop.nixos.nix` の `mounts` に `("@newname", "/path/to/mount", data_opts)` を追記します。
 3. 設定を反映します。
 
    ```sh

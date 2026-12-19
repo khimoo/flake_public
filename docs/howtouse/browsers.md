@@ -1,7 +1,7 @@
 # ブラウザ（Firefox、Zen、Brave、Chrome）
 
 既定ブラウザとリンクの振り分け: [デフォルトアプリ](../architecture/default-apps.md)
-実装: [browser_common.nix](../../props/browser/browser_common.nix) / [firefox.nix](../../props/browser/firefox.nix) / [zen_browser.nix](../../props/browser/zen_browser.nix) / [brave.nix](../../props/browser/brave.nix) / [google_chrome](../../props/browser/browser.dsl)
+実装: [browser_common.nix](../../props/browser/browser_common.nix) / [firefox.nix](../../props/browser/firefox.nix) / [zen_browser.nix](../../props/browser/zen_browser.nix) / [brave.home.nix](../../props/browser/brave.home.nix) / [google_chrome](../../props/browser/browser.dsl)
 
 `requires` に `web_browsing` を挙げる利用目的（`programming`、`grow_notes`、`web_procedures`、`write_documents`、`work_ss`、`work_fr`）を選んだユーザーには、`web_browsing` を通じて、Firefox、Zen、Brave、Google Chrome が入ります。Firefox と Zen は拡張機能の一覧と pref を Nix で宣言し、履歴などの使いながら増えるデータは同期サービスに任せます（分担は「設計」の節）。Brave には Bitwarden と floccus だけを宣言で入れ（「Brave」の節）、Chrome はパッケージを入れるだけです（「Google Chrome」の節）。無効にするには、`web_browsing` を `requires` に挙げる利用目的をすべて、ユーザーの `purposes` から外します。
 
@@ -55,7 +55,7 @@ Zen のプロファイルは Home Manager が管理する `~/.config/zen/default
 
 ## Brave
 
-拡張機能は [brave.nix](../../props/browser/brave.nix) の `programs.brave.extensions` に、Chrome ウェブストアの拡張機能の ID（ストアのページの URL の末尾）で書きます。Home Manager が ID ごとに `~/.config/BraveSoftware/Brave-Browser/External Extensions/<ID>.json` を置き、Brave が起動時に入れます。Firefox と Zen のポリシーと違って強制ではなく、Brave の拡張機能の画面で削除すると、その拡張機能は起動時に入れ直されなくなります。入れ直すときは、Chrome ウェブストアから手で入れます。
+拡張機能は [brave.home.nix](../../props/browser/brave.home.nix) の `programs.brave.extensions` に、Chrome ウェブストアの拡張機能の ID（ストアのページの URL の末尾）で書きます。Home Manager が ID ごとに `~/.config/BraveSoftware/Brave-Browser/External Extensions/<ID>.json` を置き、Brave が起動時に入れます。Firefox と Zen のポリシーと違って強制ではなく、Brave の拡張機能の画面で削除すると、その拡張機能は起動時に入れ直されなくなります。入れ直すときは、Chrome ウェブストアから手で入れます。
 
 Bitwarden へのログインと floccus のプロファイルのインポートは、Firefox や Zen と同じく手で行い、floccus の決まりにも同じく従います。Brave 自身のブックマーク同期は使いません。
 

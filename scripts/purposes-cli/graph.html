@@ -64,8 +64,6 @@ footer b { display: inline-block; width: 20px; margin-right: 4px; vertical-align
   <span><i style="border: 1px dashed var(--muted); border-radius: 0"></i>element が書いた値</span>
   <span><i style="background: var(--panel); border-radius: 0"></i>option の最終値</span>
   <span><b style="border-color: var(--requires)"></b>requires</span>
-  <span><b style="border-color: var(--reads); border-top-style: dashed"></b>参照</span>
-  <span><b style="border-color: var(--writes); border-top-style: dotted"></b>寄与</span>
 </footer>
 <script type="application/json" id="purposes-data">{{DATA}}</script>
 <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.34.4/dist/cytoscape.min.js"></script>
@@ -176,7 +174,7 @@ function addContribution(element, cls, s, scope, optionId) {
   if (!contributions.has(key)) {
     const id = "c" + contributions.size;
     contributions.set(key, id);
-    addNode(id, { kind: "contribution", element, cls, path: s.path, written: s.value, scopes: [] });
+    addNode(id, { kind: "contribution", element, cls, path: s.path, written: s.value, file: s.file, scopes: [] });
     addEdge(elementId(element), id, "sets");
   }
   const id = contributions.get(key);
@@ -397,7 +395,7 @@ function showHelp() {
 
 const sources = all.sources;   // repository path -> text
 const declaring = all.declaring; // store path of a declaring module -> text
-const files = all.files;         // element -> repository path of its implementation
+const files = all.files;         // element -> repository path of its first unsafe file
 const locations = all.locations; // element -> file:line:column of its rule
 
 // showRule shows the DSL file of an element's rule, with the rule's line marked.
@@ -457,7 +455,7 @@ function select(node) {
     showRule(info.name);
     if (path && sources[path] !== undefined) showFile(path, sources[path], []);
   } else if (info.kind === "contribution") {
-    const path = files[info.element];
+    const path = info.file || files[info.element];
     if (path && sources[path] !== undefined) showFile(path, sources[path], writtenLines(sources[path], info.path));
     showRule(info.element);
   } else if (info.value === undefined) {

@@ -2,7 +2,7 @@
 
 > **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](../architecture/xsaved-oci.md)）。
 
-実装: [`publish-cache.sh`](../../scripts/ci/publish-cache.sh) / [スモークテスト](../../scripts/ci/tests/flake-cache-publisher.sh) / [`flake-deploy.py`](../../scripts/ci/flake-deploy.py) / [クライアント単体テスト](../../scripts/ci/tests/flake-deploy.py) / [`deploy_from_cache.nix`](../../props/system/deploy_from_cache.nix)
+実装: [`publish-cache.sh`](../../scripts/ci/publish-cache.sh) / [スモークテスト](../../scripts/ci/tests/flake-cache-publisher.sh) / [`flake-deploy.py`](../../scripts/ci/flake-deploy.py) / [クライアント単体テスト](../../scripts/ci/tests/flake-deploy.py) / [`deploy_from_cache.home.nix`](../../props/system/deploy_from_cache.home.nix)
 
 GitHub の lock 更新・検証は [検証ガイド](./validation.md#github-actions-で依存を更新する) を参照。この手順はビルド済みクロージャの公開までを扱い、既存の [`nixos-gce`](./gce-offload.md) や実機には適用しない。
 

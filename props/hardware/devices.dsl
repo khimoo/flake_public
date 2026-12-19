@@ -1,14 +1,14 @@
 bluetooth <= {
-  unsafe("bluetooth.nix"),
+  unsafe("bluetooth.nixos.nix"),
   nixos.hardware.bluetooth.enable = true,
   nixos.hardware.bluetooth.powerOnBoot = true
 }
 droidcam <= {
-  unsafe("droidcam.nix"),
   nixos.programs.droidcam.enable = true,
-  pkgs.android-tools in nixos.environment.systemPackages
+  pkgs.android-tools in nixos.environment.systemPackages,
+  assume("nixos_system")
 }
-keyd <= { unsafe("keyd.nix") }
+keyd <= { unsafe("keyd.nixos.nix"), assume("nixos_system") }
 printing <= {
   nixos.services.printing.enable = true,
   pkgs.gutenprint in nixos.services.printing.drivers,

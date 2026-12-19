@@ -1,12 +1,11 @@
 tailnet_gate <= {
-  unsafe("tailnet_gate.nix"),
+  unsafe("tailnet_gate.nixos.nix"),
   tailnet_web, tailscale,
   nixos.services.caddy.enable = true,
   nixos.services.caddy.openFirewall = false
 }
-tailnet_web <= { unsafe("tailnet_web.nix") }
+tailnet_web <= { }
 tailscale <= {
-  unsafe("tailscale.nix"),
   nixos.services.tailscale.enable = true,
   nixos.services.tailscale.openFirewall = true
 }

@@ -36,7 +36,7 @@ nixos-desktop / nixos-spin713 のブラウザ ─▶ 手元の Caddy ─▶ nixo
 ## 先に分かった制約
 
 - **今の取り込み処理は、遠くの DB に書くと遅すぎる。** `ingest` は、変わっていないツイートも 1 件ずつ upsert する。desktop から大阪リージョンの公開エンドポイントまでの TCP 接続は約 55 ms だった（実測、4 回とも 54〜57 ms）。55 ms の遅延を足した中継を通して実際の `ingest` を動かすと、500 件で 30 秒、1,000 件で 58 秒かかった。2 回目も同じだった（実測）。時間は件数に比例するので、約 3 万件なら 1 回の `ingest` に約 29 分かかる（推定）。`sync` は `ingest` を 2 回以上呼ぶので、毎時の実行が終わらない。xsaved 本体の変更が前提になる（[xsaved 本体の変更](#xsaved-本体の変更)）。
-- **desktop で OCI 構成を評価するには aarch64-linux の実行環境が要る。** 構成の評価中に、対象ホストの system で DSL を展開する `purpose-plan` を build して実行する。desktop は QEMU 経由でこれを実行し、`nixos-oci` の toplevel まで評価できる。
+- **desktop で OCI 構成を評価するには aarch64-linux の実行環境が要る。** 構成の評価中に、対象ホストの system で DSL を展開する `purposes` を build して実行する。desktop は QEMU 経由でこれを実行し、`nixos-oci` の toplevel まで評価できる。
 - **Oracle に独自のイメージは使えない。** Always Free のテナンシーでは、対象外のイメージからインスタンスを作れない（[文書](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)）。NixOS は Ubuntu から入れ替える。
 - **desktop のディスクに余裕がない。** 空きは NVMe が 29 GB、SATA が 19 GB で、`@xsaved` は今マウントされていない（実測）。`@xsaved` の中身が残っているかは未確認である。
 
@@ -102,8 +102,8 @@ aarch64 の評価とビルド:
 
 | 案 | 利点 | 欠点 |
 |---|---|---|
-| **A. desktop で binfmt エミュレーションを有効にする（推奨）** | 1 行で、評価、`check.sh`、初回のビルドができる | `purpose-plan`（GHC）を QEMU の中でビルドするので遅い。GHC が QEMU で落ちることがある（未確認） |
-| B. `purpose-plan` を常に x86_64 で動かす | エミュレーションが要らない | nixos-oci が自分を評価できず、自動更新ができない。`--build-host` も必須になる |
+| **A. desktop で binfmt エミュレーションを有効にする（推奨）** | 1 行で、評価、`check.sh`、初回のビルドができる | `purposes`（GHC）を QEMU の中でビルドするので遅い。GHC が QEMU で落ちることがある（未確認） |
+| B. `purposes` を常に x86_64 で動かす | エミュレーションが要らない | nixos-oci が自分を評価できず、自動更新ができない。`--build-host` も必須になる |
 | C. nixos-oci を aarch64 のリモートビルダーにする | 速い | 最初の 1 台を作る時点では存在しない。止まると評価もできない |
 
 更新は、nixos-gce と同じ `auto_upgrade` で、nixos-oci が毎日 03:00 に `main` を自分でビルドする。aarch64 ネイティブでビルドでき、`main` に入れる前に desktop の評価で確かめられる。
@@ -216,16 +216,16 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 |---|---|
 | `props/xsaved/xsaved_base.nix` | 新規。ユーザーの `xsaved` の検証、データと checkout の場所、`xsaved-env` の引数を公開値にする。設定は出さない |
 | `props/xsaved/serve_xsaved.nix` | PostgreSQL、門番、読むだけの `xsaved` に絞る。定期実行と GPU のロックを外す。sshd の `ClientAlive*` と、`git push` を受けるための git（`environment.systemPackages`）を足す |
-| `props/xsaved/collect_xsaved.nix` | 新規。`needs = ["nixos_system", "rocm_compute"]`、`collect_xsaved <= { find_home_server }`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
-| `props/xsaved/xsaved_data.nix` | `serve_xsaved` の代わりに `xsaved_base` を読む |
-| `props/xsaved/xsaved_backup.nix` | 秘密を `secrets/xsaved-backup.yaml` から読み、rclone の設定も置く |
-| `props/xsaved/xsaved_web_resident.nix` | `xsaved-update` を外す |
+| `props/xsaved/collect_xsaved.home.nix` | 新規。`needs = ["nixos_system", "rocm_compute"]`、`collect_xsaved <= { find_home_server }`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
+| `props/xsaved/xsaved_data.user.nix` | `serve_xsaved` の代わりに `xsaved_base` を読む |
+| `props/xsaved/xsaved_backup.home.nix` | 秘密を `secrets/xsaved-backup.yaml` から読み、rclone の設定も置く |
+| `props/xsaved/xsaved_web_resident.home.nix` | `xsaved-update` を外す |
 | `config/elements/xsaved_web_socket.nix` | 使うホストがなくなるので消す |
-| `props/personal/secrets.nix` | 寄与値に `file`（既定は `secrets/secrets.yaml`）を足す |
-| `props/system/oracle_cloud_agent.nix` | 新規。nixos-oci だけで選ぶ。NUR のパッケージと systemd のユニット、Compute Instance Monitoring の有効化 |
-| `props/agents/oci_agent.nix` | 変えない。OCI のポリシー（リポジトリの外）に `read metrics in tenancy` を足す |
-| `props/system/emulate_aarch64.nix` | 新規。`boot.binfmt.emulatedSystems = ["aarch64-linux"]` |
-| `props/machines/machine_nixos_oci.nix` | 新規。`machine_nixos_gce` から `x86_64_linux` を除いた形。事実は `linux` と `nixos_system` |
+| `props/personal/secrets.home.nix` | 寄与値に `file`（既定は `secrets/secrets.yaml`）を足す |
+| `props/system/oracle_cloud_agent.nixos.nix` | 新規。nixos-oci だけで選ぶ。NUR のパッケージと systemd のユニット、Compute Instance Monitoring の有効化 |
+| `props/agents/oci_agent.home.nix` | 変えない。OCI のポリシー（リポジトリの外）に `read metrics in tenancy` を足す |
+| `props/system/emulate_aarch64.nixos.nix` | 新規。`boot.binfmt.emulatedSystems = ["aarch64-linux"]` |
+| `props/machines/machine_nixos_oci.nixos.nix` | 新規。`machine_nixos_gce` から `x86_64_linux` を除いた形。事実は `linux` と `nixos_system` |
 
 ホスト:
 

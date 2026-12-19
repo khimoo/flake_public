@@ -1,10 +1,10 @@
 nix_index <= {
-  unsafe("nix_index.nix"),
+  unsafe("nix_index.home.nix"),
   home.programs.nix-index-database.comma.enable = true,
   home.programs.nix-index.symlinkToCacheHome = false
 }
 shell <= {
-  unsafe("shell.nix"),
+  unsafe("shell.home.nix"),
   yazi, nix_index, github_git_protocol,
   pkgs.curl in home.home.packages,
   pkgs.fastfetch in home.home.packages,
@@ -28,7 +28,7 @@ shell <= {
   home.programs.bottom.enable = true
 }
 yazi <= {
-  unsafe("yazi.nix"),
+  unsafe("yazi.home.nix"),
   home.programs.yazi.enable = true,
   home.programs.yazi.enableBashIntegration = true,
   home.programs.yazi.shellWrapperName = "y",

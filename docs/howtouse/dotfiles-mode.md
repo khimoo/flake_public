@@ -41,5 +41,5 @@ dotfiles-mode reset               # 全対象を通常モードへ戻す
 
 - **二段シンボリックリンク**: Home Manager は `~/.config/...` を `~/.local/state/dotfiles-mode/links/<対象>` への固定リンクとして配置し、`dotfiles-mode` と activation（`home.activation.dotfilesMode`）がその先のリンク先（Nix store ↔ checkout）だけを原子的に差し替えます。Home Manager の管理下パスを直接書き換えないため `switch` と衝突せず、コンポーネントを外したときの後片付けも Home Manager 側で行います。Memex のファイルリンクは memex-nix の activation が配置します。
 - **ホスト分岐を持たない**: 全ホストで既定が store モードのため、`nixos-spin713` をリモート更新（`--target-host` / `flake-deploy`）した際も、ローカル checkout の有無や鮮度に依存せず新世代の設定がそのまま有効になります（[構成の境界](../architecture/configuration.md#ホストによる違いを受け持つ場所)）。
-- **対象一覧の自動集約**: 各コンポーネント（`neovim`・`niri_config`・`kitty`・`quickshell_hub_base`・`display_layout`・`memex`）が `writes(dotfiles_mode)` で自分自身を寄与するため、ホストで有効な対象だけが CLI とハブ UI に現れます。Home Manager を使わないユーザー（`mase`）には `dotfiles-mode` が入らず、ハブのセクション自体が非表示になります。
+- **対象一覧の自動集約**: 各コンポーネント（`neovim`・`niri_config`・`kitty`・`quickshell_hub_base`・`display_layout`・`memex`）が `local.dotfiles_mode` で自分自身を寄与するため、ホストで有効な対象だけが CLI とハブ UI に現れます。Home Manager を使わないユーザー（`mase`）には `dotfiles-mode` が入らず、ハブのセクション自体が非表示になります。
 - **未確認事項**: 二段シンボリックリンク越しに Niri・Quickshell のファイル監視による自動リロードが発火するか、および Nix store 配下の設定に対する `lazy.nvim` の `import` 挙動は、実機適用後に確認します。

@@ -1,6 +1,10 @@
 { framework }:
 framework.host {
-  props = [ ../../props ];
+  props = [
+    ../../props
+    ../props
+  ];
+  machine = "machine_test";
   system = "x86_64-linux";
   state_version = "25.11";
   timezone = "Asia/Tokyo";
@@ -15,8 +19,6 @@ framework.host {
         "git_identity"
         "agent_config"
         "etc_nixos_link"
-        "nixos_system"
-        "linux"
       ];
     }
     {
@@ -28,10 +30,7 @@ framework.host {
         "codex_policy"
         "git_identity"
         "agent_config"
-        "x86_64_linux"
         "t3code"
-        "nixos_system"
-        "linux"
       ];
     }
     {
@@ -42,7 +41,6 @@ framework.host {
         "codex_policy"
         "git"
         "private_repos"
-        "nixos_system"
       ];
     }
     {

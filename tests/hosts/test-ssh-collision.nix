@@ -1,6 +1,10 @@
 { framework }:
 framework.host {
-  props = [ ../../props ];
+  props = [
+    ../../props
+    ../props
+  ];
+  machine = "machine_test";
   system = "x86_64-linux";
   users = [
     {
@@ -9,8 +13,6 @@ framework.host {
         "codex_policy"
         "personal_files"
         "agent_config"
-        "nixos_system"
-        "linux"
       ];
       ssh_keys = [
         {

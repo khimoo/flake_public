@@ -3,7 +3,7 @@
 外出先のラップトップ（`nixos-spin713`）から、デスクトップ（`nixos-desktop`）のファイルを sshfs でマウントして編集します。
 デスクトップで動いているエージェントと同じファイルを、手元のエディタとツールで扱えます。
 
-設定: [sshfs_editing.nix](../../props/editor/sshfs/sshfs_editing.nix)、[ng_remote.nix](../../props/editor/ng_remote.nix)、[gui_edit_on_home_server](../../props/editor/editor.dsl)、[tinymist_on_sshfs.nix](../../props/editor/sshfs/tinymist_on_sshfs.nix)、[direnv_on_sshfs.nix](../../props/editor/sshfs/direnv_on_sshfs.nix)。[hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) のユーザーの `purposes` で利用目的 `program_on_home_server`（自分用サーバで作業する）を選ぶと `sshfs_editing` が入り、`gui_edit_on_home_server`（自分用サーバのファイルを ng で編集する）も選ぶと `ng-remote` コマンドが入る（[purpose-config.md](./purpose-config.md)）。無効にするにはユーザーの `purposes` から該当する利用目的を外す。
+設定: [sshfs.dsl](../../props/editor/sshfs/sshfs.dsl)、[ng_remote.home.nix](../../props/editor/ng_remote.home.nix)、[gui_edit_on_home_server](../../props/editor/editor.dsl)、[tinymist_on_sshfs.home.nix](../../props/editor/sshfs/tinymist_on_sshfs.home.nix)、[direnv_on_sshfs.home.nix](../../props/editor/sshfs/direnv_on_sshfs.home.nix)。[hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) のユーザーの `purposes` で利用目的 `program_on_home_server`（自分用サーバで作業する）を選ぶと `sshfs_editing` が入り、`gui_edit_on_home_server`（自分用サーバのファイルを ng で編集する）も選ぶと `ng-remote` コマンドが入る（[purpose-config.md](./purpose-config.md)）。無効にするにはユーザーの `purposes` から該当する利用目的を外す。
 
 ## `ng-remote` で開く
 

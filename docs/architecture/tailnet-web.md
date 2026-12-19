@@ -1,6 +1,6 @@
 # tailnet の端末に自分用サーバの Web UI を届ける
 
-実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nix](../../props/network/tailnet_gate.nix)（サーバの門番）、[tailnet-gate](../../projects/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.nix](../../props/agents/serve_aiboard.nix)、[use_aiboard.nix](../../props/agents/use_aiboard.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.nix](../../props/xsaved/use_xsaved.nix)）
+実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nixos.nix](../../props/network/tailnet_gate.nixos.nix)（サーバの門番）、[tailnet-gate](../../projects/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.home.nix](../../props/agents/serve_aiboard.home.nix)、[use_aiboard.user.nix](../../props/agents/use_aiboard.user.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.user.nix](../../props/xsaved/use_xsaved.user.nix)）
 
 ## 目的
 
@@ -25,7 +25,7 @@
 - **門番**: サーバの Caddy が `http://<名前>:8780` で名前ごとに Web UI を選ぶ。名前の合わない要求（IP で直接来たもの、ほかの名前に向け直されたもの）は `http://:8780` が 403 で返す。
 - **接続元の確認**: 門番は `forward_auth` で `tailnet-gate-auth` に、接続元のアドレス（`{remote_host}`。端末が同じ見出しを送ってきても `header_up` で上書きする）と、通してよい端末の一覧を渡す。`tailnet-gate-auth` は `tailscale whois` で MagicDNS 名の先頭を求め、一覧にあれば 200、なければ 403 を返す。結果は 1 分間覚える。調べられないアドレス（tailnet の外）は通さない。
 - **サーバ自身**: サーバが自分の名前へ接続すると、接続元は tailnet のアドレスとは限らない（`/etc/hosts` の `127.0.0.2 nixos-desktop` など）。接続元がこのマシンのアドレス（ループバックか、bind できるアドレス）なら、このマシン（`--self`）とみなす。LAN からの接続はファイアウォールが門番のポートに届かせないので、ほかの端末がこの扱いになることはない。
-- **通す端末の一覧**: `tailnet_web` が `roles` から、`use_*` を選んだホストの名前を集める。Tailscale の端末名とこのリポジトリのホスト名が同じであることを前提にする。
+- **通す端末の一覧**: `tailnet_web` が `selections` から、`use_*` を選んだホストの名前を集める。Tailscale の端末名とこのリポジトリのホスト名が同じであることを前提にする。
 
 ## 名前とポートを tailnet_web にまとめる
 

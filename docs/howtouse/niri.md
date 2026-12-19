@@ -11,7 +11,7 @@
 
 | キー | 操作 |
 |---|---|
-| `Mod+Return` | 端末（kitty）を開く。開く端末は [terminal_exec.nix](../../props/desktop/terminal_exec.nix) が `xdg-terminal-exec` の設定として決める |
+| `Mod+Return` | 端末（kitty）を開く。開く端末は [terminal_exec.nixos.nix](../../props/desktop/terminal_exec.nixos.nix) が `xdg-terminal-exec` の設定として決める |
 | `Super` 単押し / `Mod+D` | ハブとアプリを置いた[オーバーレイ](overlay.md)を開閉する（安全策として `Mod+D` も併設） |
 | `Mod+H/J/K/L` | モニター内のフォーカスを動かす（左右＝列、上下＝列内ウィンドウ / ワークスペース） |
 | `Mod+Shift+H/J/K/L` | モニター内でウィンドウ・列を動かす（左右＝列の並び替え、上下＝列内移動 / ワークスペース移動） |
@@ -37,7 +37,7 @@
 
 ## 次のログインでウィンドウを復元する
 
-[restore_desktop_session](../../props/desktop/restore_desktop_session.nix) を選んだホストでは、ローカルの Niri にログインすると `niri-session-restore.service` が前回のウィンドウ配置を戻します。
+[restore_desktop_session](../../props/desktop/restore_desktop_session.home.nix) を選んだホストでは、ローカルの Niri にログインすると `niri-session-restore.service` が前回のウィンドウ配置を戻します。
 通常のワークスペースとオーバーレイの両方で、どのモニターのどのワークスペースか、列の順、列の中の縦の順、タブ表示、幅と高さ、フローティングを戻します。
 通常のワークスペースのアプリは、足りない数だけインストール済みの `.desktop` の `Exec=` で起動します。オーバーレイのアプリ、Thunderbird、Discord、Slack、Hub など、ほかの仕組みがログイン時に起動するアプリは起動せず、開いたウィンドウを並べ直すだけです。
 ブラウザーのタブや端末で実行中のコマンドは戻りません。
@@ -53,7 +53,7 @@
 
 [ホームの config.kdl](../../props/desktop/niri/config.kdl) と [Quickshell ハブの QML](../../props/desktop/panels/hub/) は、既定で Nix store を参照します。オーバーレイに置くアプリは [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
 
-XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、2-in-1 画面回転など）は [niri_config.nix](../../props/desktop/niri/niri_config.nix) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
+XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、2-in-1 画面回転など）は [niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
 
 Niri の設定ファイルは Home Manager 側で管理します（`/etc/niri/` のシステム既定は置きません）。別ユーザーで Niri を使う場合は、そのユーザーの Home Manager 構成を有効にします。
 

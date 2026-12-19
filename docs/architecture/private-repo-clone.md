@@ -1,7 +1,7 @@
 # private repo の clone の設計
 
 使い方: [SSH 鍵の配布と private repo の clone](../howtouse/private-repo-clone.md)
-実装: [secrets.nix](../../props/personal/secrets.nix)（秘密の書き出し）、[private_repos.nix](../../props/personal/private_repos.nix)（`clone-repos` と `pull-repos`）
+実装: [secrets.home.nix](../../props/personal/secrets.home.nix)（秘密の書き出し）、[private_repos.nix](../../props/personal/private_repos.nix)（`clone-repos` と `pull-repos`）
 
 ## 復号の種はユーザーが読める age 鍵にし、home-manager で書き出す
 
@@ -27,7 +27,7 @@
 `secrets.yaml` が配るのは GitHub の鍵だけではなく、LAN の鍵や API キーもある。
 clone のコンポーネントは sops も age 鍵も知らず、`~/.ssh/id_github` があるかを実行時に確かめるだけにした。
 
-復号は `secrets.nix` に置く。必要なコンポーネントが `writes` から `secrets` に秘密名・絶対パス・mode を渡す。GitHub の鍵は `private_repos` の公開値を使い、LAN の鍵とユーザー・ホストの `secrets` は `personal_files` が渡す。同じ宛先への同じ宣言は一つにまとめ、内容が異なる宣言は拒否する。
+復号は `secrets.home.nix` に置く。必要なコンポーネントが `local.secrets` に秘密名・絶対パス・mode を渡す。GitHub の鍵は `private_repos` の公開値を使い、LAN の鍵とユーザー・ホストの `secrets` は `personal_files` が渡す。同じ宛先への同じ宣言は一つにまとめ、内容が異なる宣言は拒否する。
 
 ## switch は秘密を宣言どおりに揃える
 

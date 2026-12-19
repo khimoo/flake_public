@@ -13,8 +13,8 @@
 そこで、[ホストの設定](hosts/nixos-oci/default.nix)にはユーザーが選ぶ利用目的を、[props/](props/) にはその目的を実現するのに十分だと考える条件を書きます。[xsaved の定義](props/xsaved/xsaved.dsl)には次の規則があります。
 
 ```text
-xsaved_backup <= { unsafe("xsaved_backup.nix"), failure_notify, secrets, serve_xsaved }
-xsaved_web_resident <= { unsafe("xsaved_web_resident.nix"), failure_notify, serve_xsaved }
+xsaved_backup <= { unsafe("xsaved_backup.home.nix"), failure_notify, secrets, serve_xsaved }
+xsaved_web_resident <= { unsafe("xsaved_web_resident.home.nix"), failure_notify, serve_xsaved }
 ```
 
 右辺の条件がすべてそろえば、左辺の命題を満たすと考えます。構成を作るときは逆向きに、選んだ目的から右辺をたどります。この展開を [purposes](https://github.com/khimoo/purposes) が担当します。
@@ -29,7 +29,7 @@ xsaved_web_resident <= { unsafe("xsaved_web_resident.nix"), failure_notify, serv
 
 purposes は宣言された要求を集め、矛盾を検出します。たとえば `nixos.services.postgresql.enable = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
 
-`unsafe("xsaved_backup.nix")` は、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのファイルを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
+`unsafe("xsaved_backup.home.nix")` は、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのファイルを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
 
 ### どこまでをこのリポジトリで作るか
 
@@ -57,7 +57,7 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 
 同じディレクトリには、命題を実現するものも置きます。`unsafe()` が名指す入口の Nix ファイル、入口が読むスクリプト、設定ファイル、パッケージ定義、その機能だけのテストです。Niri なら、KDL の設定、自動回転のスクリプト、portal の設定と、それぞれのテストが [props/desktop/niri/](props/desktop/niri/) に並びます。機能を調べるときも外すときも、一つのディレクトリを見れば足ります。
 
-`unsafe()` は、構成に入る処理の入口だけを示します。入口は補助のファイルを普通の Nix と同じく相対パスで読み、どの入口からも読まれないファイルは評価されません。そのため、テストを入口の隣に置けます。代わりに、`unsafe()` を書き忘れた入口は評価を止めず、使われないままになります。入口を足したら、対象のホストを評価して確かめます。
+`unsafe()` は、構成に入る処理の入口だけを示します。ホスト共通の設定には `*.nixos.nix`、選んだ人のホームには `*.home.nix`、その人の値を使うシステム設定には `*.user.nix` を使います。一つの規則で複数の入口を選べます。入口は補助のファイルを普通の Nix と同じく相対パスで読み、どの入口からも読まれないファイルは評価されません。そのため、テストを入口の隣に置けます。代わりに、`unsafe()` を書き忘れた入口は評価を止めず、使われないままになります。入口を足したら、対象のホストを評価して確かめます。
 
 二つの機能が同じフォント設定を要求するなら、共有する設定を一つの命題にできます。一方、二つのスクリプトが同じ JSON ライブラリを使う場合は、各プログラムのビルドや実行に必要な依存として管理できます。システムに何を設定するかを知るために、プログラム内部の依存をすべてたどる必要はありません。
 
@@ -77,7 +77,7 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 | [hosts/](hosts/) | ホストごとの `default.nix`（ハードウェアプロファイル、ユーザーごとの利用目的、ホスト固有の値）と生成済みハードウェア設定 |
 | [hosts/owner.nix](hosts/owner.nix) | Git identity、エージェント設定、秘密の配置先など、リポジトリの持ち主の値 |
 | [props/](props/) | 機能ごとのディレクトリ。十分条件を書く DSL ファイル、規則が名指す入口の Nix ファイル、入口が読むスクリプト・設定ファイル・パッケージ定義、その機能だけのテスト（`tests/`） |
-| [lib/](lib/) | すべてのホストの組み立て（`mkSystem` / `mkHome`、DSL の plan を読む処理と計画器） |
+| [lib/](lib/) | すべてのホストの組み立て（`mkSystem` / `mkHome`、purposes の結果を適用先ごとに分ける処理） |
 | [projects/](projects/) | 単独で使える自作ソフトウェア。プロジェクトごとのディレクトリに実装、使い方、テストを置く |
 | [overlays/](overlays/) | nixpkgs のパッケージの差し替えと互換性パッチ |
 | [tests/](tests/) | 一つの機能に属さない検査（ユーザーの分離、DSL とモジュールの境界、文書、プロジェクトの組み合わせ）と、テストの共通部分 |
@@ -115,19 +115,18 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
 ## 新しいホストを追加する
 
 1. `hosts/my-new-host/hardware.nix` に対象機の生成済みハードウェア設定を置く。
-2. `props/machines/machine_my_new_host.nix` を作り、ハードウェアを import する:
+2. `props/machines/machine_my_new_host.nixos.nix` を作り、ハードウェアを import する:
 
    ```nix
    {
-     kind = "machine";
-     nixos = { }: { imports = [ ../../hosts/my-new-host/hardware.nix ]; };
+     imports = [ ../../hosts/my-new-host/hardware.nix ];
    }
    ```
 
    同じディレクトリの [machines.dsl](props/machines/machines.dsl) にハードウェアプロファイルの規則と十分条件を追加し、`unsafe` で上のファイルを名指す。コンポーネントはすべて `props/` の DSL ファイルに規則を持ち、評価は規則が名指すファイルだけを読む。
 
    ```text
-   machine_my_new_host <= { unsafe("machine_my_new_host.nix"), machine_base, nixos_system, systemd_boot, network_manager }
+   machine_my_new_host <= { unsafe("machine_my_new_host.nixos.nix"), machine_base, nixos_system, systemd_boot, network_manager }
    ```
 
 3. `hosts/my-new-host/default.nix` に構成の値、ハードウェアプロファイル、ユーザーごとの利用目的を書く:
@@ -152,9 +151,9 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
    }
    ```
 
-Home Manager だけで管理するホストは `kind = "home"` にし、NixOS の設定を作らないので、ハードウェアプロファイルの規則の右辺 に `nixos_system` を書きません。`home-manager switch --flake .#<構成名>` で適用します。
+Home Manager だけで管理するホストは `kind = "home"` にし、NixOS の設定を作らないので、ハードウェアプロファイルの規則の右辺に `nixos_system` を書きません。`home-manager switch --flake .#<構成名>` で適用します。
 
-`state_version` は初回導入時の値を維持します。マシン間 SSH に参加する場合は、ハードウェアプロファイルの規則の右辺 に `ssh_server` と `connect_ssh` を追加し（`personal_pc` は両方を含みます）、ログインを受け付ける持ち主のアカウントの `purposes` に `personal_files` を入れます。tailnet 越しの接続名（`-ts`）も使うなら、同じ右辺 に `connect_ssh_tailnet` を追加します（`tailscale` も入ります）。
+`state_version` は初回導入時の値を維持します。マシン間 SSH に参加する場合は、ハードウェアプロファイルの規則の右辺に `ssh_server` と `connect_ssh` を追加し（`personal_pc` は両方を含みます）、ログインを受け付ける持ち主のアカウントの `purposes` に `personal_files` を入れます。tailnet 越しの接続名（`-ts`）も使うなら、同じ右辺に `connect_ssh_tailnet` を追加します（`tailscale` も入ります）。
 
 持ち主の値は `hosts/owner.nix` に、ユーザーごとの値はホストのファイルのユーザーの項目に書きます。[ユーザー管理](docs/howtouse/users.md)と [利用目的ごとの設定](docs/howtouse/purpose-config.md)を参照してください。
 
@@ -162,4 +161,4 @@ Home Manager だけで管理するホストは `kind = "home"` にし、NixOS �
 
 ## TODO
 
-- 会社 PC（`nixos-work-wsl`）で、秘密の復号や Git identity を入れる利用目的を選んだとき、設定の生成を止める仕組み。今は止まらない。自宅への接続経路は [isolation.nix](hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止め、x86_64 Linux でしか動かないコンポーネントは `needs` で生成が止まる。
+- 会社 PC（`nixos-work-wsl`）で、秘密の復号や Git identity を入れる利用目的を選んだとき、設定の生成を止める仕組み。今は止まらない。自宅への接続経路は [isolation.nix](hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止め、x86_64 Linux でしか動かないコンポーネントは `assume()` で生成が止まる。

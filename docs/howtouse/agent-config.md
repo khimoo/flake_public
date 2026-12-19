@@ -126,10 +126,10 @@ rm -r ~/.local/state/agent-sync
 ## マシン固有の指示
 
 自分用サーバで作業するホスト（spin713）では、負荷の大きい処理をサーバ側で実行するよう、Claude Code と Codex のシステム層に指示を設定します。
-指示の本文は [agent_offload_notes.nix](../../props/agents/agent_offload_notes.nix) に定義されています。本文内に記載される接続名は、自分用サーバ上で `serve_workspace` を稼働させているユーザー情報から `find_home_server` により動的に導出されます。
+指示の本文は [agent_offload_notes.nixos.nix](../../props/agents/agent_offload_notes.nixos.nix) に定義されています。本文内に記載される接続名は、自分用サーバ上で `serve_workspace` を稼働させているユーザー情報から `find_home_server` により動的に導出されます。
 
 1. ユーザーの `purposes` に `program_on_home_server` を追加します（`program_on_home_server` は、AI エージェント用の `use_ai_agents` を内包する `programming` と、`agent_offload_notes` を `requires` に含みます）。
-2. switch を実行します。本文は Nix store を経由して配置されるため、`agent_offload_notes.nix` の内容を編集するたびに switch が必要です。
+2. switch を実行します。本文は Nix store を経由して配置されるため、`agent_offload_notes.nixos.nix` の内容を編集するたびに switch が必要です。
 
 設定内容は、Claude Code では `/etc/claude-code/CLAUDE.md`、Codex では `/etc/codex/config.toml` の `developer_instructions` 項目として反映されます。
 ※ 本機能は NixOS ホストのみが対象であり、macOS のスタンドアロン Home Manager 環境には適用されません。

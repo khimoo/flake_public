@@ -1,14 +1,14 @@
 build_slice <= {
-  unsafe("build_slice.nix"),
+  unsafe("build_slice.home.nix"),
   rust,
   home.systemd.user.slices.build.Unit.Description = "Background builds",
   home.systemd.user.slices.build.Slice.CPUWeight = 10,
   home.systemd.user.slices.build.Slice.MemoryHigh = "70%",
-  home.home.sessionVariables.CARGO_CACHE_RUSTC_INFO = "0"
+  home.home.sessionVariables.CARGO_CACHE_RUSTC_INFO = "0",
+  assume("linux")
 }
-cargo_remote_run <= { unsafe("cargo_remote_run.nix"), find_home_server }
+cargo_remote_run <= { unsafe("cargo_remote_run.home.nix"), find_home_server }
 dev_tools <= {
-  unsafe("dev_tools.nix"),
   rust,
   pkgs.tree in home.home.packages
 }
@@ -21,7 +21,7 @@ program_on_home_server <= {
   agent_offload_notes
 }
 programming <= {
-  unsafe("programming.nix"),
+  unsafe("programming.home.nix"),
   web_browsing,
   shell,
   git,
@@ -31,11 +31,10 @@ programming <= {
   build_slice,
   sccache
 }
-programming_without_ai <= { unsafe("programming_without_ai.nix"), gui_apps, web_browsing, shell, git, daily_editing, dev_tools, use_uv }
-rust <= { unsafe("rust.nix") }
-sccache <= { unsafe("sccache.nix"), build_slice }
+programming_without_ai <= { unsafe("programming_without_ai.home.nix"), gui_apps, web_browsing, shell, git, daily_editing, dev_tools, use_uv }
+rust <= { unsafe("rust.home.nix") }
+sccache <= { unsafe("sccache.home.nix"), build_slice }
 use_uv <= {
-  unsafe("use_uv.nix"),
   nix_ld,
   home.programs.uv.enable = true,
   home.programs.uv.settings.python-preference = "only-managed"

@@ -25,7 +25,7 @@ flake.lock の nixpkgs 更新時に package version とスキルの呼出しを�
 更新した Graphify で、一時ディレクトリの Rust ファイルを解析する。関数名で検索し、ファイル名と位置を確認する。
 ファイルを移動して再解析し、古いファイル名が検索結果に残らないことを確かめる。
 
-除去するときは [tools.dsl](../../props/agents/tools.dsl) の `graphify` の呼び出しと規則、[graphify.nix](../../props/agents/graphify.nix) を取り除く。
+除去するときは [tools.dsl](../../props/agents/tools.dsl) の `graphify` の呼び出しと規則、[tools.dsl](../../props/agents/tools.dsl) を取り除く。
 個人認証や既存のエージェント設定は削除しない。
 
 ## 設計

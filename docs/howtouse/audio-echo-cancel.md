@@ -4,7 +4,7 @@ nixos-desktop および nixos-spin713 の PipeWire に、WebRTC ベースのエ�
 処理後の仮想マイクは `Echo-Cancel Microphone`（node.name は `echo-cancel-source`）となり、AEC に入力する実マイクはホストごとの `hosts/<ホスト>/default.nix` の `echo_cancel_source` で指定する（desktop は HyperX SoloCast、spin713 は内蔵マイクの `alsa_input.platform-avs_dmic.19.auto.stereo-fallback`）。
 
 設計: [WebRTC エコーキャンセルの設計](../architecture/audio-echo-cancel.md)
-実装: [call_audio.nix](../../props/hardware/call_audio.nix) / [call_audio_virtual_sink.nix](../../props/hardware/call_audio_virtual_sink.nix)
+実装: [call_audio.nixos.nix](../../props/hardware/call_audio.nixos.nix) / [call_audio_virtual_sink.nixos.nix](../../props/hardware/call_audio_virtual_sink.nixos.nix)
 
 ## 使い方
 
@@ -41,4 +41,4 @@ OS アップデート等で内蔵マイクの node.name が変更された場合
 4. 通話アプリの入力設定を `Echo-Cancel Microphone`（spin713 では出力設定も `Echo-Cancel Sink`）にし、選択した機器で音声が正しく入出力されるか確認する。
 
 起動時に使用される実マイクは `hosts/<ホスト>/default.nix` の `echo_cancel_source` の設定に依存する。`wpctl status -n` で確認できる実マイクの node.name を記述し、仮想マイクや出力 monitor の名称は指定しないこと。
-機能を無効化するには、ハードウェアプロファイルが `requires` に挙げる `personal_pc` の `requires` から `call_audio` を外し（spin713 では `machine_nixos_spin713.nix` の `requires` から `call_audio_virtual_sink` も外し）、適用後に PipeWire を再起動する。
+機能を無効化するには、ハードウェアプロファイルが `requires` に挙げる `personal_pc` の `requires` から `call_audio` を外し（spin713 では `machine_nixos_spin713.nixos.nix` の `requires` から `call_audio_virtual_sink` も外し）、適用後に PipeWire を再起動する。

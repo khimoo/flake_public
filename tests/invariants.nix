@@ -8,7 +8,6 @@
   owner,
   fixtureUsers,
   holds,
-  rejects,
   real,
   ...
 }:
@@ -211,44 +210,4 @@ in
         == (host.environment.etc."claude-code/CLAUDE.md".text or null)
     )
   );
-
-  # Components stop a configuration that would overwrite files, write into another user's home or
-  # configure a service that cannot work, instead of generating it.
-  config-rejections =
-    let
-      reject =
-        name: host: message:
-        rejects { inherit name host message; };
-    in
-    pkgs.runCommand "config-rejections" {
-      rejections = [
-        (reject "duplicate-clone-destination" "test-duplicate-clone"
-          "private_repos: duplicate clone destination"
-        )
-        (reject "clone-outside-home" "test-outside-clone" "personal_files: destinations must live below")
-        (reject "duplicate-secret-destination" "test-duplicate-secret"
-          "personal_files: duplicate secret destination"
-        )
-        (reject "secret-outside-home" "test-outside-secret" "personal_files: destinations must live below")
-        (reject "duplicate-ssh-key-name" "test-ssh-duplicate" "personal_files: duplicate SSH key filename")
-        (reject "ssh-key-name-collision" "test-ssh-collision" "secrets: duplicate SSH key filename")
-        (reject "quaderno-archive-in-another-home" "test-quaderno-other-home"
-          "quaderno: archive points to another user's home"
-        )
-        (reject "remote-build-to-itself" "test-remote-build-self"
-          "remote_build: this host is the home server"
-        )
-        (reject "two-xsaved-servers-on-a-host" "test-xsaved-two-users"
-          "xsaved: only one user per host can select serve_xsaved"
-        )
-        (rejects {
-          name = "agent-config-outside-home";
-          host = "test-agents";
-          owner = owner // {
-            agent_config_root = "../another-user/config";
-          };
-          message = "agent_links: mutable checkouts must belong";
-        })
-      ];
-    } ''touch "$out"'';
 }

@@ -1,12 +1,13 @@
-audio_controls <= { unsafe("audio_controls.nix"), pipewire, niri_config }
+audio_controls <= { unsafe("audio_controls.home.nix"), unsafe("audio_controls.nixos.nix"), pipewire, niri_config, assume("nixos_system") }
 blueman_applet <= {
-  unsafe("blueman_applet.nix"),
+  unsafe("blueman_applet.home.nix"),
   bluetooth, niri_config,
-  nixos.services.blueman.enable = true
+  nixos.services.blueman.enable = true,
+  assume("nixos_system")
 }
-cosmic_files <= { unsafe("cosmic_files.nix"), gui_apps }
+cosmic_files <= { unsafe("cosmic_files.home.nix"), gui_apps }
 desktop <= {
-  unsafe("desktop.nix"),
+  unsafe("desktop.nixos.nix"), system_fonts,
   greetd,
   cosmic_files,
   keyd,
@@ -20,43 +21,50 @@ desktop <= {
   swaybg,
   display_layout,
   desktop_appearance,
-  pkgs.gparted in nixos.environment.systemPackages
+  pkgs.gparted in nixos.environment.systemPackages,
+  assume("nixos_system")
 }
 desktop_appearance <= {
-  unsafe("desktop_appearance.nix"),
+  unsafe("desktop_appearance.home.nix"),
   gui,
   home.dconf.enable = true,
   home.gtk.enable = true,
-  home.gtk.colorScheme = "dark"
+  home.gtk.colorScheme = "dark",
+  assume("linux")
 }
-display_layout <= { unsafe("display_layout.nix"), dotfiles_mode, home.dconf.enable = true }
+display_layout <= { unsafe("display_layout.home.nix"), unsafe("display_layout.nixos.nix"), dotfiles_mode, home.dconf.enable = true, assume("nixos_system") }
 greetd <= {
-  unsafe("greetd.nix"),
+  unsafe("greetd.nixos.nix"),
   xkb, niri,
   nixos.services.greetd.enable = true,
   nixos.services.greetd.useTextGreeter = true,
-  nixos.console.useXkbConfig = true
+  nixos.console.useXkbConfig = true,
+  assume("nixos_system")
 }
 nm_applet <= {
-  unsafe("nm_applet.nix"),
+  unsafe("nm_applet.home.nix"),
   network_manager, niri_config,
-  pkgs.networkmanagerapplet in nixos.environment.systemPackages
+  pkgs.networkmanagerapplet in nixos.environment.systemPackages,
+  assume("nixos_system")
 }
-restore_desktop_session <= { unsafe("restore_desktop_session.nix"), niri }
-stay_awake <= { unsafe("stay_awake.nix"), swayidle }
+restore_desktop_session <= { unsafe("restore_desktop_session.home.nix"), niri, assume("nixos_system") }
+stay_awake <= { unsafe("stay_awake.nixos.nix"), swayidle }
 swaybg <= {
-  unsafe("swaybg.nix"),
+  unsafe("swaybg.home.nix"),
   niri_config,
-  pkgs.swaybg in nixos.environment.systemPackages
+  pkgs.swaybg in nixos.environment.systemPackages,
+  assume("nixos_system")
 }
-swayidle <= { unsafe("swayidle.nix"), swaylock }
+swayidle <= { unsafe("swayidle.nixos.nix"), swaylock, assume("nixos_system") }
 swaylock <= {
-  unsafe("swaylock.nix"),
+  unsafe("swaylock.home.nix"), unsafe("swaylock.nixos.nix"),
   niri_config,
-  pkgs.swaylock in nixos.environment.systemPackages
+  pkgs.swaylock in nixos.environment.systemPackages,
+  assume("nixos_system")
 }
 terminal_exec <= {
-  unsafe("terminal_exec.nix"),
+  unsafe("terminal_exec.nixos.nix"),
   nixos.xdg.terminal-exec.enable = true,
-  pkgs.kitty in nixos.environment.systemPackages
+  pkgs.kitty in nixos.environment.systemPackages,
+  assume("nixos_system")
 }

@@ -1,7 +1,7 @@
 # マシン間 SSH の設計
 
 使い方: [マシン間 SSH](../howtouse/machine-ssh.md)
-実装: [ssh_server.nix](../../props/network/ssh_server.nix)、[personal_files.nix](../../props/personal/personal_files.nix)、[authorize_lan_key.nix](../../props/network/authorize_lan_key.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)、[owner.nix](../../hosts/owner.nix)
+実装: [ssh_server.nixos.nix](../../props/network/ssh_server.nixos.nix)、[personal_files.home.nix](../../props/personal/personal_files.home.nix)、[authorize_lan_key.user.nix](../../props/network/authorize_lan_key.user.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)、[owner.nix](../../hosts/owner.nix)
 
 ssh のログインを受け付けるユーザーがいる NixOS ホストへ、ほかのホストから `ssh <短縮名>` で接続できるようにする。
 リモートビルド（[remote-build.md](./remote-build.md)）はこの上に乗る。
@@ -12,7 +12,7 @@ ssh のログインを受け付けるユーザーがいる NixOS ホストへ、
 
 - `ssh_server`: sshd を動かし、mDNS で名前を知らせる。ハードウェアプロファイルが `requires` に挙げる。
 - `authorize_lan_key`: 持ち主の値 `lan_public_key` をそのアカウントの `authorized_keys` に入れる。自宅の PC では `personal_files` の `requires` から、クラウドの VM では `expose_services` の `requires` から入る。sshd のないホストでは鍵が入るだけで、ログインは受け付けない。
-- `connect_ssh`: `ssh_server` があり、`authorize_lan_key` が有効なユーザーのいるホストごとに、`Host` ブロック（短縮名、`IdentityFile`、`User`、`accept-new`）を作る。どのホストのどのユーザーに入っているかは、構成の評価が全ホストの `purposes` から求めて `roles` で渡す。`User` は、そのアカウントにする。
+- `connect_ssh`: `ssh_server` があり、`authorize_lan_key` が有効なユーザーのいるホストごとに、`Host` ブロック（短縮名、`IdentityFile`、`User`、`accept-new`）を作る。どのホストのどのユーザーに入っているかは、構成の評価が全ホストの `purposes` から求めて `selections` で渡す。`User` は、そのアカウントにする。
 
 接続する側は、接続を受ける側のコンポーネントがどのユーザーに入っているかを、そのまま読む。
 ホストのファイルに `ssh_user` のような目印を書き、接続する側がそれを読む形は退けた。sshd を動かすホストと目印を別々に書くことになり、sshd のないホストへの `Host` ブロックや、公開鍵の入っていないアカウントへのログイン名を、構成の評価が止められない。
@@ -28,7 +28,7 @@ ssh のログインを受け付けるユーザーがいる NixOS ホストへ、
 
 ## 鍵は用途で名付ける
 
-`~/.ssh/id_lan` は LAN の中のマシン同士に、`~/.ssh/id_github` は GitHub に使う。GitHub 用の `Host` ブロックは [github_ssh.nix](../../props/development/github_ssh.nix) が書き、GitHub 用の鍵を置くコンポーネント（`personal_files`、`agent_links`）が `requires` に挙げる。
+`~/.ssh/id_lan` は LAN の中のマシン同士に、`~/.ssh/id_github` は GitHub に使う。GitHub 用の `Host` ブロックは [github_ssh.nixos.nix](../../props/development/github_ssh.nixos.nix) が書き、GitHub 用の鍵を置くコンポーネント（`personal_files`、`agent_links`）が `requires` に挙げる。
 `id_ed25519` のようなアルゴリズムの名前にすると、1 本に複数の役割が載っても気づけない。
 この repo では `~/.ssh/id_ed25519` が LAN と GitHub を兼ねていて、GitHub の鍵を作り直したときに LAN の接続まで壊れた。
 

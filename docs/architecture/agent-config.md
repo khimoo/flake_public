@@ -1,7 +1,7 @@
 # エージェント設定の設計
 
 使い方: [エージェント設定](../howtouse/agent-config.md)
-実装: [codex_policy.nix](../../props/agents/codex_policy.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[同期スクリプト](../../props/agents/agent-sync.sh)、[pstack-t3 のカタログ](../../props/agents/pstack-t3-catalog.nix)
+実装: [codex_policy.nixos.nix](../../props/agents/codex_policy.nixos.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[同期スクリプト](../../props/agents/agent-sync.sh)、[pstack-t3 のカタログ](../../props/agents/pstack-t3-catalog.nix)
 
 ## 設定 repo の clone へ out-of-store symlink する
 
@@ -99,17 +99,17 @@ flake_public にプロファイル名を並べると、設定 repo にファイ�
 設定 repo の指示は全マシンで同じファイルなので、マシンによって変わる指示を書く場所がない。
 例として spin713 には「メモリや GPU を多く使う処理はまずデスクトップで実行できるか確かめ、できなければフリーズしないか概算してから手元で実行する」という指示が要る（[remote-build.md](./remote-build.md#spin713-では手元でビルドしないmax-jobs--0)）。
 
-指示を書くのは [agent_offload_notes.nix](../../props/agents/agent_offload_notes.nix) で、ユーザーが自分用サーバで作業する利用目的（`program_on_home_server`）の `requires` にある。`program_on_home_server` は `programming` を含むので、AI エージェントの手段の `codex_policy` も入る。
+指示を書くのは [agent_offload_notes.nixos.nix](../../props/agents/agent_offload_notes.nixos.nix) で、ユーザーが自分用サーバで作業する利用目的（`program_on_home_server`）の `requires` にある。`program_on_home_server` は `programming` を含むので、AI エージェントの手段の `codex_policy` も入る。
 指示が要るかどうかは、重い処理を任せる自分用サーバがあるかで決まり、ホスト名では決まらない。そこで、ホストごとの本文ファイルにせず、利用目的から導くコンポーネントにした。
-本文に書く接続名は、`find_home_server` の公開値から、自分用サーバで `serve_workspace` を動かすユーザーへの接続名を読む。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値は読めない（[規則 B](./purpose-config.md)）。`find_home_server` の公開値は `roles` から作られ、どのユーザーについても同じなので読める。
+本文に書く接続名は、`find_home_server` の公開値から、自分用サーバで `serve_workspace` を動かすユーザーへの接続名を読む。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値を含めない（[適用範囲](./purpose-config.md)）。`find_home_server` の公開値は `selections` から作られ、どのユーザーについても同じなので読める。
 
 同じ本文を両方のエージェントのシステム層に書き出す。
 
 - Claude Code: `/etc/claude-code/CLAUDE.md`。公式文書（[How Claude remembers your project](https://code.claude.com/docs/en/memory)、2026-09-24 に参照）が Linux の managed policy の指示ファイルとして挙げるパスで、「Managed policy CLAUDE.md files cannot be excluded」とある
-- Codex: `/etc/codex/config.toml` の `developer_instructions`（0.154.0 にこのキーがある）。ユーザーの層とプロファイルはこのキーを設定していないので、system 層の値が使われる。`agent_offload_notes` が本文を `codex_policy` に書き込み、`codex_policy.nix` が config.toml を組み立てる
+- Codex: `/etc/codex/config.toml` の `developer_instructions`（0.154.0 にこのキーがある）。ユーザーの層とプロファイルはこのキーを設定していないので、system 層の値が使われる。`agent_offload_notes` が本文を `codex_policy` に書き込み、`codex_policy.nixos.nix` が config.toml を組み立てる
 
 TOML では、テーブルの見出しの後に書いたキーはそのテーブルに入る。
-そこで `codex_policy.nix` は `developer_instructions` を `[agents]` より前に連結し、値は `toJSON` で TOML の basic string にする。`toJSON` は Nix の `builtins.toJSON` を適用する。改行、バッククォート、日本語を含む本文が元に戻ることは [config-consistency](../../tests/invariants.nix) で確かめている。
+そこで `codex_policy.nixos.nix` は `developer_instructions` を `[agents]` より前に連結し、値は `toJSON` で TOML の basic string にする。`toJSON` は Nix の `builtins.toJSON` を適用する。改行、バッククォート、日本語を含む本文が元に戻ることは [config-consistency](../../tests/invariants.nix) で確かめている。
 両方のエージェントが実機でこの本文を読むかは、2026-09-24 の時点では確かめていない。
 
 退けた案と理由:

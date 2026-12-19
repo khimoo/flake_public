@@ -1,7 +1,7 @@
 # デスクトップの Windows VM
 
 nixos-desktop 上の libvirt VM は、必要なときだけ起動し、画面はホスト側の FreeRDP で表示します。
-VM 名は [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `windows_vm_domain` で指定します。ユーザーの `purposes` で、`requires` に `windows_vm_gui` を挙げる利用目的（`write_doc_with_windows` と、`work_ss` の `connect_to_ss`）を選ぶと、`windows_vm_gui` がユーザーの Home Manager にランチャーを追加し、その規則が含める `windows_vm` が有効になってユーザーが libvirtd グループに入ります。無効にするにはユーザーの `purposes` からそれらの利用目的を外します。`windows_vm.nix` は `needs` に `nixos_system` と `local_kvm` を挙げるので、ハードウェアプロファイルがこの2つを `requires` に挙げていないホスト（今はデスクトップ以外）でそれらの利用目的を選ぶと、構成の評価が足りない名前を示して止まります。
+VM 名は [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `windows_vm_domain` で指定します。ユーザーの `purposes` で、`requires` に `windows_vm_gui` を挙げる利用目的（`write_doc_with_windows` と、`work_ss` の `connect_to_ss`）を選ぶと、`windows_vm_gui` がユーザーの Home Manager にランチャーを追加し、その規則が含める `windows_vm` が有効になってユーザーが libvirtd グループに入ります。無効にするにはユーザーの `purposes` からそれらの利用目的を外します。`windows_vm.nix` は `assume()` に `nixos_system` と `local_kvm` を挙げるので、ハードウェアプロファイルがこの2つを `requires` に挙げていないホスト（今はデスクトップ以外）でそれらの利用目的を選ぶと、構成の評価が足りない名前を示して止まります。
 
 `win11` の永続定義は [win11.xml](../../hosts/nixos-desktop/win11.xml) が正本です。永続設定は virt-manager だけで変更せず、この XML を変更して NixOS の構成を適用します。`nixvirt.service` は自動起動・再起動を行いません。`qemu:///system` に別の VM がある場合は、未列挙 VM の定義削除を避けるため同期前にエラーにします。適用と並行して別の VM を登録しないでください。ネットワークとストレージプールの設定は従来どおりです。qcow2、UEFI NVRAM、仮想 TPM の状態は NixVirt の管理対象外なので、復旧用には別途保管してください。
 

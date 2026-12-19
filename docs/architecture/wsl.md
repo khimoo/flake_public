@@ -1,7 +1,7 @@
 # 会社 PC の NixOS-WSL の設計
 
 使い方: [会社 PC の NixOS-WSL](../howtouse/wsl.md)
-実装: [machine_nixos_work_wsl.nix](../../props/machines/machine_nixos_work_wsl.nix)、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix)、[machine_base.nix](../../props/system/machine_base.nix)
+実装: [machine_nixos_work_wsl.nixos.nix](../../props/machines/machine_nixos_work_wsl.nixos.nix)、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix)、[machine_base.nixos.nix](../../props/system/machine_base.nixos.nix)
 
 会社の Windows PC の NixOS-WSL を、`sudo nixos-rebuild switch --flake .#nixos-work-wsl` 一回で Home Manager まで揃うホストにする。
 このホストは会社 PC の中で完結させ、個人の秘密と自宅のマシンへの接続経路を持たせない。
@@ -97,7 +97,7 @@ Nix の python3 で venv を作る案は退けた。nixpkgs 26.05 には Python 
 2026-10-14 に nixos-desktop で、Nix の Python 3.13 に入れた shapely 2.1.2 の import が `ImportError: libstdc++.so.6: cannot open shared object file` で失敗した。
 nix-ld はこの場合を助けない。Nix の Python は `/nix/store` のローダーを使うので、nix-ld を経由しない。
 
-uv が取得した Python だけを使わせるため、[use_uv.nix](../../props/development/use_uv.nix) は nix-ld と一緒に `programs.uv.settings.python-preference` を `only-managed` にする。
+uv が取得した Python だけを使わせるため、[programming.dsl](../../props/development/programming.dsl) は nix-ld と一緒に `programs.uv.settings.python-preference` を `only-managed` にする。
 uv の既定の `managed` は、取得済みの Python がないと、ダウンロードより PATH 上の Python を優先する（uv の文書の「Python versions」）。PATH には core.nix の Nix の python3 があるので、そのままでは上の venv ができる。
 逆に `only-managed` は、nix-ld がないと起動できない Python しか選ばない。二つは一緒にしか意味がないので、uv の設定は NixOS の `programs.nix-ld.enable` から導き、ホストで切り替えるのは nix-ld だけにする。
 環境変数の `UV_PYTHON_PREFERENCE` ではなく uv の設定ファイル（`~/.config/uv/uv.toml`）に書くのは、環境変数がログインシェルから起動したプロセスにしか設定されないから。
@@ -109,7 +109,7 @@ nix-ld 2.0.6 は、外部のバイナリのために設定した `LD_LIBRARY_PAT
 退けた案と理由:
 
 - buildFHSEnv の環境に入って作業する: 一般的なバイナリが動く範囲をその環境に閉じられるが、`.venv` の Python を使う処理（テスト、CLI、エディタの LSP）をすべて環境の中で起動する必要があり、入り忘れると失敗する。環境の中では `/etc` が置き換わり、`sudo` が失敗する
-- プロジェクトに `shell.nix` や `flake.nix` を置く: リポジトリは Nix を使わない同僚と共有するので、自分しか保守できないファイルを残すことになる
+- プロジェクトに `shell.home.nix` や `flake.nix` を置く: リポジトリは Nix を使わない同僚と共有するので、自分しか保守できないファイルを残すことになる
 - direnv で devShell に入る: direnv は環境変数を読み込むだけで、ローダーを用意できない
 
 デスクトップでは nix-ld を有効にしない（[mimikopi-env.md](./mimikopi-env.md#buildfhsenv-で動かす)）。

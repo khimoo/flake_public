@@ -1,7 +1,7 @@
 # JJazzLab
 
 JJazzLab は、コード進行とリズムのスタイルから伴奏を生成するアプリ。
-パッケージは [props/media/jjazzlab](../../props/media/jjazzlab/default.nix) で、[music_production.nix](../../props/media/music_production.nix) が利用目的 `make_music` の `requires` から入ると導入する。ユーザーの `purposes` で `make_music` を選ぶ。無効にするにはユーザーの `purposes` から `make_music` を外す。
+パッケージは [props/media/jjazzlab](../../props/media/jjazzlab/default.nix) で、[music_production.home.nix](../../props/media/music_production.home.nix) が利用目的 `make_music` の `requires` から入ると導入する。ユーザーの `purposes` で `make_music` を選ぶ。無効にするにはユーザーの `purposes` から `make_music` を外す。
 利用目的 `make_music` は nixos-desktop の pomu が選んでいる。
 
 ## 起動する
@@ -26,7 +26,7 @@ grep -E 'FluidSynthNativeLoader|audio.driver|SoundFont' ~/.jjazzlab/5.2.1/var/lo
 
 ドライバは内蔵シンセの設定で変えられる。
 nixpkgs の FluidSynth で選べるのは `alsa`、`jack`、`pulseaudio`、`oss`、`file` で、PipeWire に直接出すドライバは入っていない。
-`jack` を選ぶと PipeWire の JACK 互換に出る（[music_production.nix](../../props/media/music_production.nix) が、音楽アプリに PipeWire の `libjack` を読ませる）。
+`jack` を選ぶと PipeWire の JACK 互換に出る（[music_production.home.nix](../../props/media/music_production.home.nix) が、音楽アプリに PipeWire の `libjack` を読ませる）。
 そこに無いアプリを JACK につなぐときは `pw-jack <コマンド>` で起動する。
 
 ## バージョンを上げる

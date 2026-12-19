@@ -1,41 +1,36 @@
 antigravity_cli <= {
-  unsafe("antigravity_cli.nix"),
   llm_agents,
-  pkgs.antigravity-cli in home.home.packages
+  pkgs.antigravity-cli in home.home.packages,
+  assume("x86_64_linux")
 }
 claude_code <= {
-  unsafe("claude_code.nix"),
   llm_agents, claude_history, graphify, skill_pdf, plugin_claude_video, antigravity_cli,
   pkgs.claude-code in home.home.packages
 }
-claude_history <= { unsafe("claude_history.nix") }
+claude_history <= { unsafe("claude_history.home.nix") }
 codex <= {
-  unsafe("codex.nix"),
   llm_agents, codex_policy, graphify, happy,
   pkgs.codex in home.home.packages
 }
 graphify <= {
-  unsafe("graphify.nix"),
   pkgs.graphify in home.home.packages
 }
-happy <= { unsafe("happy.nix") }
+happy <= { unsafe("happy.home.nix") }
 hermes_agent <= {
-  unsafe("hermes_agent.nix"),
   llm_agents,
   pkgs.hermes-agent in home.home.packages
 }
-hermes_desktop <= { unsafe("hermes_desktop.nix"), gui_apps, llm_agents }
+hermes_desktop <= { unsafe("hermes_desktop.home.nix"), gui_apps, llm_agents }
 plugin_claude_video <= {
-  unsafe("plugin_claude_video.nix"),
   pkgs.yt-dlp in home.home.packages,
   pkgs.ffmpeg in home.home.packages
 }
 skill_pdf <= {
-  unsafe("skill_pdf.nix"),
   pkgs.poppler-utils in home.home.packages
 }
 t3code <= {
-  unsafe("t3code.nix"),
+  unsafe("t3code.home.nix"),
   claude_code, codex, agent_links, agent_sync,
-  pkgs.t3code in home.home.packages
+  pkgs.t3code in home.home.packages,
+  assume("linux")
 }

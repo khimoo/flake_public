@@ -2,7 +2,7 @@
 
 Nous Research の Hermes Agent を `hermes` として入れ、ネイティブデスクトップアプリの Hermes Desktop も `hermes-desktop` として入れる。
 作業の経験から手順をスキルとして書き足し、使いながら直す AI エージェントである。
-パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `hermes-agent` と `hermes-desktop` を使い、[hermes_agent.nix](../../../props/agents/hermes_agent.nix) と [hermes_desktop.nix](../../../props/agents/hermes_desktop.nix) が入れる。[use_ai_agents](../../../props/agents/agents.dsl) の `requires` にあるので、AI エージェントを使う利用目的（`programming` など）を選んだユーザーに入る。
+パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `hermes-agent` と `hermes-desktop` を使い、[tools.dsl](../../../props/agents/tools.dsl) と [hermes_desktop.home.nix](../../../props/agents/hermes_desktop.home.nix) が入れる。[use_ai_agents](../../../props/agents/agents.dsl) の `requires` にあるので、AI エージェントを使う利用目的（`programming` など）を選んだユーザーに入る。
 
 ## 初回の設定
 
@@ -21,7 +21,7 @@ hermes setup
 hermes
 ```
 
-デスクトップアプリはアプリ一覧の「Hermes」（[gui_apps.nix](../../../props/gui/gui_apps.nix) 経由で Wayland 有効化、`x-scheme-handler/hermes` を関連付け）またはコマンド `hermes-desktop` で起動する。設定やセッションは CLI と同じ `~/.hermes/` を共有する。Nix パッケージの `hermes-agent` にはアプリソースを含まないため、`hermes desktop` サブコマンドは使わない。
+デスクトップアプリはアプリ一覧の「Hermes」（[gui_apps.home.nix](../../../props/gui/gui_apps.home.nix) 経由で Wayland 有効化、`x-scheme-handler/hermes` を関連付け）またはコマンド `hermes-desktop` で起動する。設定やセッションは CLI と同じ `~/.hermes/` を共有する。Nix パッケージの `hermes-agent` にはアプリソースを含まないため、`hermes desktop` サブコマンドは使わない。
 
 込み入った作業を終えたときや訂正を受けたときに、Hermes が手順を SKILL.md 形式のスキルとして `~/.hermes/skills/` に書く。何を学んだかは、このディレクトリを読んで確かめる。
 既定では承認なしで書き込む。書き込みを承認制にするには、対話中に `/skills approval on` を実行する（`~/.hermes/config.yaml` の `skills.write_approval` が `true` になる）。

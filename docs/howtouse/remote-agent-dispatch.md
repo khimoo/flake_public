@@ -2,7 +2,7 @@
 
 Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通常の HTTPS/443）と 1 時間自動失効 HMAC トークンを経由して、`nixos-desktop` のコマンド実行（バックグラウンド実行含む）およびファイル読み書きを行うための薄い HTTP 窓口です。課金枠確認コマンド `agent-quota` もあわせて導入します。
 
-実装: [remote_agent_dispatch.nix](../../props/agents/remote_agent_dispatch.nix) · [remote-agent-dispatch.py](../../props/agents/remote-agent-dispatch.py) · [agent-quota.py](../../props/agents/agent-quota.py) · [policy.hujson](../../props/network/tailnet-policy.hujson)
+実装: [remote_agent_dispatch.home.nix](../../props/agents/remote_agent_dispatch.home.nix) · [remote-agent-dispatch.py](../../props/agents/remote-agent-dispatch.py) · [agent-quota.py](../../props/agents/agent-quota.py) · [policy.hujson](../../props/network/tailnet-policy.hujson)
 
 ## 前提・初回セットアップ（1 回だけ）
 

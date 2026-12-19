@@ -9,14 +9,14 @@ HID の入力形式、keyd のキーコード変換、Niri の XKB とショー�
 | 層 | 担当役割 | 設定場所 | 調査用ツール |
 |----|------|------|-----------|
 | HID | 機器の申告を Linux のキー入力に変換。HHKB-BT の音量キーは HID-BPF で申告を補正 | [HHKB-BT 補正](../../props/desktop/hhkb-bt-audio/) | HID の生レポートと evdev の比較 |
-| keyd | evdev レベルのキーコード変換 | `/etc/keyd/*.conf`（[keyd.nix](../../props/hardware/keyd.nix) が集約） | `keyd monitor`, `keyd listen` |
+| keyd | evdev レベルのキーコード変換 | `/etc/keyd/*.conf`（[keyd.nixos.nix](../../props/hardware/keyd.nixos.nix) が集約） | `keyd monitor`, `keyd listen` |
 | xkb | レイアウトとシフトレベル（Shift / AltGr） | [xkb.nix](../../props/desktop/input/xkb.nix) を正本とし、Niri（`generated.kdl`）とログイン画面（`services.xserver.xkb` と `console.useXkbConfig`）の両方が参照 | `xkbcli compile-keymap`, `xkbcli interactive-wayland` |
 | コンポジタ / アプリ | Niri のショートカット、IME（fcitx5）、各アプリケーション | [config.kdl](../../props/desktop/niri/config.kdl)、各アプリケーションの設定 | Niri の `Mod+?`、各アプリケーションの設定画面 |
 
 keyd は物理キーボードの入力を直接キャッチし、変換後のキーコードを `keyd virtual keyboard` という仮想デバイスとしてシステムへ流し直します。
 xkb に届くのは変換済みの結果のみであるため、XKB の配列図には keyd による変換内容は反映されません。
 
-XKB の既定配列 `us+altgr-intl` は [xkb.nix](../../props/desktop/input/xkb.nix) が `layout = "us"` と `variant = "altgr-intl"` に分け、[niri_config.nix](../../props/desktop/niri/niri_config.nix)（`generated.kdl`）と [greetd.nix](../../props/desktop/greetd.nix)（ログイン画面の仮想コンソール）へ供給します。右 Alt が AltGr になる配列です。例外ホストで配列を変える場合のみ [ホストのファイル](../../hosts/) に `xkb_layout` を指定します。コンポジタの割り当てと反映方法は [Niri](niri.md) を参照してください。
+XKB の既定配列 `us+altgr-intl` は [xkb.nix](../../props/desktop/input/xkb.nix) が `layout = "us"` と `variant = "altgr-intl"` に分け、[niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix)（`generated.kdl`）と [greetd.nixos.nix](../../props/desktop/greetd.nixos.nix)（ログイン画面の仮想コンソール）へ供給します。右 Alt が AltGr になる配列です。例外ホストで配列を変える場合のみ [ホストのファイル](../../hosts/) に `xkb_layout` を指定します。コンポジタの割り当てと反映方法は [Niri](niri.md) を参照してください。
 
 例として、spin713 では Alt+Backspace で Delete が入力されますが、xkb 側にはその定義は存在しません。`/etc/keyd/internal.conf` の `[alt]` セクションに記述された `backspace=delete` が実際の挙動を定義しています。
 
@@ -40,7 +40,7 @@ Mac モードで使用します。本体の電源を切り、SW1 を OFF、SW2 �
 
 ## 画面の明るさキー
 
-明るさキーは `0% → 1% → 5% → 10% → 15% → … → 100%` の段階で移動します。ハブのスライダーなどで段階の間に設定した場合も、キーを押した方向にある最も近い段階に移ります。0% で画面が真っ暗になったら、明るさを上げるキーを押すと 1% に戻ります。段階を変えるには [audio_controls.nix](../../props/desktop/audio_controls.nix) の `percent` の並びを編集します。
+明るさキーは `0% → 1% → 5% → 10% → 15% → … → 100%` の段階で移動します。ハブのスライダーなどで段階の間に設定した場合も、キーを押した方向にある最も近い段階に移ります。0% で画面が真っ暗になったら、明るさを上げるキーを押すと 1% に戻ります。段階を変えるには [audio_controls.home.nix](../../props/desktop/audio_controls.home.nix) の `percent` の並びを編集します。
 
 ## keyd の設定ファイルの読み方
 
@@ -57,13 +57,13 @@ f1=f1                検索キー + F1 で本来のファンクションキー�
 backspace=delete     Alt+Backspace で Delete
 ```
 
-設定の生成元は以下のとおりです。[keyd.nix](../../props/hardware/keyd.nix) が、各コンポーネントとマシン定義の割り当てを `default.conf`（内蔵キーボードなど除外 ID 以外のすべてのキーボード）と追加のキーボードにまとめます。Super の単押しは keyd では変換せず、Niri のリリースバインドがハブを開きます（[設計](../architecture/niri.md#super-単押しは-niri-のリリースバインドで受ける)）。
+設定の生成元は以下のとおりです。[keyd.nixos.nix](../../props/hardware/keyd.nixos.nix) が、各コンポーネントとマシン定義の割り当てを `default.conf`（内蔵キーボードなど除外 ID 以外のすべてのキーボード）と追加のキーボードにまとめます。Super の単押しは keyd では変換せず、Niri のリリースバインドがハブを開きます（[設計](../architecture/niri.md#super-単押しは-niri-のリリースバインドで受ける)）。
 
 | 対象 | 設定ファイル | 内容 |
 |--------|---------|------|
 | `ime_toggle_key` を使うホスト | [ime_toggle_key.nix](../../props/desktop/input/ime_toggle_key.nix) | `default.conf` へ左 Alt+Space の IME 切り替えを寄与 |
-| nixos-spin713 | [machine_nixos_spin713.nix](../../props/machines/machine_nixos_spin713.nix) / [hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現、左 Ctrl の位置を Super にする `layer(meta)`）を寄与し、`default.conf` から内蔵 ID を除外 |
-| nixos-desktop | [machine_nixos_desktop.nix](../../props/machines/machine_nixos_desktop.nix) | `default.conf` へ右 Alt による右クリック連打レイヤー（`◇ + 右 Alt` でオン/オフ切替、起動時はオフ）を寄与 |
+| nixos-spin713 | [machine_nixos_spin713.nixos.nix](../../props/machines/machine_nixos_spin713.nixos.nix) / [hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現、左 Ctrl の位置を Super にする `layer(meta)`）を寄与し、`default.conf` から内蔵 ID を除外 |
+| nixos-desktop | [machine_nixos_desktop.nixos.nix](../../props/machines/machine_nixos_desktop.nixos.nix) | `default.conf` へ右 Alt による右クリック連打レイヤー（`◇ + 右 Alt` でオン/オフ切替、起動時はオフ）を寄与 |
 
 ## 設定に書かれていないキーの挙動
 

@@ -2,7 +2,7 @@
 
 外部の作業環境（Web 版 Gemini の Tasks VM や一時コンテナなど）へ一時的に GitHub 権限を渡すため、手元のマシンから **1 時間で自動失効する GitHub App Installation Access Token** を発行するコマンド（`gh-oneshot-token`）です。
 
-実装: [gh_oneshot_token.nix](../../props/agents/gh_oneshot_token.nix) · [gh-oneshot-token.py](../../props/agents/gh-oneshot-token.py)
+実装: [gh_oneshot_token.home.nix](../../props/agents/gh_oneshot_token.home.nix) · [gh-oneshot-token.py](../../props/agents/gh-oneshot-token.py)
 
 ## 前提・初回セットアップ（1 回だけ）
 

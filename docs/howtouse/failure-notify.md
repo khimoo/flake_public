@@ -15,20 +15,23 @@ journalctl --user -u xsaved-process.service
 ## 対象
 
 Home Manager で定義したユーザーの timer のサービスすべてが対象になる。
-`tests/default.nix` の nixos-desktop の確認が、timer を持つサービスに通知が付いていることを確かめる。
+[ユーザー単位の検査](../../tests/invariants.nix) で timer を持つサービスの通知設定を確かめる。
 
-コンポーネントで timer を足すときは、`config` の仮引数で `failure_notify` を受け取り、サービスの `Unit.OnFailure` に公開値 `failure_notify.on_failure` を入れます。
+timer を足す規則の右辺に `failure_notify` を追加し、Home Manager のサービスに通知先を指定します。[バックアップ](../../props/xsaved/xsaved_backup.home.nix) と同じディレクトリに置く場合の例です。
 
-```python
-def config(failure_notify):
-    return {"home": {
-        "systemd.user.services.example.Unit.OnFailure": failure_notify.on_failure,
-    }}
+```nix
+{ ... }:
+let
+  failure_notify = import ../system/failure_notify.nix { };
+in
+{
+  systemd.user.services.example.Unit.OnFailure = failure_notify.on_failure;
+}
 ```
 
 通知用のユニットは `failure_notify` コンポーネントが生成します。
 
-外部の flake が定義するサービス（memex の同期）には、サービスのコンポーネント（[memex_sync.nix](../../props/notes/memex_sync.nix)）で足す。
+外部の flake が定義するサービス（memex の同期）には、サービスのコンポーネント（[memex_sync.home.nix](../../props/notes/memex_sync.home.nix)）で足す。
 
 ## 確かめる
 

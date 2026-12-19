@@ -1,7 +1,7 @@
 # オーバーレイを使う
 
 設計: [Niri のセッション](../architecture/niri.md#オーバーレイにハブとアプリを置く)
-実装: [niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) / [overlay.qml](../../props/desktop/panels/hub/overlay.qml) / [draft](../../props/desktop/niri/draft/) / Niri と Media Pinboard の取得元は [flake.nix](../../flake.nix)
+実装: [niri_overlay.home.nix](../../props/desktop/niri/niri_overlay.home.nix) / [overlay.qml](../../props/desktop/panels/hub/overlay.qml) / [draft](../../props/desktop/niri/draft/) / Niri と Media Pinboard の取得元は [flake.nix](../../flake.nix)
 
 ## 開く、閉じる
 
@@ -66,7 +66,7 @@ Hub の `Notify` タブで通知を開くと、送り主のアプリがオーバ
 ## 設定を変更する
 
 保存した配置の仕組みは [Niri のセッション](../architecture/niri.md#ウィンドウの配置を保存して戻す) に書いています。
-起動するアプリ、ウィンドウルール、キーは [niri_overlay.nix](../../props/desktop/niri/niri_overlay.nix) が Niri の生成設定（`~/.config/niri/generated.kdl`）に書きます。`switch` で反映し、Niri が読み直していなければ `niri msg action load-config-file` を実行します。
+起動するアプリ、ウィンドウルール、キーは [niri_overlay.home.nix](../../props/desktop/niri/niri_overlay.home.nix) が Niri の生成設定（`~/.config/niri/generated.kdl`）に書きます。`switch` で反映し、Niri が読み直していなければ `niri msg action load-config-file` を実行します。
 Hub の QML は [Dev モード](dotfiles-mode.md) の `Hub` で checkout を参照でき、切り替えると `quickshell-overlay-hub.service` を再起動します。
 
 Niri と Media Pinboard は、`flake.lock` に固定されたコミットを GitHub から取得します。両方を更新するには、`flake_public` で次を実行します。片方だけ更新する場合は、その入力名だけを指定します。
@@ -77,7 +77,7 @@ nix flake update niri qml-media-pinboard
 
 ## 全画面のハブに戻す
 
-[desktop.nix](../../props/desktop/desktop.nix) の `requires` の `niri_overlay` を `quickshell_hub` に替えて `switch` します。
+[desktop.nixos.nix](../../props/desktop/desktop.nixos.nix) の `requires` の `niri_overlay` を `quickshell_hub` に替えて `switch` します。
 ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、Thunderbird、Discord の autostart も戻ります。Slack は自動起動しないので、必要なときに通常のランチャーから開きます。
 
 ## 適用後に確認する

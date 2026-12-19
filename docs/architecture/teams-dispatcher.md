@@ -1,6 +1,6 @@
 # Teams マルチアカウント ディスパッチャ
 
-設定ファイル: [props/browser/teams_dispatcher.nix](../../props/browser/teams_dispatcher.nix)
+設定ファイル: [props/browser/teams_dispatcher.home.nix](../../props/browser/teams_dispatcher.home.nix)
 
 ## 背景
 

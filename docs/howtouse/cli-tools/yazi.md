@@ -2,7 +2,7 @@
 
 ターミナル内で動作するファイルマネージャ。Vim ライクな操作体系 + プラグインによる拡張。
 
-> 設定: [props/development/yazi.nix](../../../props/development/yazi.nix)
+> 設定: [props/development/yazi.home.nix](../../../props/development/yazi.home.nix)
 
 ## 起動方法
 
