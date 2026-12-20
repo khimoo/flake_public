@@ -32,11 +32,15 @@ nixpkgs.lib.nixosSystem {
 
 ## 適用先を分ける
 
-複数のユーザーがいる構成では、`select` の代わりに `selections` を渡します。`prefixes` は、DSL で使う接頭辞と実際の option の対応です。`standalone.dsl` を、接頭辞を使う規則に変えます。
+複数のユーザーがいる構成では、`select` の代わりに `selections` を渡します。`args` は、DSL の `@` で始まる変数の値を、選択ごとに決めます。`standalone.dsl` を、変数を使う規則に変えます。
 
 ```text
-server <= { system.services.openssh.enable = true }
-development <= { pkgs.git in hm.home.packages, "audio" in account.extraGroups }
+server <= { @system.services.openssh.enable = true }
+development <= {
+  pkgs.git in @hm.home.packages,
+  "audio" in @account.extraGroups,
+  @user in @system.nix.settings.trusted-users
+}
 ```
 
 ```nix
@@ -45,18 +49,23 @@ plan = (inputs.purposes.lib.forSystem system).compile {
   selections = [
     {
       select = [ "server" ];
-      prefixes.system = [ ];
+      args.system.path = [ ];
     }
     {
       select = [ "development" ];
-      prefixes = {
-        system = [ ];
-        account = [ "users" "users" "alice" ];
-        hm = [ "home-manager" "users" "alice" ];
+      args = {
+        system.path = [ ];
+        account.path = [ "users" "users" "alice" ];
+        hm.path = [ "home-manager" "users" "alice" ];
+        user = "alice";
       };
     }
   ];
 };
 ```
 
-`hm` を使うには、Home Manager の NixOS モジュールも `modules` に加えます。`prefixes` にない接頭辞を使う規則を選ぶと、評価が止まります。このリポジトリでの使い方は [configurations.nix](../../lib/configurations.nix) にあります。
+- `{ path = [ ... ]; }` はパスの値です。`@hm.home.packages` のように option の先頭に置きます。ほかの値（`user` の文字列など）は、要求の値や `unsafe` の引数に使います。
+- `@` のないパスは、どの選択でも同じ option を指します。
+- `args` にない変数を必要とする規則を選ぶと、評価が止まります。右辺からたどった先の規則が使う変数も含みます。
+
+`@hm` を使うには、Home Manager の NixOS モジュールも `modules` に加えます。このリポジトリでの使い方は [configurations.nix](../../lib/configurations.nix) にあります。

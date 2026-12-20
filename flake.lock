@@ -474,11 +474,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797756727,
-        "narHash": "sha256-gbk8nZeZeoGAld6gbIC//hAgFoTxb1MnEKHmYyHiVVo=",
+        "lastModified": 1797790159,
+        "narHash": "sha256-zDvoYjpNv65JXuFIR+Mt3udbQw5UVQ3MKlSO3rm6K2k=",
         "owner": "khimoo",
         "repo": "purposes",
-        "rev": "104b70d4ffd27c1175ee221ba94aa84871a7b136",
+        "rev": "31782658ecf79c071473076caa0c2adcf138f7cf",
         "type": "github"
       },
       "original": {

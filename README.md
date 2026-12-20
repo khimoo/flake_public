@@ -15,13 +15,13 @@
 ````text
 xsaved_backup <= {
   failure_notify, secrets, serve_xsaved,
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./xsaved_backup.home.nix
   ```
 }
 xsaved_web_resident <= {
   failure_notify, serve_xsaved,
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./xsaved_web_resident.home.nix
   ```
 }
@@ -37,9 +37,9 @@ xsaved_web_resident <= {
 
 「SSH が使えれば開発できる」と宣言する人も、エディタやコンパイラまで手元に必要な人もいます。どこまでそろえば目的を達成できるかは、定義を書く人が決めます。
 
-purposes は宣言された要求を集め、矛盾を検出します。たとえば `system.services.postgresql.enable = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
+purposes は宣言された要求を集め、矛盾を検出します。たとえば `@system.services.postgresql.enable = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
 
-`hm.unsafe` のコードブロックは、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのモジュールを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
+`@hm.unsafe` のコードブロックは、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのモジュールを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
 
 ### どこまでをこのリポジトリで作るか
 
@@ -67,7 +67,7 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 
 同じディレクトリには、命題を実現するものも置きます。`unsafe` が import する入口の Nix ファイル、入口が読むスクリプト、設定ファイル、パッケージ定義、その機能だけのテストです。Niri なら、KDL の設定、自動回転のスクリプト、portal の設定と、それぞれのテストが [props/desktop/niri/](props/desktop/niri/) に並びます。機能を調べるときも外すときも、一つのディレクトリを見れば足ります。
 
-`unsafe` は、構成に入る処理の入口だけを示します。適用先は接頭辞で決まります。ホスト全体の NixOS 設定は `system.unsafe`、選んだ人の OS アカウントは `account.unsafe`、その人のホームは `hm.unsafe` です。`*.nixos.nix` や `*.home.nix` という名前は中身を読む人に伝えるためのもので、適用先には影響しません。一つの規則で複数の入口を選べます。入口は補助のファイルを普通の Nix と同じく相対パスで読み、どの入口からも読まれないファイルは評価されません。そのため、テストを入口の隣に置けます。代わりに、`unsafe` に書き忘れた入口は評価を止めず、使われないままになります。入口を足したら、対象のホストを評価して確かめます。
+`unsafe` は、構成に入る処理の入口だけを示します。適用先は `unsafe` の前のパスで決まります。ホスト全体の NixOS 設定は `@system.unsafe`、選んだ人の OS アカウントは `@account.unsafe`、その人のホームは `@hm.unsafe` です。選んだ人の名前が要る入口には、`@system.unsafe(@user)` のように引数で渡します。`*.nixos.nix`、`*.home.nix`、`*.user.nix` という名前は中身を読む人に伝えるためのもので、適用先には影響しません。一つの規則で複数の入口を選べます。入口は補助のファイルを普通の Nix と同じく相対パスで読み、どの入口からも読まれないファイルは評価されません。そのため、テストを入口の隣に置けます。代わりに、`unsafe` に書き忘れた入口は評価を止めず、使われないままになります。入口を足したら、対象のホストを評価して確かめます。
 
 二つの機能が同じフォント設定を要求するなら、共有する設定を一つの命題にできます。一方、二つのスクリプトが同じ JSON ライブラリを使う場合は、各プログラムのビルドや実行に必要な依存として管理できます。システムに何を設定するかを知るために、プログラム内部の依存をすべてたどる必要はありません。
 
@@ -158,7 +158,7 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
 
 `modules` には `hardware.nix` だけを挙げます（会社 PC は `isolation.nix` も）。ホスト名、アカウント、flake の有効化は [lib/configurations.nix](lib/configurations.nix) が全 NixOS ホストに入れます。時刻帯と言語、Nix store の手入れ、管理者の権限は自動では入らないので、上の例のように選びます（[共通の規則](docs/howtouse/purpose-config.md#運用と権限の規則)）。個人用 PC では、ホストの `purposes` の `network_manager` の代わりに `personal_pc` を選ぶと、音声や印刷などシステム側の土台が入ります。ホームに入るデスクトップや日本語入力の設定は、使う人の `purposes` で選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
-Home Manager だけで管理するホストは `kind = "home"` にします。ユーザーは一人だけ書き、`modules` は Home Manager のモジュールになります。`home-manager switch --flake .#<構成名>` で適用します。`system.` と `account.` の要求は入らず、[ホストが公開した約束](docs/architecture/purpose-config.md#ホームだけの構成と-nixos-の約束)に含まれるかを適用時に確かめます。`system.unsafe` か `account.unsafe` を必要とする規則を選ぶと評価が止まります。
+Home Manager だけで管理するホストは `kind = "home"` にします。ユーザーは一人だけ書き、`modules` は Home Manager のモジュールになります。`home-manager switch --flake .#<構成名>` で適用します。`@system.` と `@account.` の要求は入らず、[ホストが公開した約束](docs/architecture/purpose-config.md#ホームだけの構成と-nixos-の約束)に含まれるかを適用時に確かめます。`system.unsafe` か `account.unsafe` を必要とする規則を選ぶと評価が止まります。
 
 `state_version` は初回導入時の値を維持します。マシン間 SSH に参加する場合は、ホストの `purposes` に `ssh_server` と `connect_ssh` を追加し（`personal_pc` は両方を含みます）、ログインを受け付ける持ち主のアカウントの `purposes` に `personal_files` を入れます。tailnet 越しの接続名（`-ts`）も使うなら、ホストの `purposes` に `connect_ssh_tailnet` も追加します（`tailscale` も入ります）。
 

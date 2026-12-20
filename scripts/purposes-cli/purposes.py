@@ -2,8 +2,8 @@
 
 The data comes from lib/configurations.nix through diagnostics.nix. Each host has one selection of its own and
 one per user. Purposes compiles a plan for each, and that plan selects the calls; this module only reads the
-plans and walks the calls they require to explain them. The same call can require and set different things in
-two selections, so a call is always looked up in its selection.
+plans and walks the calls they require to explain them. A selection gives the @ variables their values, so the
+same call can require and set different things in two selections, and it is always looked up in its selection.
 """
 
 import json
@@ -147,10 +147,12 @@ def explain(hosts, host_name, name):
         "  required by:    " + ", ".join(sorted({o for s in here for o, e in s["elements"].items()
                                                   if name in e["requires"]})),
     ]
-    for e in uses:
+    for s, e in zip(found, uses):
         for b in e["unsafe"]:
             destination = f" into {option_path(b['path'])}" if b["path"] else ""
-            lines.append(f"  module:         {block_at(b)}{destination}: {' '.join(b['code'].split())}")
+            # Blocks with arguments can differ between selections at one destination.
+            given = f" with {b['arguments']} argument(s) for {selector(s)}" if b["arguments"] else ""
+            lines.append(f"  module:         {block_at(b)}{destination}{given}: {' '.join(b['code'].split())}")
     if here:
         lines.append(f"  sets options:   {', '.join(sorted({o for e in uses for o in option_names(e)}))}")
         lines.extend("  " + u for e in uses for u in unread(e))

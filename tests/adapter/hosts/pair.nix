@@ -7,6 +7,10 @@
     "shared"
     "membership"
     "mine"
+    "per_account"
   ];
-  users.bob.purposes = [ "shared" ];
+  users.bob.purposes = [
+    "shared"
+    "per_account"
+  ];
 }

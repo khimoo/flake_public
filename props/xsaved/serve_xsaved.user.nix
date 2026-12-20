@@ -1,26 +1,28 @@
 # 目的: 自分用サーバとして xsaved の DB と検索を公開する。PostgreSQL を動かし、tailnet の門番の後ろに検索の Web UI を置く
 # （サーバの側。docs/howtouse/xsaved.md）。取得と計算は collect_xsaved を選んだホストが ssh 越しに行い、
 # このホストの xsaved は DB を読むサブコマンドだけを実行する。
+name:
 {
   lib,
   pkgs,
   inputs,
+  host,
   selections,
-  user,
   ...
 }:
 let
+  user = builtins.head (builtins.filter (u: u.name == name) host.users);
   quote = value: "'" + builtins.replaceStrings [ "'" ] [ "'\"'\"'" ] value + "'";
   serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs user; };
   tailnet_web = import ../network/tailnet_web.nix { inherit lib selections; };
 in
 let
   inherit (serve_xsaved) database;
-  owner = builtins.replaceStrings [ "\"" ] [ "\"\"" ] user.name;
+  owner = builtins.replaceStrings [ "\"" ] [ "\"\"" ] name;
 in
 {
   services.postgresql.ensureDatabases = [ database ];
-  services.postgresql.ensureUsers = [ { inherit (user) name; } ];
+  services.postgresql.ensureUsers = [ { inherit name; } ];
   # 所有者では拡張を作れないので、DB とロールの作成後に superuser で流す。
   systemd.services.postgresql-setup.script = lib.mkAfter ''
     psql -tAc ${quote "ALTER DATABASE \"${database}\" OWNER TO \"${owner}\""}

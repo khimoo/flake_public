@@ -1,8 +1,7 @@
-{ user, ... }:
-{
+name: {
   security.sudo.extraRules = [
     {
-      users = [ user.name ];
+      users = [ name ];
       commands = [
         {
           command = "/run/current-system/sw/bin/nixos-rebuild";

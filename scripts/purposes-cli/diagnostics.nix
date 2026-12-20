@@ -1,7 +1,8 @@
 # Exports what the purposes CLI reads, as JSON-safe data. Per host: its declaration file, its system and its
 # selections, the host's own (user = null) before those of its users. A selection has its purposes and the
 # calls its plan selects. A call has where its rule is written, the calls it requires, its facts and its
-# unsafe blocks. One call can differ between selections, so nothing here is shared between them.
+# unsafe blocks. One call can differ between selections, which give the @ variables their values, so nothing
+# here is shared between them.
 #
 # For the hosts named in settingsOf, each unsafe block also has the settings its module defines there. They
 # come from calling the plan's module with the module arguments of the evaluated host, so the diagnostics
@@ -163,7 +164,8 @@ let
     in
     if tried.success then tried.value else unread "evaluating the module failed";
 
-  # plan.unsafe repeats the blocks of the calls and adds their modules.
+  # plan.unsafe repeats the blocks of the calls and adds their modules, already applied to the arguments of
+  # the block. One call of a rule can differ from another only in these arguments, so they are part of the key.
   blockKey =
     b:
     builtins.unsafeDiscardStringContext (
@@ -172,6 +174,7 @@ let
         b.line
         b.column
         b.path
+        b.args
         b.code
       ]
     );
@@ -204,6 +207,8 @@ let
                   path
                   code
                   ;
+                # Only the number: an argument can be a value that the output should not repeat.
+                arguments = builtins.length b.args;
               }
               // lib.optionalAttrs (builtins.elem host settingsOf) (
                 settingsOrReason locate b.path modules.${blockKey b}

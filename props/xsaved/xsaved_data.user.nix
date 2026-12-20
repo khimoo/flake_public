@@ -1,12 +1,13 @@
 # 目的: xsaved のデータ置き場。ユーザーの data_dir に、データ用ディスクの subvol（ユーザーの表の data_subvolume）をマウントする。
+name:
 {
   pkgs,
   inputs,
   host,
-  user,
   ...
 }:
 let
+  user = builtins.head (builtins.filter (u: u.name == name) host.users);
   xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
 in
 if !(xsaved_base.values ? data_subvolume) then

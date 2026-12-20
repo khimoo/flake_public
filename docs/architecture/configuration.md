@@ -42,11 +42,11 @@ checkout の場所はホームからの相対パス `flake_root` とし、`check
 
 ## 利用目的ごとの OS とホームの選択
 
-[音楽制作の規則](../../props/media/music.dsl) が選ばれると、[NixOS](../../props/media/music_production.nixos.nix) が musnix と低レイテンシー設定を読み込む。選んだ人は `account.extraGroups` の要求で audio グループに入り、[Home Manager](../../props/media/music_production.home.nix) はその人のホームに JACK 対応の音楽アプリを入れる。
+[音楽制作の規則](../../props/media/music.dsl) が選ばれると、[NixOS](../../props/media/music_production.nixos.nix) が musnix と低レイテンシー設定を読み込む。選んだ人は `@account.extraGroups` の要求で audio グループに入り、[Home Manager](../../props/media/music_production.home.nix) はその人のホームに JACK 対応の音楽アプリを入れる。
 
 [Windows VM の規則](../../props/windows/windows.dsl) のうち、`windows_vm` が選ばれたときだけ、[NixOS](../../props/windows/windows_vm.nixos.nix) がホストの `windows_vm_module` を読み込む。デスクトップでは [win11.nix](../../hosts/nixos-desktop/win11.nix) が仮想マシンの定義を管理する。USB リダイレクトの有効化だけでは、この定義は読み込まれない。
 
-`windows_vm_images` は VM 用の subvolume を `/var/lib/libvirt/images` にマウントする。`windows_vm` を選んだ人は、`account.extraGroups` の要求で libvirtd グループに入る。`write_doc_with_windows` と `connect_to_ss` は `windows_vm_gui` を通じて VM と GUI を選び、[ランチャー](../../props/windows/windows_vm_gui.home.nix) がホストの `windows_vm_domain` を読む。
+`windows_vm_images` は VM 用の subvolume を `/var/lib/libvirt/images` にマウントする。`windows_vm` を選んだ人は、`@account.extraGroups` の要求で libvirtd グループに入る。`write_doc_with_windows` と `connect_to_ss` は `windows_vm_gui` を通じて VM と GUI を選び、[ランチャー](../../props/windows/windows_vm_gui.home.nix) がホストの `windows_vm_domain` を読む。
 
 ## OS との接点
 

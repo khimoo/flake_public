@@ -27,21 +27,26 @@
 `from` の DSL ファイルは一つの名前空間を作る。フォルダの配置は選択に影響しない。
 
 1. ホストの `purposes` と、ユーザーごとの `purposes` を、それぞれ `selections` の一項目にする。
-2. 各項目に、使える接頭辞と適用先の対応 `prefixes` を付ける。
-3. 全項目を一度に `(inputs.purposes.lib.forSystem executionSystem).compile { from; selections; }` へ渡す。purposes が要求を具体的なパスに変換してから統合し、重複の除去と矛盾の検出を行う。`executionSystem` はコンパイラを実行する機械の system で、構成対象の system とは別に決まる。
+2. 各項目に、DSL の `@` で始まる変数の値 `args` を付ける。
+3. 全項目を一度に `(inputs.purposes.lib.forSystem executionSystem).compile { from; selections; }` へ渡す。purposes が変数を値に置き換え、要求を具体的なパスにしてから統合し、重複の除去と矛盾の検出を行う。`executionSystem` はコンパイラを実行する機械の system で、構成対象の system とは別に決まる。
 4. 得られたモジュールを、`lib/configurations.nix` の組み立ての設定、ホストの宣言の `modules` と一緒に読み込む。
 
-| 接頭辞 | 適用先 | 使える選択 |
+| 変数 | 値 | 使える選択 |
 |---|---|---|
-| `system.` | NixOS の option そのもの（`[ ]`） | ホスト、ユーザー |
-| `account.` | `users.users.<名前>` | ユーザー |
-| `hm.` | `home-manager.users.<名前>` | ホームを管理するユーザー |
+| `@system` | NixOS の option の根を指すパス（`{ path = [ ]; }`） | ホスト、ユーザー |
+| `@account` | パス `users.users.<名前>` | ユーザー |
+| `@hm` | パス `home-manager.users.<名前>` | ホームを管理するユーザー |
+| `@user` | ユーザー名の文字列 | ユーザー |
 
-たとえば `pomu` が選んだ規則の `account.extraGroups` は `users.users.pomu.extraGroups` になる。ホストの選択は `system.` しか持たないので、`account.` か `hm.` を求める規則をホストの `purposes` に書くと評価が止まる。誰のアカウントやホームに入れるのかが決まらないためである。このため `personal_pc` の右辺にはシステム側の規則だけを挙げ、ホームに入るものは使う人が選ぶ。
+たとえば `pomu` が選んだ規則の `@account.extraGroups` は `users.users.pomu.extraGroups` になり、`@system.wsl.defaultUser = @user` は `wsl.defaultUser = "pomu"` になる。`@` のないパスは変数を含まない具体的なパスとして扱う。このリポジトリの規則は、適用先が読めるように、どの option も変数から書き始める。
+
+`@` の付いた変数は、規則の引数に宣言しない。purposes が、右辺とそこからたどる規則に現れる変数を集め、その選択の `args` から値を取る。`locale(name)` の `name` のような通常の引数は、これまでどおり呼び出す側が値を渡す。適用先とユーザー名はどの規則でも選んだ人だけで決まるので、規則から規則へ手で渡す引数にしない。
+
+ホストの選択は `@system` しか持たないので、`@account`、`@hm`、`@user` を必要とする規則をホストの `purposes` に書くと評価が止まる。誰のアカウントやホームに入れるのかが決まらないためである。このため `personal_pc` の右辺にはシステム側の規則だけを挙げ、ホームに入るものは使う人が選ぶ。
 
 個人用 PC では、ユーザーが `personal_desktop` を選ぶと GUI、日本語入力、デスクトップ環境と Twindesk が入る。ホストの `personal_pc` とユーザー側の `desktop` は、ログイン画面などの共通設定を `desktop_system` から一度だけ取り込む。
 
-二人が同じ端末を必要としても、各人のフォントの要求は独立している。二人がシステム全体の同じ option に異なる値を要求すれば、ホストの構成を作れない。ユーザーが選んだ規則の `system.` の要求は、全員が使うシステムに入る。
+二人が同じ端末を必要としても、各人のフォントの要求は独立している。二人がシステム全体の同じ option に異なる値を要求すれば、ホストの構成を作れない。ユーザーが選んだ規則の `@system.` の要求は、全員が使うシステムに入る。
 
 ## コンパイラの実行環境
 
@@ -55,9 +60,22 @@ nix eval --raw .#lib.configurationsFor --apply 'f: (f "x86_64-linux").nixosConfi
 
 ## 手書きのモジュールの適用先
 
-`unsafe` のコードブロックには、モジュールになる Nix の式を書く。適用先は接頭辞だけで決まり、ファイル名からは判定しない。`.nixos.nix`、`.home.nix`、`.user.nix` は、中身を読む人に用途を伝える名前にすぎない。モジュールの引数も通常の NixOS と Home Manager のものを使い、DSL の変数は渡らない。
+`unsafe` のコードブロックには、モジュールになる Nix の式を書く。適用先は `unsafe` の前のパスだけで決まり、ファイル名からは判定しない。`.nixos.nix`、`.home.nix`、`.user.nix` は、中身を読む人に用途を伝える名前にすぎない。モジュールの引数も通常の NixOS と Home Manager のものを使う。
 
-選んだ人ごとに違うシステム設定は、グループへの所属のように単純なら、DSL に `account.extraGroups` の要求を直接書く。アカウントの option に収まらない設定（その人のホームを指すマウントや systemd のユニットなど）は、選んだユーザーを調べてユーザーごとの設定を作る補助の関数を、通常の NixOS モジュールから使う。
+選んだ人ごとに違うシステム設定は、グループへの所属のように単純なら、DSL に `@account.extraGroups` の要求を直接書く。ユーザー名を option の値にするだけなら、`@user in @system.nix.settings.trusted-users` のように書く。どちらにも収まらない設定（その人のホームを指すマウントや systemd のユニットなど）は、`@system.unsafe(@user)` でユーザー名をモジュールに渡す。コードブロックの式は、括弧の中の値を順に受け取ってモジュールを返す関数になる。
+
+```nix
+# import ./example.user.nix の中身
+name:
+{ lib, host, ... }:
+{
+  # この規則を選んだ人（name）の設定
+}
+```
+
+Nix に渡るのは、括弧に書いた引数だけである。purposes はコードブロックの文字を書き換えないので、中に `@user` や規則の引数を書いても値にならない。どの値に依存するかは、DSL の一行で読める。
+
+ブロックは、書かれた場所、適用先、引数の組で見分ける。二人が `@system.unsafe(@user)` の規則を選ぶと、適用先は同じでも名前が違うので、二人分の設定が入る。引数のない `@system.unsafe` は、何人が選んでも一度だけ入る。
 
 ### `from` が読む範囲
 
@@ -83,17 +101,17 @@ nix eval --raw .#lib.configurationsFor --apply 'f: (f "x86_64-linux").nixosConfi
 
 規則は、GPU、KVM、センサーのような実機の条件を持たない。評価からは実機が見えないので、DSL に条件を書いても、人が書いた別の宣言と照らし合わせるだけになる。その機械で動く利用目的を選ぶのは、ホストの宣言を書く人の責任とする。具体的な入力は、使う場所で確かめる。たとえば `host.data_device` がなければマウントの評価が止まり、対象外の system のパッケージは nixpkgs が拒む。書き込み先を間違えると取り返しのつかない処理は、[実行時に確かめる](minecraft-backup.md#マウントを確かめてからリポジトリを使う)。
 
-入れる先のない設定は捨てずに止める。`home_manager = false` のユーザーが `hm.` を求める規則を選ぶと、評価が止まる。Home Manager だけの構成が NixOS の設定を求めたときの扱いは、次の節で説明する。
+入れる先のない設定は捨てずに止める。`home_manager = false` のユーザーが `@hm` を使う規則を選ぶと、評価が止まる。Home Manager だけの構成が NixOS の設定を求めたときの扱いは、次の節で説明する。
 
 ## ホームだけの構成と NixOS の約束
 
 Home Manager だけで適用する構成は二つある。`kind = "home"` のホストと、ユーザーが自分の flake で `lib.homeConfiguration` から作るホームである。どちらも同じ処理を通り、一つのホームにつき一人のユーザーを持つ。後者は、このリポジトリのホスト、ユーザー、持ち主の値を読まない。
 
-この構成でも、選択には NixOS ホストのユーザーと同じ三つの接頭辞を使う。そのうち、具体的なパスが `home-manager.users.<名前>` の下にあるものだけを自分のホームに対応付ける。要求は三つに分かれる。
+この構成でも、選択には NixOS ホストのユーザーと同じ四つの変数を使う。加えて `localRoot` に `@hm` のパスを渡し、具体的なパスがその下にある要求だけを自分のホームに対応付ける。要求は三つに分かれる。
 
-- `hm.` の要求と `hm.unsafe` は、`home-manager.users.<名前>` を取り除き、自分の Home Manager に入れる。
-- `system.` と `account.` の要求は、自分では満たせない外部の要求になる。`programs.nix-ld.enable` のような具体的なパスで、ホストが公開した約束に含まれるかを、activation が `writeBoundary` の前に確かめる。外部の要求がなければ、約束のファイルは読まない。
-- `system.unsafe` と `account.unsafe` は、何を設定するかが要求として書かれていないので比べられない。評価を止める。
+- `@hm.` の要求と `@hm.unsafe` は、`home-manager.users.<名前>` を取り除き、自分の Home Manager に入れる。
+- `@system.` と `@account.` の要求は、自分では満たせない外部の要求になる。`programs.nix-ld.enable` のような具体的なパスで、ホストが公開した約束に含まれるかを、activation が `writeBoundary` の前に確かめる。外部の要求がなければ、約束のファイルは読まない。
+- `@system.unsafe` と `@account.unsafe` は、何を設定するかが要求として書かれていないので比べられない。評価を止める。
 
 確かめる時点を activation にするのは、評価の結果を実機の状態に依存させないためだ。同じ flake はどこで評価しても同じ世代になり、その世代を適用する機械で条件を確かめる。
 

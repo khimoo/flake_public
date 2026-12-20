@@ -12,32 +12,32 @@ daily_editing <= {
   nvim_rustowl
 }
 direnv <= {
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./direnv.home.nix
   ```
 }
 dotfiles_mode <= {
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./dotfiles_mode.home.nix
   ```
 }
 gui_edit_on_home_server <= { gui_editing, program_on_home_server, ng_remote }
 gui_editing <= {
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./gui_editing.home.nix
   ```,
   ng
 }
 ng <= {
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./ng.home.nix
   ```,
   gui_apps, neovim, japanese_input,
-  pkgs.wl-clipboard in hm.home.packages,
-  pkgs.xclip in hm.home.packages
+  pkgs.wl-clipboard in @hm.home.packages,
+  pkgs.xclip in @hm.home.packages
 }
 ng_remote <= {
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./ng_remote.home.nix
   ```,
   ng, find_home_server, sshfs_editing

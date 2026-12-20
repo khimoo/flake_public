@@ -11,8 +11,8 @@ def fact(path, value, op="set"):
     return {"op": op, "path": path, "value": value}
 
 
-def block(code, *, path=(), settings=None, reason=None, line=1):
-    b = {"file": DSL, "line": line, "column": 1, "path": list(path), "code": code}
+def block(code, *, path=(), arguments=0, settings=None, reason=None, line=1):
+    b = {"file": DSL, "line": line, "column": 1, "path": list(path), "arguments": arguments, "code": code}
     if settings is not None:
         b.update(settings=[{"path": k, "value": v} for k, v in settings], reason=reason)
     return b
@@ -98,6 +98,14 @@ class WhyAndExplain(unittest.TestCase):
         self.assertIn("props/rules.dsl:7:1 into home-manager.users.alice: import ./x.nix\n", out)
         self.assertIn("not read: the module needs the argument user\n", out)
 
+    def test_explain_keeps_one_block_with_different_arguments_apart(self):
+        def mount():
+            return element("mount", unsafe=[block("import ./mount.user.nix", arguments=1)])
+        hosts = {"h": host(selection("alice", ["mount"], mount()), selection("bob", ["mount"], mount()))}
+        out = p.explain(hosts, "h", "mount")
+        for user in ["alice", "bob"]:
+            self.assertIn(f"props/rules.dsl:1:1 with 1 argument(s) for user {user}: import ./mount.user.nix\n", out)
+
     def test_explain_describes_an_element_of_another_host(self):
         out = p.explain(self.hosts, "h", "other")
         self.assertIn("selected on h: false\n", out)
@@ -129,8 +137,8 @@ class Affected(unittest.TestCase):
                          {"elements": ["q"], "hosts": ["h"]})
 
     def test_a_helper_applied_to_a_module_owns_both_files(self):
-        for path in ["props/q.nix", "props/for-accounts.nix"]:
-            self.assertEqual(self.affected([path], code="import ./for-accounts.nix (import ./q.nix)")["elements"],
+        for path in ["props/q.nix", "props/helper.nix"]:
+            self.assertEqual(self.affected([path], code="import ./helper.nix (import ./q.nix)")["elements"],
                              ["q"])
 
     def test_untraceable_changes_run_every_check(self):

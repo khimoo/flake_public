@@ -43,7 +43,7 @@ users.mase = {
 };
 ```
 
-このユーザーの `purposes` に、ホームの設定（`hm.` の要求か `hm.unsafe`）を求める規則があると、ほかの規則を経由する場合も含めて評価が止まります。入れる先がない設定を黙って捨てないためです。
+このユーザーの `purposes` に、ホームの設定（`@hm.` の要求か `@hm.unsafe`）を求める規則があると、ほかの規則を経由する場合も含めて評価が止まります。入れる先がない設定を黙って捨てないためです。
 
 ### パラメータ一覧
 
@@ -57,7 +57,7 @@ users.mase = {
 | `initial_hashed_password` | 未指定 | 初回ログイン用パスワードハッシュ |
 | `hashed_password` | 未指定 | rebuild ごとに強制適用されるパスワードハッシュ |
 
-グループと権限の項目はありません。グループに入れるには、`account.extraGroups` を要求する規則を選びます（[書き方](purpose-config.md#十分条件を編集する)）。
+グループと権限の項目はありません。グループに入れるには、`@account.extraGroups` を要求する規則を選びます（[書き方](purpose-config.md#十分条件を編集する)）。
 
 パスワードハッシュは `mkpasswd -m sha-512` コマンドで生成できます。`initial_hashed_password` を使用した場合、初回ログイン後に `passwd` コマンドで変更可能です。
 
@@ -137,7 +137,7 @@ flake は全 NixOS ホストで有効です。`~/home-config` に次の3つの�
 `mine.dsl`（自分の規則）:
 
 ```text
-my_python <= { use_uv, pkgs.ripgrep in hm.home.packages }
+my_python <= { use_uv, pkgs.ripgrep in @hm.home.packages }
 ```
 
 `home.nix`:
@@ -189,7 +189,7 @@ home-manager switch -n --flake . && home-manager switch --flake .
 
 `-n` を付けずに止まった場合、`home-manager` は適用の前に世代の番号を進めているので、`home-manager generations` の先頭は適用されていない世代です。原因を直して再び switch するか、`home-manager switch --rollback` で前の世代に戻します。`-n` なら世代も増えません。
 
-評価の段階で止まるものもあります。`system.unsafe` か `account.unsafe` を必要とする規則は、約束と比べられる値がないので選べません。パッケージを含む `system.` と `account.` の要求も同じです。所有者の値や他のホストの選択を読む規則（`git_identity` など）は、`owner` や `selections` がないというエラーになります。
+評価の段階で止まるものもあります。`@system.unsafe` か `@account.unsafe` を必要とする規則は、約束と比べられる値がないので選べません。パッケージを含む `@system.` と `@account.` の要求も同じです。所有者の値や他のホストの選択を読む規則（`git_identity` など）は、`owner` や `selections` がないというエラーになります。
 
 ### 世代を戻すとき
 

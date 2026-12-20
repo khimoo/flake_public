@@ -1,8 +1,10 @@
 # ユーザーのホームの個人フォルダを、データ用ディスクに載せる。
 # btrfs の subvol= は subvol の根しか指せないので、subvol をホームへ直接マウントする形では、ユーザーを足すたびに
 # subvol を手で作ることになる。
-{ lib, user, ... }:
+name:
+{ lib, host, ... }:
 let
+  user = builtins.head (builtins.filter (u: u.name == name) host.users);
   root = "/mnt/personal";
   # データ用ディスクの上の名前と、ホームの中のフォルダ。
   folders = [
@@ -31,15 +33,15 @@ let
       directory = "Games";
     }
   ];
-  base = "${root}/${user.name}";
-  service = "personal-folders-${user.name}";
+  base = "${root}/${name}";
+  service = "personal-folders-${name}";
 in
 {
   # bind mount の元のディレクトリがないとマウントが失敗し、起動が緊急モードで止まる。tmpfiles は
   # local-fs.target の後に実行されて間に合わないので、マウントの前にこのサービスで作る。
   # 既にあるディレクトリの所有者とパーミッションは変えない。
   systemd.services.${service} = {
-    description = "Create the personal folders of ${user.name} on the data disk";
+    description = "Create the personal folders of ${name} on the data disk";
     unitConfig = {
       DefaultDependencies = false;
       RequiresMountsFor = root;
@@ -49,10 +51,10 @@ in
       RemainAfterExit = true;
     };
     script =
-      "[ -e \"${base}\" ] || install -d -m 0700 -o ${user.name} -g users \"${base}\"\n"
+      "[ -e \"${base}\" ] || install -d -m 0700 -o ${name} -g users \"${base}\"\n"
       + lib.concatMapStrings (
         folder:
-        "[ -e \"${base}/${folder.name}\" ] || install -d -m 0755 -o ${user.name} -g users \"${base}/${folder.name}\"\n"
+        "[ -e \"${base}/${folder.name}\" ] || install -d -m 0755 -o ${name} -g users \"${base}/${folder.name}\"\n"
       ) folders;
   };
   fileSystems = builtins.listToAttrs (

@@ -1,5 +1,5 @@
 communicate <= {
-  hm.unsafe ```nix
+  @hm.unsafe ```nix
     import ./communicate.home.nix
   ```,
   slack, zoom, use_ai_agents

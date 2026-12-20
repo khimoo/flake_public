@@ -68,6 +68,8 @@ in
       builtins.elem "own:alice" alice.test.words
       && builtins.elem "fact" alice.test.words
       && bob.test.words == [ ];
+    "each account gets its own copy of a per-account system module" =
+      count "account:alice" host.test.values == 1 && count "account:bob" host.test.values == 1;
     "host and users share one list member" = count "fact" host.test.values == 1;
   };
 

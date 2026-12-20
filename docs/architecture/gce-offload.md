@@ -28,7 +28,7 @@ Quaderno の取り込みやリモートの GUI アプリ（waypipe）は手元�
 
 GCE の E2 シリーズは Nested Virtualization（`/dev/kvm`）に非対応である一方、N2D 等のシリーズや `nixos-desktop` は KVM を持つ（[GCE 汎用マシンシリーズ仕様](https://cloud.google.com/compute/docs/general-purpose-machines)）。
 `serve_builds` と `serve_kvm_builds`（`serve_kvm_builds <= { serve_builds }`）を分け、`remote_build` は接続先のビルダーホストが `serve_kvm_builds` も持つときだけ `supportedFeatures` に `kvm` と `nixos-test` を加える。
-同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先は-find_home_server-が求めジョブ数と-feature-は-remote_buildnixosnix-に置く)）。
+同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先は-find_home_server-が求めジョブ数と-feature-は-remote_buildusernix-に置く)）。
 
 `serve_workspace` には、`cargo remote-run` が内部で使用する `nix copy --no-check-sigs` 用の `trusted-users` 設定と `rsync` パッケージを持たせ、`serve_builds` と別のホストへ移しても単体で動作するようにした。
 

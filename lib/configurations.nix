@@ -108,21 +108,29 @@ let
     ../scripts/ci/flake-deploy.py
     ../scripts/ci/gcs-object.py
   ];
-  forUser = name: {
-    system = [ ];
-    account = [
-      "users"
-      "users"
-      name
-    ];
-    hm = [
-      "home-manager"
-      "users"
-      name
-    ];
+  # What the free variables of the rules (@system, @account, @hm, @user) mean in each selection.
+  # A host selection binds no user, so a rule that needs one fails there.
+  forHost = {
+    system.path = [ ];
   };
+  forUser =
+    name:
+    forHost
+    // {
+      account.path = [
+        "users"
+        "users"
+        name
+      ];
+      hm.path = [
+        "home-manager"
+        "users"
+        name
+      ];
+      user = name;
+    };
   choose = u: {
-    prefixes = forUser u.name;
+    args = forUser u.name;
     select = u.purposes;
   };
   publicFile = "purposes/requirements.json";
@@ -143,7 +151,7 @@ let
           selections = [
             {
               select = d.record.purposes;
-              prefixes.system = [ ];
+              args = forHost;
             }
           ]
           ++ map choose users;
@@ -180,7 +188,7 @@ let
       validate =
         user:
         let
-          needsHome = item: lib.take 3 item.path == (forUser user.name).hm;
+          needsHome = item: lib.take 3 item.path == (forUser user.name).hm.path;
           selected = plan.users.${user.name};
         in
         if managed user || !builtins.any needsHome (selected.facts ++ selected.unsafe) then
@@ -241,11 +249,12 @@ let
     }:
     let
       pkgs = import nixpkgs { inherit system overlays; };
-      prefixes = forUser user.name;
+      bindings = forUser user.name;
       plan = (inputs.purposes.lib.forSystem executionSystem).compile {
-        inherit prefixes select;
+        inherit select;
+        args = bindings;
         from = from ++ assets;
-        localRoot = prefixes.hm;
+        localRoot = bindings.hm.path;
       };
       inherit
         (import (pkgs.path + "/nixos/lib/utils.nix") {
