@@ -27,7 +27,7 @@
 `secrets.yaml` が配るのは GitHub の鍵だけではなく、LAN の鍵や API キーもある。
 clone のコンポーネントは sops も age 鍵も知らず、`~/.ssh/id_github` があるかを実行時に確かめるだけにした。
 
-復号は `secrets.home.nix` に置く。必要なコンポーネントが `local.secrets` に秘密名・絶対パス・mode を渡す。GitHub の鍵は `private_repos` の公開値を使い、LAN の鍵とユーザー・ホストの `secrets` は `personal_files` が渡す。同じ宛先への同じ宣言は一つにまとめ、内容が異なる宣言は拒否する。
+復号は `secrets.home.nix` に置く。必要なコンポーネントが `local.secrets` に秘密名・絶対パス・mode を渡す。GitHub の鍵は [private_repos.nix](../../props/personal/private_repos.nix) の値を使い、LAN の鍵とユーザー・ホストの `secrets` は `personal_files` が渡す。同じ宛先への同じ宣言は一つにまとめ、内容が異なる宣言は拒否する。
 
 ## switch は秘密を宣言どおりに揃える
 

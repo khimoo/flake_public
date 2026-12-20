@@ -1,12 +1,10 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
   system = "aarch64-darwin";
   state_version = "25.11";
-  users = [
+  users = {
     # tests/default.nix の架空のユーザーが使う。
-    {
-      name = "test";
+    test = {
       purposes = [
         "home_base"
         "dev_tools"
@@ -14,6 +12,6 @@ framework.host {
         "git"
         "private_repos"
       ];
-    }
-  ];
+    };
+  };
 }

@@ -1,23 +1,38 @@
 brave <= {
-  unsafe("brave.home.nix"),
+  hm.unsafe ```nix
+    import ./brave.home.nix
+  ```,
   gui,
-  home.programs.brave.enable = true
+  hm.programs.brave.enable = true
 }
-browser_common <= { }
 firefox <= {
-  unsafe("firefox.home.nix"),
-  browser_common, gui,
-  home.programs.firefox.enable = true,
-  home.programs.firefox.configPath = ".mozilla/firefox"
+  hm.unsafe ```nix
+    import ./firefox.home.nix
+  ```,
+  gui,
+  hm.programs.firefox.enable = true,
+  hm.programs.firefox.configPath = ".mozilla/firefox"
 }
 google_chrome <= {
   gui,
-  pkgs.google-chrome in home.home.packages
+  pkgs.google-chrome in hm.home.packages
 }
-teams_dispatcher <= { unsafe("teams_dispatcher.home.nix"), web_browsing, gui }
+teams_dispatcher <= {
+  hm.unsafe ```nix
+    import ./teams_dispatcher.home.nix
+  ```,
+  web_browsing, gui
+}
 web_browsing <= {
-  unsafe("web_browsing.home.nix"),
+  hm.unsafe ```nix
+    import ./web_browsing.home.nix
+  ```,
   zen_browser, firefox, brave, google_chrome,
-  home.xdg.mimeApps.enable = true
+  hm.xdg.mimeApps.enable = true
 }
-zen_browser <= { unsafe("zen_browser.home.nix"), browser_common, gui }
+zen_browser <= {
+  hm.unsafe ```nix
+    import ./zen_browser.home.nix
+  ```,
+  gui
+}

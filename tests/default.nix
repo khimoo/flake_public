@@ -10,6 +10,13 @@ let
   owner = import ./owner.nix;
   inherit (import ./configurations.nix { inherit inputs; }) fixtures adapter;
 
+  # The multi-user fixture host.
+  usersHost =
+    (fixtures.mkSystem {
+      hostname = "test-agents-users";
+      modules = [ ./fixtures/new-host.nix ];
+    }).config;
+
   # A check that fails with the name of every requirement whose condition is false.
   holds =
     name: requirements:
@@ -71,6 +78,7 @@ let
       owner
       fixtures
       adapter
+      usersHost
       holds
       real
       hosts
@@ -99,12 +107,12 @@ let
       user: name:
       lib.findFirst (p: (p.name or "") == name) (throw "${name} is not installed") user.home.packages;
     # The single home of tests/hosts/test-agents.nix, and the users of the multi-user fixture host.
-    agentsHome = (fixtures.mkHome { name = "test-agents"; }).config;
-    fixtureUsers =
+    agentsHome =
       (fixtures.mkSystem {
-        hostname = "test-agents-users";
+        hostname = "test-agents";
         modules = [ ./fixtures/new-host.nix ];
-      }).config.home-manager.users;
+      }).config.home-manager.users.test;
+    fixtureUsers = usersHost.home-manager.users;
   };
 
   # Every tests/default.nix below props, so the checks of a feature move and go with its directory.
@@ -151,23 +159,8 @@ in
   # The shared CLI purposes of tests/hosts/test-darwin.nix evaluate as an aarch64-darwin home, for the
   # Mac host that is not declared yet (docs/architecture/purpose-config.md). Linux builders only evaluate it.
   aarch64-darwin.darwin-home =
-    let
-      # The Linux compiler makes the plan, so no darwin builder is needed.
-      darwin = fixtures.hostPlan "test-darwin" "x86_64-linux";
-    in
-    (inputs.home-manager.lib.homeManagerConfiguration {
-      pkgs = import inputs.nixpkgs {
-        system = "aarch64-darwin";
-        inherit (fixtures) overlays;
-      };
-      extraSpecialArgs = darwin.args;
-      modules = [
-        {
-          home.username = "test";
-          home.homeDirectory = "/Users/test";
-          home.stateVersion = fixtures.hosts.test-darwin.state_version;
-        }
-        darwin.homes.test
-      ];
+    (fixtures.mkHome {
+      name = "test-darwin";
+      executionSystem = "x86_64-linux";
     }).activationPackage;
 }

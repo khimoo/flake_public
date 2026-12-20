@@ -34,11 +34,11 @@ ssh spin713     # pomu@nixos-spin713.local に接続
    新しいマシンの `~/.config/sops/age/keys.txt` に age 秘密鍵を配置します（既存マシンから SSH 経由で転送するか、Bitwarden から取得）。
 2. **ホスト定義の作成**:
    `hosts/<ホスト>/default.nix` を作成し、ユーザーと利用目的（`purposes`）を定義します。
-   - ハードウェアプロファイルの `requires` に `ssh_server`（ログイン受付）および `connect_ssh`（他ホストへの接続）を追加します（`personal_pc` を指定した場合は両方が自動で含まれます）。
-   - Tailscale 経由の接続名（`-ts`）も利用する場合は、`requires` に `connect_ssh_tailnet` を追加します（`tailscale` も含まれます）。
+   - ホストの `purposes` に `ssh_server`（ログイン受付）および `connect_ssh`（他ホストへの接続）を追加します（`personal_pc` を指定した場合は両方が自動で含まれます）。
+   - Tailscale 経由の接続名（`-ts`）も利用する場合は、ホストの `purposes` に `connect_ssh_tailnet` を追加します（`tailscale` も含まれます）。
    - 詳細は [ホスト追加](../../README.md#新しいホストを追加する) および [ユーザー管理](users.md) を参照してください。
 3. **ログイン対象ユーザーの設定**:
-   SSH ログインを受け付けるのは、`purposes` に `personal_files`（または `expose_services` / `authorize_lan_key`）が設定されているユーザーです。そのユーザーの `authorized_keys` に LAN 公開鍵が登録され、`ssh <短縮名>` で接続した際のログイン先アカウントになります（ログイン受付は `ssh_server` が有効なホストに限られます）。
+   SSH ログインを受け付けるのは、`users.<名前>.purposes` に `personal_files`（または `expose_services` / `authorize_lan_key`）が設定されているユーザーです。そのユーザーの `authorized_keys` に LAN 公開鍵が登録され、`ssh <短縮名>` で接続した際のログイン先アカウントになります（ログイン受付は `ssh_server` が有効なホストに限られます）。
 4. **設定の適用**:
    新しいマシンで `switch` を実行します。`lan_ssh_key` の配布対象ユーザーであれば `secrets/secrets.yaml` から `~/.ssh/id_lan` が復号・配置され、即座に既存マシンへ SSH 接続できるようになります。
 
@@ -47,7 +47,7 @@ ssh spin713     # pomu@nixos-spin713.local に接続
 
 ## マシンの削除手順
 
-`hosts/<ホスト>/default.nix` を削除します。SSH の接続受付のみを停止したい場合は、該当ホストのハードウェアプロファイルの `requires` から `ssh_server` を除外します。
+`hosts/<ホスト>/default.nix` を削除します。SSH の接続受付のみを停止したい場合は、`ssh_server` を要求する利用目的を該当ホストとそのユーザーの `purposes` から外します（`personal_pc` も `ssh_server` を含みます）。
 
 > [!CAUTION]
 > LAN 鍵は共通鍵であるため、設定定義からホストを削除しただけでは、除外したマシンからの他マシンへのログイン権限を遮断できません。該当マシンを完全に締め出す必要がある場合は、後述の「LAN 共通鍵の再生成手順」を実施してください。

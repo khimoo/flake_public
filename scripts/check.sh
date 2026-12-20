@@ -45,13 +45,22 @@ nix build --no-link --keep-going --no-update-lock-file "${checks[@]/#/.#checks.$
 
 # A throw shows only as the error of an evaluation, which no check can read, so each case of
 # tests/rejections.nix is evaluated here on its own and must stop with its message.
+# Nix may quote the expected message from the next source line even for an unrelated error.
+matches_rejection() {
+  awk -v expected="$1" '
+    /^[[:space:]]*error:/ { diagnostic = 1; found = 0 }
+    diagnostic && !/^[[:space:]]*[0-9]+[|]/ && index($0, expected) { found = 1 }
+    END { exit !found }
+  ' "$2"
+}
+
 rejections=$(nix eval --raw --impure --no-update-lock-file --expr '
   let cases = import ./tests/rejections.nix { };
   in builtins.concatStringsSep "\n" (map (name: name + "\t" + cases.${name}) (builtins.attrNames cases))')
 [[ -n "$rejections" ]] || { echo "No rejection cases" >&2; exit 1; }
 while IFS=$'\t' read -r name message; do
   if nix eval --raw --impure --no-update-lock-file --expr "import ./tests/rejections.nix { case = \"$name\"; }" \
-    </dev/null >/dev/null 2>"$tmp/error" || ! grep -qF -- "$message" "$tmp/error"; then
+    </dev/null >/dev/null 2>"$tmp/error" || ! matches_rejection "$message" "$tmp/error"; then
     echo "rejection $name did not stop with its message:" >&2
     cat "$tmp/error" >&2
     exit 1

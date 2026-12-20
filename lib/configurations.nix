@@ -32,332 +32,231 @@ let
     )
     // extraHosts;
 
-  # A host file is a function of framework that returns framework.host { props; ... }. It takes no
-  # pkgs or config, so the flake reads the names, systems and users of the hosts without evaluating them.
-  framework.host =
-    args:
+  declare =
+    name: file:
     let
-      props = args.props or null;
-    in
-    if !(builtins.isList props) || props == [ ] || !builtins.all builtins.isPath props then
-      throw "framework.host: props must list the paths of the DSL files and directories, such as [ ../../props ]"
-    else
-      {
-        inherit props;
-        record = removeAttrs args [ "props" ];
-      };
-
-  validate =
-    file: record:
-    let
-      users = record.users or null;
-      names = map (u: u.name or null) users;
-      fail = msg: throw "${file}: ${msg}";
-      checkUser =
-        u:
-        if !builtins.isAttrs u then
-          fail "each entry of users must be an attribute set"
-        else if !builtins.isString (u.name or null) || u.name == "" then
-          fail "each entry of users needs a name"
-        else if !builtins.isList (u.purposes or null) || !builtins.all builtins.isString u.purposes then
-          fail "user ${u.name} has no purposes (write purposes = [ ] to select none)"
-        else if u ? home then
-          fail "user ${u.name}: home is set from the name and the system"
+      spec = import file;
+      fail = msg: throw "${relative file}: ${msg}";
+      account =
+        username: u:
+        if u ? name || u ? home then
+          fail "users.${username}: name and home are derived from the account key"
         else
-          u;
+          u
+          // {
+            name = username;
+            purposes = u.purposes or [ ];
+          };
+      users = lib.mapAttrsToList account (spec.users or { });
     in
-    if !builtins.isString (record.system or null) then
-      fail "system must name the platform, such as \"x86_64-linux\""
-    else if record ? purposes then
-      fail "purposes belongs to each entry of users, not to the host"
-    else if record ? linux || record ? darwin then
-      fail "linux and darwin are set from the system"
-    else if !builtins.isString (record.machine or "") then
-      fail "machine must name a rule"
-    else if !builtins.isList users || users == [ ] then
-      fail "users must list at least one user"
-    else if builtins.length (lib.unique names) != builtins.length names then
-      fail "a user is listed twice"
-    else
-      record // { users = map checkUser users; };
-
-  declarations = builtins.mapAttrs (
-    _: file:
-    let
-      declared = import file { inherit framework; };
-    in
-    if !(builtins.isAttrs declared && declared ? record && declared ? props) then
-      throw "${relative file}: a host file returns framework.host { props = [ ... ]; ... }"
-    else
-      declared
-      // {
-        file = relative file;
-        record = validate (relative file) declared.record;
-      }
-  ) hostFiles;
+    {
+      file = relative file;
+      inherit (spec) from;
+      modules = spec.modules or [ ];
+      record =
+        removeAttrs spec [
+          "from"
+          "modules"
+        ]
+        // {
+          inherit users;
+          hostname = spec.hostname or name;
+          purposes = spec.purposes or [ ];
+        };
+    };
+  declarations = lib.mapAttrs declare hostFiles;
   hosts = lib.mapAttrs (_: d: d.record) declarations;
-
-  withoutPurposes = map (u: removeAttrs u [ "purposes" ]);
-  # Every host's values, which modules read as machines. The purposes stay out: a module learns what a
-  # host selects only through selections.
+  platform = system: {
+    linux = lib.hasSuffix "-linux" system;
+    darwin = lib.hasSuffix "-darwin" system;
+  };
+  userValues =
+    system: u:
+    {
+      home = (if (platform system).darwin then "/Users/" else "/home/") + u.name;
+    }
+    // removeAttrs u [ "purposes" ];
   machines = lib.mapAttrs (
     _: h:
-    removeAttrs h [
-      "machine"
-      "users"
-    ]
+    removeAttrs h [ "purposes" ]
     // {
-      users = withoutPurposes h.users;
+      users = map (userValues h.system) h.users;
     }
   ) hosts;
 
-  # One plan per user: the machine of the host and the user's purposes, compiled with the package
-  # set of the host's system. A user of a host without a machine and with no purposes selects nothing.
-  plansWith =
-    pkgs:
+  # Assets imported by the repository's modules outside props/.
+  assets = [
+    ../projects
+    ../secrets
+    ../scripts/ci/flake-deploy.py
+    ../scripts/ci/gcs-object.py
+  ];
+  forUser = name: {
+    system = [ ];
+    account = [
+      "users"
+      "users"
+      name
+    ];
+    hm = [
+      "home-manager"
+      "users"
+      name
+    ];
+  };
+  choose = u: {
+    prefixes = forUser u.name;
+    select = u.purposes;
+  };
+  publicFile = "purposes/requirements.json";
+
+  # Compile all destinations together, while keeping each selection's report
+  # for diagnostics and discovery of services offered by other accounts.
+  compileOn =
+    executionSystem:
+    let
+      purposes = inputs.purposes.lib.forSystem executionSystem;
+    in
     lib.mapAttrs (
       _: d:
       let
-        machine = d.record.machine or null;
-        compile =
-          calls:
-          if calls == [ ] then
-            null
-          else
-            inputs.purposes.lib.compile {
-              inherit pkgs;
-              inherit (d) props;
-              purposes = calls;
-            };
-        machineCalls = lib.optional (machine != null) machine;
-        machinePlan = compile machineCalls;
+        inherit (d.record) users;
+        result = purposes.compile {
+          from = d.from ++ assets;
+          selections = [
+            {
+              select = d.record.purposes;
+              prefixes.system = [ ];
+            }
+          ]
+          ++ map choose users;
+        };
       in
       {
-        inherit machine;
-        # The rules the machine leads to are the facts a rule can assume on this host.
-        facts =
-          if machinePlan == null then
-            [ ]
-          else
-            map (n: n.call.name) (builtins.filter (n: n.call.args == [ ]) machinePlan.report.nodes);
-        users = builtins.listToAttrs (
-          map (u: lib.nameValuePair u.name (compile (machineCalls ++ u.purposes))) d.record.users
+        inherit result;
+        host = builtins.head result.plans;
+        users = lib.listToAttrs (
+          lib.imap0 (i: u: lib.nameValuePair u.name (builtins.elemAt result.plans (i + 1))) users
         );
       }
     ) declarations;
-  systems = lib.unique (map (h: h.system) (builtins.attrValues hosts));
-  plansOn = lib.genAttrs systems (system: plansWith nixpkgs.legacyPackages.${system});
+  # Cross-host service discovery demands the same reports repeatedly.
+  nativePlans = lib.genAttrs (lib.unique (map (h: h.system) (lib.attrValues hosts))) compileOn;
+  plansWith = system: nativePlans.${system} or (compileOn system);
 
-  # selections.<host>.<user>: the rules that user's plan selects. Modules find the hosts that offer a
-  # service here instead of naming them in host files.
-  selectionsOf =
-    plans:
-    lib.mapAttrs (
-      _: p:
-      lib.mapAttrs (
-        _: plan:
-        if plan == null then
-          [ ]
-        else
-          lib.unique (lib.sort lib.lessThan (map (n: n.call.name) plan.report.nodes))
-      ) p.users
-    ) plans;
+  argsOf = plans: name: {
+    inherit inputs machines owner;
+    host = platform hosts.${name}.system // machines.${name};
+    selections = lib.mapAttrs (_: p: {
+      all = p.result.selected;
+      users = lib.mapAttrs (_: x: x.selected) p.users;
+    }) plans;
+  };
 
-  at = l: "${relative l.file}:${toString l.line}:${toString l.column}";
-  # A call as the DSL spells it.
-  callText =
-    c:
-    let
-      literal =
-        v:
-        if builtins.isList v then
-          "[${lib.concatMapStringsSep ", " literal v}]"
-        else if builtins.isAttrs v then
-          v.ref
-        else
-          builtins.toJSON v;
-    in
-    if c.args == [ ] then c.name else "${c.name}(${lib.concatMapStringsSep ", " literal c.args})";
-
-  # The modules of a plan by scope, named by the suffix of each unsafe file.
-  scopeOf =
-    path:
-    let
-      name = baseNameOf path;
-    in
-    if lib.hasSuffix ".nixos.nix" name then
-      "nixos"
-    else if lib.hasSuffix ".home.nix" name then
-      "home"
-    else if lib.hasSuffix ".user.nix" name then
-      "user"
-    else
-      throw "${relative path}: an unsafe file ends with .nixos.nix (the host's NixOS), .home.nix (the user's Home Manager) or .user.nix (a function from the user to a NixOS module)";
-  unsafeIn =
-    scope: plan: if plan == null then [ ] else builtins.filter (p: scopeOf p == scope) plan.unsafe;
-  nodesOf = plan: if plan == null then [ ] else plan.report.nodes;
-  # The facts of the selected calls of one scope. A list option takes its members in the order of
-  # the calls' spelling, each call once.
-  factsIn =
-    scope: nodes:
-    let
-      calls = builtins.attrValues (
-        builtins.listToAttrs (map (n: lib.nameValuePair (callText n.call) n) nodes)
-      );
-    in
-    map (f: f // { path = lib.tail (lib.splitString "." f.path); }) (
-      builtins.filter (
-        f:
-        let
-          prefix = builtins.head (lib.splitString "." f.path);
-        in
-        if
-          !(builtins.elem prefix [
-            "nixos"
-            "home"
-          ])
-          || !lib.hasInfix "." f.path
-        then
-          throw "purposes: ${f.path} needs the prefix nixos. or home."
-        else
-          prefix == scope
-      ) (lib.concatMap (n: n.direct.facts) calls)
-    );
-  # List options merge their definitions in the order the module system collects modules: breadth
-  # first, then in import order. Every unsafe module sits one import below its scope's module, and the
-  # modules are ordered by file name, so the order stays when a feature moves to another directory.
-  byName = lib.sort (a: b: a.name < b.name);
-  requirements =
-    facts:
-    lib.optional (facts != [ ]) {
-      _file = "purposes requirements";
-      imports = [ (inputs.purposes.lib.moduleFor (lib.unique facts)) ];
-    };
-
-  # Everything one host needs from the plans. system selects the package set that compiles them.
   hostPlan =
-    name: system:
+    name: executionSystem:
     let
-      plans = plansOn.${system};
-      p = plans.${name};
-      record = hosts.${name};
-      isDarwin = lib.hasSuffix "-darwin" record.system;
-      host = {
-        linux = lib.hasSuffix "-linux" record.system;
-        darwin = isDarwin;
-      }
-      // removeAttrs record [ "machine" ]
-      // {
-        users = withoutPurposes record.users;
-      };
-      userValues =
-        u:
-        {
-          inherit (u) name;
-          home = (if isDarwin then "/Users/" else "/home/") + u.name;
-        }
-        // removeAttrs u [ "purposes" ];
-      checked =
-        u:
+      plans = plansWith executionSystem;
+      plan = plans.${name};
+      inherit (machines.${name}) users;
+      managed = user: user.home_manager or true;
+      validate =
+        user:
         let
-          plan = p.users.${u.name};
-          missing = lib.subtractLists p.facts (if plan == null then [ ] else plan.assumptions);
-          assumedBy =
-            fact:
-            lib.concatMapStringsSep ", " (n: "${callText n.call} (${at n.location})") (
-              builtins.filter (n: builtins.elem fact n.direct.assumptions) plan.report.nodes
-            );
+          needsHome = item: lib.take 3 item.path == (forUser user.name).hm;
+          selected = plan.users.${user.name};
         in
-        if missing != [ ] then
-          throw "host ${name}: user ${u.name}: ${assumedBy (builtins.head missing)} assumes ${builtins.head missing}, which the machine ${
-            if p.machine == null then "(none)" else p.machine
-          } does not lead to; select it only on a machine whose rules lead to ${builtins.head missing}"
+        if managed user || !builtins.any needsHome (selected.facts ++ selected.unsafe) then
+          true
         else
-          plan;
-      plansOf = lib.listToAttrs (map (u: lib.nameValuePair u.name (checked u)) record.users);
-      # A module of one user's scope receives that user's values as its argument user. The values
-      # differ per user, so they cannot be a module argument of the whole configuration, and an
-      # argument set in config would make the shape of these modules depend on config.
-      forUser =
-        u: path:
-        let
-          f = import path;
-          args = builtins.functionArgs f;
-        in
-        {
-          key = "${toString path}#${u.name}";
-          _file = toString path;
-          imports = [
-            (
-              if builtins.isFunction f && args ? user then
-                lib.setFunctionArgs (a: f (a // { user = userValues u; })) (removeAttrs args [ "user" ])
-              else
-                f
-            )
-          ];
-        };
-      userModule = u: path: {
-        name = baseNameOf path;
-        module = forUser u path;
-      };
+          throw "host ${name}: user ${user.name}: home_manager = false, but these selected rules configure a home: ${lib.concatStringsSep ", " selected.selected}";
     in
+    assert builtins.all validate users;
     {
-      inherit host;
-      users = lib.listToAttrs (map (u: lib.nameValuePair u.name (userValues u)) record.users);
-      args = {
-        inherit
-          inputs
-          host
-          machines
-          owner
-          ;
-        selections = selectionsOf plans;
+      args = argsOf plans name;
+      public = inputs.purposes.lib.publicRequirements {
+        inherit (plan.result) facts;
+        paths = [ "programs.nix-ld.enable" ];
       };
-      nixos = {
-        imports =
-          map (e: e.module) (
-            byName (
-              map (path: {
-                name = baseNameOf path;
-                module = {
-                  key = "purposes:${toString path}";
-                  _file = toString path;
-                  imports = [ path ];
-                };
-              }) (lib.unique (lib.concatMap (unsafeIn "nixos") (builtins.attrValues plansOf)))
-              ++ lib.concatMap (u: map (userModule u) (unsafeIn "user" plansOf.${u.name})) record.users
-            )
-          )
-          ++ requirements (factsIn "nixos" (lib.concatMap nodesOf (builtins.attrValues plansOf)));
-      };
+      nixos = plan.result.module;
       homes = lib.listToAttrs (
         map (
-          u:
-          let
-            plan = plansOf.${u.name};
-          in
-          lib.nameValuePair u.name {
-            imports =
-              map (forUser u) (lib.sort (a: b: baseNameOf a < baseNameOf b) (unsafeIn "home" plan))
-              ++ requirements (factsIn "home" (nodesOf plan));
+          user:
+          lib.nameValuePair user.name {
+            _module.args.user = user;
+            home.stateVersion = lib.mkDefault hosts.${name}.state_version;
           }
-        ) record.users
+        ) (builtins.filter managed users)
       );
+    };
+
+  standaloneHome =
+    {
+      system,
+      executionSystem,
+      user,
+      from,
+      select,
+      args,
+      modules,
+    }:
+    let
+      pkgs = import nixpkgs { inherit system overlays; };
+      prefixes = forUser user.name;
+      plan = (inputs.purposes.lib.forSystem executionSystem).compile {
+        inherit prefixes select;
+        from = from ++ assets;
+        localRoot = prefixes.hm;
+      };
+      inherit
+        (import (pkgs.path + "/nixos/lib/utils.nix") {
+          inherit lib pkgs;
+          config = { };
+        })
+        escapeSystemdPath
+        ;
+      embedded = "/run/current-system/etc/systemd/system/home-manager-${escapeSystemdPath user.name}.service";
+    in
+    home-manager.lib.homeManagerConfiguration {
+      inherit pkgs;
+      extraSpecialArgs = args // {
+        inherit user;
+      };
+      modules = [
+        plan.module
+        ({ lib, ... }: {
+          home.username = user.name;
+          home.homeDirectory = user.home;
+          home.activation = {
+            purposesSingleOwner = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+              if [ -e ${lib.escapeShellArg embedded} ]; then
+                echo ${lib.escapeShellArg "purposes: the NixOS configuration of this host already manages the home of ${user.name}"} >&2
+                exit 1
+              fi
+            '';
+          }
+          // lib.optionalAttrs (plan.external != [ ]) {
+            purposesRequirements = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+              ${
+                inputs.purposes.lib.requirementsCheck {
+                  inherit pkgs;
+                  facts = plan.external;
+                }
+              } /run/current-system/etc/${publicFile}
+            '';
+          };
+        })
+      ]
+      ++ modules;
     };
 in
 rec {
   inherit
     overlays
     hosts
-    hostFiles
     declarations
-    machines
     plansWith
-    plansOn
-    selectionsOf
-    callText
     relative
-    scopeOf
     hostPlan
     ;
 
@@ -365,75 +264,113 @@ rec {
     {
       hostname,
       modules ? [ ],
+      executionSystem ? hosts.${hostname}.system,
     }:
     let
-      inherit (hosts.${hostname}) system users state_version;
-      plan = hostPlan hostname system;
+      plan = hostPlan hostname executionSystem;
     in
     nixpkgs.lib.nixosSystem {
       specialArgs = plan.args;
       modules = [
         {
           nixpkgs = {
-            hostPlatform = system;
+            hostPlatform = hosts.${hostname}.system;
             inherit overlays;
           };
           system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
+          environment.etc.${publicFile}.text = builtins.toJSON plan.public;
         }
         home-manager.nixosModules.home-manager
+        ../hosts/common.nix
         {
           home-manager = {
             extraSpecialArgs = plan.args;
-            users = builtins.listToAttrs (
-              map (user: {
-                name = user.name;
-                value = {
-                  imports = [ plan.homes.${user.name} ];
-                  home.stateVersion = lib.mkDefault state_version;
-                };
-              }) (builtins.filter (user: user.home_manager or true) users)
-            );
+            users = plan.homes;
           };
         }
         plan.nixos
       ]
+      ++ declarations.${hostname}.modules
       ++ modules;
     };
 
-  nixosHosts = lib.mapAttrs (hostname: _: mkSystem { inherit hostname; }) (
-    lib.filterAttrs (_: h: (h.kind or null) == "nixos") hosts
-  );
-
-  homeHosts = lib.mapAttrs (name: _: mkHome { inherit name; }) (
-    lib.filterAttrs (_: h: (h.kind or null) == "home") hosts
-  );
+  configurationsFor =
+    executionSystem:
+    let
+      forKind =
+        kind: make:
+        lib.mapAttrs (
+          name: host: make name (if executionSystem == null then host.system else executionSystem)
+        ) (lib.filterAttrs (_: h: (h.kind or null) == kind) hosts);
+    in
+    {
+      nixosConfigurations = forKind "nixos" (
+        hostname: system:
+        mkSystem {
+          inherit hostname;
+          executionSystem = system;
+        }
+      );
+      homeConfigurations = forKind "home" (
+        name: system:
+        mkHome {
+          inherit name;
+          executionSystem = system;
+        }
+      );
+    };
 
   mkHome =
     {
       name,
       modules ? [ ],
+      executionSystem ? hosts.${name}.system,
     }:
     let
-      host = hosts.${name};
-      inherit (host) system;
-      username = (builtins.head host.users).name;
-      plan = hostPlan name system;
+      inherit (hosts.${name}) system users state_version;
+      user = builtins.head users;
     in
-    home-manager.lib.homeManagerConfiguration {
-      pkgs = import nixpkgs { inherit system overlays; };
-      extraSpecialArgs = plan.args;
-      modules = [
-        (
-          { lib, pkgs, ... }:
-          {
-            home.username = username;
-            home.homeDirectory =
-              if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
-            home.stateVersion = lib.mkDefault host.state_version;
-          }
-        )
-        plan.homes.${username}
-      ]
-      ++ modules;
+    if builtins.length users != 1 || !(user.home_manager or true) || hosts.${name}.purposes != [ ] then
+      throw "host ${name}: a standalone home has exactly one user, managed by Home Manager, and no host purposes"
+    else
+      standaloneHome {
+        inherit system executionSystem;
+        inherit (declarations.${name}) from;
+        user = userValues system user;
+        select = user.purposes;
+        args = argsOf (plansWith executionSystem) name;
+        modules = [
+          { home.stateVersion = lib.mkDefault state_version; }
+        ]
+        ++ declarations.${name}.modules
+        ++ modules;
+      };
+
+  homeConfiguration =
+    {
+      system,
+      executionSystem ? system,
+      user,
+      purposes,
+      props ? [ ],
+      modules ? [ ],
+    }:
+    let
+      unavailable =
+        name:
+        throw "user ${user.name}: a selected module reads ${name}, which flake_public gives only to the hosts it declares";
+    in
+    standaloneHome {
+      inherit system executionSystem modules;
+      user = userValues system user;
+      from = [ ../props ] ++ props;
+      select = purposes;
+      args = {
+        inherit inputs;
+        host = platform system // {
+          inherit system;
+        };
+      }
+      // lib.genAttrs [ "machines" "owner" "selections" ] unavailable;
     };
 }

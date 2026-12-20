@@ -63,7 +63,7 @@ Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-de
 ### 判断の受け持ち
 
 - 利用目的と、十分条件に何を並べるかは、ユーザーが決めます。恒久テストはその選び方を固定しません。要件を外す変更は、ユーザーが DSL とホストのファイルの差分をレビューして確かめます。
-- DSL の構文、要求の代数（`relation` の `lower`、`=`、`has`、`in` の意味）、宣言した要求をマージ後の `config` で確かめる assertion（`moduleFor`）は、上流の [purposes](https://github.com/khimoo/purposes) が受け持ちます。同じ内容を、このリポジトリの恒久テストにしません。
+- DSL の構文、要求の代数（`=`、`has`、`in` の意味）、宣言した要求をマージ後の `config` で確かめる assertion、適用先への具体化と矛盾の検出、公開した要求との比較は、上流の [purposes](https://github.com/khimoo/purposes) が受け持ちます。同じ内容を、このリポジトリの恒久テストにしません。
 - DSL の到達関係と評価の成功は、実行時の動作を証明しません。設定やファイルが無いことも証明しません。[実行時の依存と状態](../architecture/purpose-config.md#保証の範囲) と、入口が import する Nix モジュールが足す設定は、DSL に現れないためです。実行時の動作は一時的な検証か実機で確かめます。無いことは、評価した値かビルドしたファイルで確かめます。
 
 ## GitHub Actions で依存を更新する
@@ -113,14 +113,14 @@ check は、[恒久テストを残す条件](#恒久テストを残す条件) �
 
 | ファイル | 確かめること |
 |---|---|
-| [tests/adapter.nix](../../tests/adapter.nix) | [テスト用構成](../../tests/adapter/) でホストと各ユーザーへの振り分けを検証します。 |
+| [tests/adapter.nix](../../tests/adapter.nix) | [テスト用構成](../../tests/adapter/) でホストと各ユーザーへの振り分けを検証します（`adapter-wiring`）。本人の flake のホームが、ホストの約束がないときに何も書かずに止まることを、生成した activation の実行で検証します（`standalone-home`）。 |
 | [tests/invariants.nix](../../tests/invariants.nix) | 利用目的の選び方によらない要件。ユーザーの分離と、会社 PC・クラウドの VM・画面共有へ私的なデータを出さないこと（`privacy`）、起動とファイルの安全（`boot-safety`、`home-safety`）、2つの生成ファイルの一致（`config-consistency`）。 |
 | [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`purposes-cli`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）、overlay のパッチ（`smart-splits-kitty`）。 |
 
 要件の条件は、`holds` に「要件の説明 = 真偽値」の attrset として渡します。偽になった要件の説明が、ビルドの失敗として表示されます。生成を止める構成は `tests/rejections.nix` で確かめます。
 
 - 実在のホストで成り立つ要件は、flake の `nixosConfigurations` を読みます。機能を選んだ実在のホスト・ユーザーをすべて確かめ、ホスト名で対象を決めません。
-- 複数のユーザーの違いが要る要件（ユーザーの分離）と、生成を止める構成は、架空のホスト `tests/hosts/<名前>.nix`（実在のホストと同じく `framework.host` を返すファイル）を使います。架空のホストは、持ち主の値として [tests/owner.nix](../../tests/owner.nix) を読みます。持ち主の値を差し替えて生成が止まることを確かめるときは、`tests/configurations.nix` の `owner` に attrset を渡します。
+- 複数のユーザーの違いが要る要件（ユーザーの分離）と、生成を止める構成は、架空のホスト `tests/hosts/<名前>.nix`（実在のホストと同じ形の attribute set を書いたファイル）を使います。架空のホストは、持ち主の値として [tests/owner.nix](../../tests/owner.nix) を読みます。持ち主の値を差し替えて生成が止まることを確かめるときは、`tests/configurations.nix` の `owner` に attrset を渡します。
 - `nixos-desktop` などのホスト名を、check の対象を選ぶために書きません。
 
 ### 評価の範囲

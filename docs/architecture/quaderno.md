@@ -151,12 +151,12 @@ desktop 自身も、自分に ssh で接続して渡す。desktop でだけア�
 
 ## 取り込みと受け渡しを別のコンポーネントにする
 
-desktop の電源を切って spin713 だけで出かけたときにも受け渡せるよう、送信と受け取りは自分用サーバを使わずに動かす。取り込み（`use_quaderno_archive`）と受け渡し（`quaderno_exchange`）を別のコンポーネントに分け、どちらも利用目的 `read_materials` の `requires` から入る。`use_quaderno_archive` が `requires` に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で `read_materials` を選ぶと評価が止まる（[wsl.md](wsl.md)）。
+desktop の電源を切って spin713 だけで出かけたときにも受け渡せるよう、送信と受け取りは自分用サーバを使わずに動かす。取り込み（`use_quaderno_archive`）と受け渡し（`quaderno_exchange`）を別のコンポーネントに分け、どちらも利用目的 `read_materials` の右辺から入る。`use_quaderno_archive` が右辺に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で `read_materials` を選ぶと評価が止まる（[wsl.md](wsl.md)）。
 探索、コマンド、systemd の timer は `quaderno` のコンポーネントが持ち、二つのコンポーネントは `quaderno` へ設定を書き込む。どの実行でも、Quaderno につながったら、取り込みと Send の送信を両方行う。
 
 ## 取り込み先は SATA の `@backup` にし、vault には置かない
 
-`quaderno_archive` は `/mnt/backup/quaderno` で、ディレクトリはサーバの `serve_quaderno_archive` の `.user.nix` モジュール が tmpfiles で作る。`minecraft-backup` と同じく、置き場所と書き込み権限はホストが用意し、モジュールは受け取るだけにする。
+アーカイブは `/mnt/backup/quaderno` に置く。ホストのファイルには `backup_dir` からの相対パスを `quaderno_archive` として書き、ディレクトリはサーバの `serve_quaderno_archive` の NixOS モジュールが tmpfiles で作る。`@backup` のマウントは、Minecraft のバックアップと共通の規則 `backup_storage` が受け持つ（[disk-tiering.md](disk-tiering.md)）。
 PDF は増え続ける一方で読むのは時々なので SATA に置く（最初の 62 件で 428 MiB、[disk-tiering.md](./disk-tiering.md)）。
 `~/sagyo/memex`（vault の clone）には置かない。obsidian-git が 2 台で同期しているので、数百 MiB の PDF を持ち込むと同期の対象が膨らむ。
 
@@ -165,7 +165,7 @@ PDF は増え続ける一方で読むのは時々なので SATA に置く（最�
 workflow 側には vault の資料の Drive 同期があり、取り込み先を vault の下にすれば Drive へ運べる。
 しかし既存の同期は `rclone bisync` だけで片方向の `copy` がなく、Drive 側の削除が手元に伝わる。一方向にした判断と合わない。
 Drive への同期を自動化するときは、片方向の層を足してから workflow へ移す。
-`serve_quaderno_archive` はホストの `quaderno_archive` とユーザーのホームを受け取り、`quaderno_archive` に既定値を置かない。失敗の通知は `failure_notify` の公開値を使う。
+`serve_quaderno_archive` はホストの `quaderno_archive` とユーザーのホームを受け取り、`quaderno_archive` に既定値を置かない。失敗の通知は [failure_notify.nix](../../props/system/failure_notify.nix) の値を使う。
 
 ## まだ分からないこと
 

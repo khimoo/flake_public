@@ -1,7 +1,7 @@
 # Tailscale の設計
 
 使い方: [Tailscale](../howtouse/tailscale.md)
-実装: [tailscale.nix](../../props/network/tailscale.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)（`-ts` の接続名）、自分用サーバの [expose_services.user.nix](../../props/network/expose_services.user.nix)（linger）、[stay_awake.nixos.nix](../../props/desktop/stay_awake.nixos.nix)（サスペンド）、[remote.dsl](../../props/desktop/remote.dsl) と [use_remote_desktop.home.nix](../../props/desktop/use_remote_desktop.home.nix)（waypipe）
+実装: [tailscale.nix](../../props/network/tailscale.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)（`-ts` の接続名）、自分用サーバの [expose_services](../../props/network/ssh.dsl)（linger）、[stay_awake.nixos.nix](../../props/desktop/stay_awake.nixos.nix)（サスペンド）、[remote.dsl](../../props/desktop/remote.dsl) と [use_remote_desktop.home.nix](../../props/desktop/use_remote_desktop.home.nix)（waypipe）
 
 自宅 LAN の外にいるラップトップから、デスクトップへの SSH とリモートビルドを通すための構成。
 
@@ -32,7 +32,7 @@ Tailscale を使う代償は、アカウントと端末のメタデータ（ホ�
 - `desktop` / `nixos-desktop` / `nixos-desktop.local` → `HostName nixos-desktop.local`（mDNS）
 - `desktop-ts` → `HostName nixos-desktop`（MagicDNS の短縮名）
 
-`-ts` のブロックは、`connect_ssh_tailnet` が有効なときだけ書かれる。`personal_pc` と、自分用サーバのクライアントが使う `find_home_server` が、`connect_ssh_tailnet` を `requires` に挙げる。
+`-ts` のブロックは、`connect_ssh_tailnet` が有効なときだけ書かれる。`personal_pc` と、自分用サーバのクライアントが使う `find_home_server` が、`connect_ssh_tailnet` を右辺に挙げる。
 
 `.local` の接続名を tailnet の名前に置き換えなかったのは、LAN 内の接続を Tailscale に依存させないためだ。
 置き換えると、tailscaled が止まっているときや tailnet から抜けているときに、同じ部屋のデスクトップにも繋がらなくなる。

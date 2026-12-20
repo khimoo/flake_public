@@ -29,9 +29,9 @@
 
 ## 名前とポートを tailnet_web にまとめる
 
-名前（`aiboard.home.arpa`）と門番のポートは、サーバの側（`serve_*`）と端末の側（`use_*`）の両方が使う。`use_*` が `serve_*` を引数に取るとその端末でサーバが有効になり、`serve_*` が `use_*` を引数に取ると逆になるので、値だけを持つ `tailnet_web` を両方が読む。
+名前（`aiboard.home.arpa`）と門番のポートは、サーバの側（`serve_*`）と端末の側（`use_*`）の両方が使う。`use_*` が `serve_*` を右辺に挙げるとその端末でサーバが有効になり、逆に挙げるとサーバで端末の側が有効になる。そこで、値だけを返す [tailnet_web.nix](../../props/network/tailnet_web.nix) を両方が import する。
 
-門番の設定の土台（Caddy、ファイアウォール、`tailnet-gate-auth`）は `tailnet_gate` が持ち、サーバの側だけが `requires` に挙げる。端末の側は Caddy を有効にしてサイトを足すだけで、門番のポートは開けない。
+門番の設定の土台（Caddy、ファイアウォール、`tailnet-gate-auth`）は `tailnet_gate` が持ち、サーバの側だけが右辺に挙げる。端末の側は Caddy を有効にしてサイトを足すだけで、門番のポートは開けない。
 
 ## 1 台で動かすサービスは 1 人まで
 

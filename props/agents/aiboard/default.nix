@@ -22,7 +22,7 @@ let
     agents_file = "${package}/share/aiboard/agents.json";
     gcloud = "${pkgs.google-cloud-sdk}/bin/gcloud";
     plugins."claude-subscription-directsdk-experimental" = "${officialPlugins}/claude-subscription-directsdk";
-    # serve_aiboard.nix が秘密から書く。
+    # serve_aiboard.home.nix が秘密から書く。
     gemini_key_file = "${home}/.config/aiboard/gemini-api-key";
     vertex_provider_file = "${home}/.config/aiboard/vertex-provider.yaml";
   });

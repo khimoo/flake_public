@@ -45,6 +45,6 @@ rustowl-flake は上流の `main` を追うため、パッケージの `version`
 
 ## 対応OS
 
-コンポーネント `nvim_rustowl` は `daily_editing` の `requires` にあり、`assume()` で `x86_64_linux` を確かめる。rustowl-flake の配布の無い macOS などで `daily_editing` をたどる利用目的を選ぶと、構成の評価が止める。そうしたホストで編集するには、`nvim_rustowl` を含まない利用目的が要る。
+コンポーネント `nvim_rustowl` は `daily_editing` の右辺にある。導入を確かめたのは x86_64 の Linux だけで、ほかの system で `daily_editing` をたどる利用目的を選んでも評価では止まらない。そうしたホストで編集するには、`nvim_rustowl` を含まない利用目的が要る。
 
 検証の範囲: [検証ガイド](../howtouse/validation.md)。

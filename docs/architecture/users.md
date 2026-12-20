@@ -1,11 +1,11 @@
 # ユーザー管理の設計
 
 使い方: [ユーザー管理](../howtouse/users.md)
-実装: [machine_base.nixos.nix](../../props/system/machine_base.nixos.nix) / [factory](../../lib/configurations.nix)
+実装: [hosts/common.nix](../../hosts/common.nix) / [factory](../../lib/configurations.nix)
 
 ## ユーザーと権限の導出
 
-`hosts/<ホスト>/default.nix` の `users` から、`machine_base` が OS アカウントと sudo を、factory が Home Manager の管理対象を作る。同じ人の一覧を手で合わせずに済む。
+`hosts/<ホスト>/default.nix` の `users` から、[hosts/common.nix](../../hosts/common.nix) が OS アカウントと sudo を、factory が Home Manager の管理対象を作る。同じ人の一覧を手で合わせずに済む。common.nix は利用目的によらず全 NixOS ホストに入るので、誰の `purposes` を変えても、ほかの人のアカウントは消えない。
 
 全ユーザーに networkmanager グループを付与する。`admin = true` は wheel と nixos-rebuild の NOPASSWD を設定する。audio は `music_production` が利用目的 `make_music` を選んだユーザーに、libvirtd は `windows_vm` が有効なユーザーに付与する。
 
@@ -17,6 +17,14 @@
 
 ## 個人設定の分離
 
-`home_manager = false` のユーザーには OS アカウントだけを作る。Home Manager のユーザーには本人の `purposes` で選んだ利用目的を適用し、ユーザーごとの値は本人の項目から読む。リポジトリの持ち主の値（`hosts/owner.nix` の Git identity、秘密の配置先など）は、値を使うコンポーネントが `purposes` から入ったユーザーにだけ反映し、ほかのユーザーには渡さない。
+`home_manager = false` のユーザーには、OS アカウントと、`purposes` で選んだシステム側の設定だけを作る。ホームの設定を求める規則を選ぶと、ユーザー名と規則を示して評価を止める。Home Manager のユーザーには本人の `purposes` で選んだ利用目的を適用し、ユーザーごとの値は本人の項目から読む。リポジトリの持ち主の値（`hosts/owner.nix` の Git identity、秘密の配置先など）は、値を使うコンポーネントが `purposes` から入ったユーザーにだけ反映し、ほかのユーザーには渡さない。
 
-purposes から作る NixOS 設定は各ユーザーの評価結果を合わせる。ホーム側も各ユーザーで評価するため、鍵の復号先と checkout は本人のホームから作る。制約と検証は [構成の境界](configuration.md) を参照。
+ホストと全ユーザーの選択は一度にコンパイルし、各ユーザーの要求を本人の `users.users.<名前>` と `home-manager.users.<名前>` に置き換えてから合わせる。ホーム側は各ユーザーで評価するため、鍵の復号先と checkout は本人のホームから作る。制約と検証は [構成の境界](configuration.md) を参照。
+
+## ホームの管理を本人に任せる
+
+ホームだけを変えるために、管理者の権限と NixOS の再構築が要るのは釣り合わない。`home_manager = false` のユーザーは、[自分の flake](../howtouse/users.md#自分の-flake-でホームを管理する)でホームを管理できる。所有者のように NixOS と一緒に適用する方式も残し、移行は求めない。
+
+一つのホームを二つの Home Manager が管理すると、互いのリンクを消し合う。本人の flake の activation は、今の NixOS に同じユーザーの `home-manager-<ユーザー名>.service` があれば、ホームを変える前に止まる。逆に、本人が管理しているホームを後から NixOS 側の管理に加えたことは検出しない。管理者が本人と決める。
+
+本人の要求が管理者の構成に入る経路は作らない。ホームの側は、ホストが公開した約束を読んで比べるだけで、足りない設定を要求として送らない。システムの設定を増やせるのは、このリポジトリを適用できる管理者だけである。約束の範囲は[利用目的から設定を決める仕組み](purpose-config.md#ホームだけの構成と-nixos-の約束)を参照。

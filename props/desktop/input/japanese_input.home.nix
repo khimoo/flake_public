@@ -1,5 +1,5 @@
 # 目的: 日本語の入力（fcitx5 と Meltype）。
-# Meltype はローマ字を打つだけで英語と日本語を見分ける。端末の Neovim は skkeleton（nvim_skkeleton.nix）で打つ。
+# Meltype はローマ字を打つだけで英語と日本語を見分ける。端末の Neovim は skkeleton（nvim_skkeleton.home.nix）で打つ。
 { config, pkgs, ... }:
 {
   i18n.inputMethod.fcitx5.addons = [

@@ -1,16 +1,28 @@
-audio_controls <= { unsafe("audio_controls.home.nix"), unsafe("audio_controls.nixos.nix"), pipewire, niri_config, assume("nixos_system") }
-blueman_applet <= {
-  unsafe("blueman_applet.home.nix"),
-  bluetooth, niri_config,
-  nixos.services.blueman.enable = true,
-  assume("nixos_system")
+audio_controls <= {
+  hm.unsafe ```nix
+    import ./audio_controls.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./audio_controls.nixos.nix
+  ```,
+  pipewire, niri_config
 }
-cosmic_files <= { unsafe("cosmic_files.home.nix"), gui_apps }
+blueman_applet <= {
+  hm.unsafe ```nix
+    import ./blueman_applet.home.nix
+  ```,
+  bluetooth, niri_config,
+  system.services.blueman.enable = true
+}
+cosmic_files <= {
+  hm.unsafe ```nix
+    import ./cosmic_files.home.nix
+  ```,
+  gui_apps
+}
 desktop <= {
-  unsafe("desktop.nixos.nix"), system_fonts,
-  greetd,
+  desktop_system,
   cosmic_files,
-  keyd,
   niri_config,
   niri_overlay,
   swaylock,
@@ -20,51 +32,97 @@ desktop <= {
   audio_controls,
   swaybg,
   display_layout,
-  desktop_appearance,
-  pkgs.gparted in nixos.environment.systemPackages,
-  assume("nixos_system")
+  desktop_appearance
 }
 desktop_appearance <= {
-  unsafe("desktop_appearance.home.nix"),
+  hm.unsafe ```nix
+    import ./desktop_appearance.home.nix
+  ```,
   gui,
-  home.dconf.enable = true,
-  home.gtk.enable = true,
-  home.gtk.colorScheme = "dark",
-  assume("linux")
+  hm.dconf.enable = true,
+  hm.gtk.enable = true,
+  hm.gtk.colorScheme = "dark"
 }
-display_layout <= { unsafe("display_layout.home.nix"), unsafe("display_layout.nixos.nix"), dotfiles_mode, home.dconf.enable = true, assume("nixos_system") }
+desktop_system <= {
+  system.unsafe ```nix
+    import ./desktop.nixos.nix
+  ```,
+  system_fonts,
+  greetd,
+  keyd,
+  pkgs.gparted in system.environment.systemPackages
+}
+display_layout <= {
+  hm.unsafe ```nix
+    import ./display_layout.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./display_layout.nixos.nix
+  ```,
+  dotfiles_mode,
+  hm.dconf.enable = true
+}
 greetd <= {
-  unsafe("greetd.nixos.nix"),
-  xkb, niri,
-  nixos.services.greetd.enable = true,
-  nixos.services.greetd.useTextGreeter = true,
-  nixos.console.useXkbConfig = true,
-  assume("nixos_system")
+  system.unsafe ```nix
+    import ./greetd.nixos.nix
+  ```,
+  niri,
+  system.services.greetd.enable = true,
+  system.services.greetd.useTextGreeter = true,
+  system.console.useXkbConfig = true
 }
 nm_applet <= {
-  unsafe("nm_applet.home.nix"),
+  hm.unsafe ```nix
+    import ./nm_applet.home.nix
+  ```,
   network_manager, niri_config,
-  pkgs.networkmanagerapplet in nixos.environment.systemPackages,
-  assume("nixos_system")
+  pkgs.networkmanagerapplet in system.environment.systemPackages
 }
-restore_desktop_session <= { unsafe("restore_desktop_session.home.nix"), niri, assume("nixos_system") }
-stay_awake <= { unsafe("stay_awake.nixos.nix"), swayidle }
+personal_desktop <= {
+  gui,
+  japanese_input,
+  desktop,
+  twindesk
+}
+restore_desktop_session <= {
+  hm.unsafe ```nix
+    import ./restore_desktop_session.home.nix
+  ```,
+  niri
+}
+stay_awake <= {
+  system.unsafe ```nix
+    import ./stay_awake.nixos.nix
+  ```,
+  swayidle
+}
 swaybg <= {
-  unsafe("swaybg.home.nix"),
+  hm.unsafe ```nix
+    import ./swaybg.home.nix
+  ```,
   niri_config,
-  pkgs.swaybg in nixos.environment.systemPackages,
-  assume("nixos_system")
+  pkgs.swaybg in system.environment.systemPackages
 }
-swayidle <= { unsafe("swayidle.nixos.nix"), swaylock, assume("nixos_system") }
+swayidle <= {
+  system.unsafe ```nix
+    import ./swayidle.nixos.nix
+  ```,
+  swaylock
+}
 swaylock <= {
-  unsafe("swaylock.home.nix"), unsafe("swaylock.nixos.nix"),
+  hm.unsafe ```nix
+    import ./swaylock.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./swaylock.nixos.nix
+  ```,
   niri_config,
-  pkgs.swaylock in nixos.environment.systemPackages,
-  assume("nixos_system")
+  pkgs.swaylock in system.environment.systemPackages
 }
 terminal_exec <= {
-  unsafe("terminal_exec.nixos.nix"),
-  nixos.xdg.terminal-exec.enable = true,
-  pkgs.kitty in nixos.environment.systemPackages,
-  assume("nixos_system")
+  system.unsafe ```nix
+    import ./terminal_exec.nixos.nix
+  ```,
+  system.xdg.terminal-exec.enable = true,
+  pkgs.kitty in system.environment.systemPackages
 }

@@ -8,8 +8,8 @@ nixos-desktop の Blender（ROCm 版）は、画質に関わる設定を変え�
 ## 有効にする条件
 
 ユーザーの `purposes` に `game_development` を入れると `blender` が入る。
-`blender` は `rocm_compute` のホストでだけ使え、`gamemode` を一緒に入れる。
-`cpu_boost` は nixos-desktop のハードウェアプロファイル（[machine_nixos_desktop.nixos.nix](../../props/machines/machine_nixos_desktop.nixos.nix)）が入れるので、Blender を外しても残る。
+`blender` は ROCm で計算できるホストで選ぶ。`gamemode` も一緒に入る。
+`cpu_boost` は nixos-desktop の [purposes](../../hosts/nixos-desktop/default.nix) で別に選んでいるので、Blender を外しても残る。
 
 ## 起動すると決まること
 
@@ -99,7 +99,7 @@ GameMode 1.8.2 は要求したプロセスに `pin_cores` を適用する。nixo
 要求済みの場合、子が明示的に要求を解除するのではなく、GameMode 1.8.2 のデーモンが定期チェックで子の消滅を検出して解除する（`daemon/gamemode-context.c`）。元の設定に戻るのは他の要求もなくなった後で、Blender の終了と同時とは限らない。
 D-Bus や GameMode がなければ要求は失敗し、Blender はそのまま起動する。
 
-### CPU の boost はハードウェアプロファイルで許可する
+### CPU の boost は独立した利用目的で許可する
 
-nixos-desktop（Ryzen Threadripper 1950X、`acpi-cpufreq`）は起動時に `/sys/devices/system/cpu/cpufreq/boost` が 0 だった。boost は Blender を使うときに限らず常に許可するとユーザーが決めたので、利用目的ではなくハードウェアプロファイルが `cpu_boost` を入れる。
+nixos-desktop（Ryzen Threadripper 1950X、`acpi-cpufreq`）は起動時に `/sys/devices/system/cpu/cpufreq/boost` が 0 だった。boost は Blender を使うときに限らず常に許可するとユーザーが決めたので、`blender` の右辺には入れず、`cpu_boost` を単独で選ぶ。
 `cpu_boost` は起動時に 1 を書くだけで、governor や電力の上限は変えない。

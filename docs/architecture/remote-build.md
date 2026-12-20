@@ -8,7 +8,7 @@
 ## 常設の `nix.buildMachines` を主にし、`--build-host` は補助にする
 
 `nix develop` や direnv のビルドを別のホストで行わせる手段は、nix-daemon のビルダー（`builders` 設定）しかない。
-`--build-host` は `nixos-rebuild` にしか使えないので、ハードウェアプロファイルの `requires` に `remote_build` を含まないホスト向けに残している。
+`--build-host` は `nixos-rebuild` にしか使えないので、`remote_build` を選んだユーザーのいないホスト向けに残している。
 
 ## 接続先は tailnet の接続名（`desktop-ts`）にする
 
@@ -23,7 +23,7 @@
 
 代償として、自宅 LAN の中でも常設ビルダーは tailscaled に依存する。
 
-接続名は `connect_ssh` が組み立て、`remote_build` は `find_home_server` の公開値から同じ名前を受け取る。
+接続名は `connect_ssh` が組み立て、`remote_build` は [find_home_server.nix](../../props/network/find_home_server.nix) から同じ名前を受け取る。
 `tests/default.nix` の module contracts が両者の一致を確かめるので、片方の規則だけを変えると検査で失敗する。
 
 ## 鍵はユーザーの `id_lan` を絶対パスで読む
@@ -76,13 +76,13 @@ Nix 2.31.5（`cc38c0c5`）のソースと、2026-09-24 の spin713 での観測�
 NixOS の `nix.buildMachines` の `maxJobs` の説明（`nixos/modules/config/nix-remote-build.nix`）に「The build machine will enforce its own limits」とあり、同時に実行する数の上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` はスレッド数）がかける。
 任せる側の値は割り振りの目安なので、多めにした。既定値の 1 のままだと、1 つずつしか送らない。
 
-`supportedFeatures` のうち `benchmark` と `big-parallel` は定数にし、`kvm` と `nixos-test` は引き受ける側のホストが `serve_kvm_builds`（`needs = ["local_kvm"]`）も持つときだけ加える。
+`supportedFeatures` のうち `benchmark` と `big-parallel` は定数にし、`kvm` と `nixos-test` は引き受ける側のホストが `serve_kvm_builds` も持つときだけ加える。
 `big-parallel` を載せないと、LLVM のようにそれを要求する derivation はビルダーでビルドされない。
 
 引き受ける側のホストのファイルに `builder` の値を置き、任せる側が読む案は退けた。
 引き受ける側のコンポーネントはその値を読まないので、引き受ける側からは使われていない値に見え、消すと任せる側が壊れる。ビルドを引き受けるかどうかはユーザーの利用目的で決まるのに、値だけがホストに残る。
 
-KVM のないホスト（GCE の E2 インスタンスなど）では `serve_builds` だけを選び、KVM を持つホスト（`nixos-desktop` など）では `serve_kvm_builds` も選ぶ。KVM のないホストで `serve_kvm_builds` を選ぶと、構成の評価が止まる。残りの 2 つ（`benchmark`、`big-parallel`）は、引き受ける側の設定と機械的には結ばれていない（[purpose-config.md](./purpose-config.md) の「今後の課題」）。
+KVM のないホスト（GCE の E2 インスタンスなど）では `serve_builds` だけを選び、KVM を持つホスト（`nixos-desktop` など）では `serve_kvm_builds` も選ぶ。KVM の有無は評価では確かめないので、`serve_kvm_builds` は `/dev/kvm` のあるホストでだけ選ぶ。残りの 2 つ（`benchmark`、`big-parallel`）は、引き受ける側の設定と機械的には結ばれていない（[purpose-config.md](./purpose-config.md) の「今後の課題」）。
 
 ## `builders-use-substitutes = true`
 
@@ -93,14 +93,14 @@ KVM のないホスト（GCE の E2 インスタンスなど）では `serve_bui
 
 デスクトップの nix-daemon は、接続してきたユーザーが trusted でないと derivation のビルドを拒否する（`you are not privileged to build input-addressed derivations`）。
 引き受ける側では、`serve_builds.user.nix` が、その利用目的を選んだユーザーを `trusted-users` に入れる。
-任せる側は、`serve_builds` が有効なユーザーとして接続する（`find_home_server` の公開値）ので、接続するユーザーと trusted にするユーザーは、同じコンポーネントが入っているかどうかから決まる。
+任せる側は、`serve_builds` が有効なユーザーとして接続する（`find_home_server.nix` の値）ので、接続するユーザーと trusted にするユーザーは、同じコンポーネントが入っているかどうかから決まる。
 
 任せる側でも trusted が要る。
 デスクトップでビルドした成果物には署名がなく、`--build-host` で取り戻すときも、デスクトップから `--target-host` で送るときも、`nix-copy-closure` はユーザーのまま取り込む（nixos-rebuild-ng 26.11 の `nixos_rebuild/nix.py` の `copy_closure`）。
 そこで `remote_build.nixos.nix` が、そのホストのユーザーを `trusted-users` に入れる。
 
-全ホストで `@wheel` を信頼する設定を `machine_base` に置く案は退けた。
-ビルドのために要る設定がビルドと関係のないコンポーネントにあり、`trusted-users` を絞ってもデスクトップの側では何も壊れないように見えて、spin713 の `nixos-rebuild` だけが断られる。
+全ホストで `@wheel` を信頼する設定を全ホスト共通の設定（[hosts/common.nix](../../hosts/common.nix)）に置く案は退けた。
+ビルドのために要る設定がビルドと関係のない場所にあり、`trusted-users` を絞ってもデスクトップの側では何も壊れないように見えて、spin713 の `nixos-rebuild` だけが断られる。
 
 代償として、ビルドを引き受けも任せもしないホスト（会社 PC の WSL）のユーザーは trusted でない。flake の `nixConfig` の `extra-substituters` のように trusted を要る設定は、そのホストでは無視される。
 
@@ -116,7 +116,7 @@ nixos-rebuild-ng 25.11 のソース（`nixos_rebuild/process.py`、`nixos_rebuil
 `sudo` に `SSH_AUTH_SOCK` を引き継ぐ案は退けた。
 `id_lan` は home-manager がファイルとして書き出すだけで agent には登録しないので、ログインのたびに `ssh-add` が要る（2026-09-16 に、agent に `id_lan` がない状態で `Permission denied (publickey)` になるのを確かめた）。
 
-代償として、`users.nix` の NOPASSWD は `nixos-rebuild` 本体だけなので、アクティベートでパスワードを聞かれる。
+代償として、[hosts/common.nix](../../hosts/common.nix) の NOPASSWD は `nixos-rebuild` 本体だけなので、アクティベートでパスワードを聞かれる。
 [手順](../howtouse/remote-build.md#パスワードを聞かれずに切り替える)では、ビルドと切り替えを分けて避けている。
 1 回のコマンドのままパスワードをなくす案は二つある。`id_lan` を agent に載せて `sudo` の方式に戻す案（root から gcr の agent ソケットを使えるかは確かめていない）と、アクティベートのコマンドを NOPASSWD にする案（パスワードなしで root として動かせるコマンドが増える）だ。
 

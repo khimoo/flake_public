@@ -1,7 +1,7 @@
 # JJazzLab
 
 JJazzLab は、コード進行とリズムのスタイルから伴奏を生成するアプリ。
-パッケージは [props/media/jjazzlab](../../props/media/jjazzlab/default.nix) で、[music_production.home.nix](../../props/media/music_production.home.nix) が利用目的 `make_music` の `requires` から入ると導入する。ユーザーの `purposes` で `make_music` を選ぶ。無効にするにはユーザーの `purposes` から `make_music` を外す。
+パッケージは [props/media/jjazzlab](../../props/media/jjazzlab/default.nix) で、[music_production.home.nix](../../props/media/music_production.home.nix) が利用目的 `make_music` の右辺から入ると導入する。ユーザーの `purposes` で `make_music` を選ぶ。無効にするにはユーザーの `purposes` から `make_music` を外す。
 利用目的 `make_music` は nixos-desktop の pomu が選んでいる。
 
 ## 起動する

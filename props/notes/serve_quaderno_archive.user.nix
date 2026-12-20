@@ -7,12 +7,10 @@
   ...
 }:
 let
+  archive = (import ../system/backup_storage.nix { inherit lib host; }).path host.quaderno_archive;
   # 設定を返す前に、アーカイブの置き場所を確かめる。
   validated =
-    user: host: settings:
-    let
-      archive = host.quaderno_archive;
-    in
+    settings:
     if !lib.hasPrefix "/" archive then
       throw "quaderno: archive must be an absolute path"
     else if lib.hasPrefix "/home/" archive && !lib.hasPrefix "${user.home}/" archive then
@@ -20,6 +18,6 @@ let
     else
       settings;
 in
-validated user host {
-  systemd.tmpfiles.rules = [ "d ${host.quaderno_archive} 0755 ${user.name} users -" ];
+validated {
+  systemd.tmpfiles.rules = [ "d ${archive} 0755 ${user.name} users -" ];
 }

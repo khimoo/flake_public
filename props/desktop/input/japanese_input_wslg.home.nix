@@ -3,6 +3,7 @@
 # fcitx5 を X11 だけで動かし、ng（SDL3）は D-Bus で fcitx5 につなぐ（SDL は text-input-v3 が無いと D-Bus の経路に切り替える）。
 # Home Manager の fcitx5-daemon は graphical-session.target で起動するが、WSL ではこの target に到達しないので、
 # 同じユニットをログイン時（default.target）に起動する。設計は docs/architecture/wsl.md。
+# 規則が linger を有効にするのは、WSL の起動時にユーザーの systemd を動かし、ターミナルを開く前に起動したアプリでも日本語を打てるようにするため。
 # XWayland が再起動すると fcitx5 は終了コード 0 で終わるので、on-failure では起こし直されない。
 { pkgs, ... }:
 let

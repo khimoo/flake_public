@@ -21,90 +21,89 @@ let
   xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
   serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs user; };
   failure_notify = import ../system/failure_notify.nix { };
+  # user は config から決まる引数なので、モジュールの形を user で変えず、値の側で確かめる。
+  repository =
+    xsaved_base.values.backup_repository
+      or (throw "xsaved_backup: user selects xsaved_backup but has no backup_repository in its xsaved attribute set");
+  env = {
+    XSAVED_DATA_DIR = xsaved_base.data_dir;
+    XSAVED_REV = xsaved_base.project_rev;
+    XSAVED_DATABASE = serve_xsaved.database;
+    XSAVED_CHECK_MOUNT = lib.boolToString xsaved_base.check_mount;
+    XSAVED_LOCK = (xsaved_base.data_dir + "/") + xsaved_base.server_lock;
+    RESTIC_REPOSITORY = repository;
+    RESTIC_PASSWORD_FILE = _password_file { user = user; };
+    RCLONE_CONFIG = _rclone_config { user = user; };
+    FLAKE_REV = inputs.self.rev or inputs.self.dirtyRev or "unknown";
+  };
+  backup = pkgs.writeShellApplication {
+    name = "xsaved-backup";
+    runtimeInputs = (
+      map (p: (lib.getAttrFromPath (lib.splitString "." p) pkgs)) [
+        "restic"
+        "rclone"
+        "util-linux"
+        "coreutils"
+      ]
+      ++ [ xsaved_base.postgresql ]
+    );
+    runtimeEnv = env;
+    text = (builtins.readFile ./backup.sh);
+  };
+  restore = pkgs.writeShellApplication {
+    name = "xsaved-restore-check";
+    runtimeInputs = (
+      map (p': (lib.getAttrFromPath (lib.splitString "." p') pkgs)) [
+        "restic"
+        "rclone"
+        "coreutils"
+        "gnused"
+      ]
+      ++ [ serve_xsaved.postgresql_extensions ]
+    );
+    runtimeEnv = env;
+    text = (builtins.readFile ./restore-check.sh);
+  };
 in
-if !(xsaved_base.values ? backup_repository) then
-  builtins.throw "xsaved_backup: user selects xsaved_backup but has no backup_repository in its xsaved attribute set"
-else
-  let
-    env = {
-      XSAVED_DATA_DIR = xsaved_base.data_dir;
-      XSAVED_REV = xsaved_base.project_rev;
-      XSAVED_DATABASE = serve_xsaved.database;
-      XSAVED_CHECK_MOUNT = lib.boolToString xsaved_base.check_mount;
-      XSAVED_LOCK = (xsaved_base.data_dir + "/") + xsaved_base.server_lock;
-      RESTIC_REPOSITORY = xsaved_base.values.backup_repository;
-      RESTIC_PASSWORD_FILE = _password_file { user = user; };
-      RCLONE_CONFIG = _rclone_config { user = user; };
-      FLAKE_REV = inputs.self.rev or inputs.self.dirtyRev or "unknown";
+{
+  home.packages = [ restore ];
+  systemd.user.services.xsaved-backup = {
+    Unit = {
+      Description = "取得したツイートとデータベースを restic で写す";
+      OnFailure = failure_notify.on_failure;
+      X-SwitchMethod = "keep-old";
     };
-    backup = pkgs.writeShellApplication {
-      name = "xsaved-backup";
-      runtimeInputs = (
-        map (p: (lib.getAttrFromPath (lib.splitString "." p) pkgs)) [
-          "restic"
-          "rclone"
-          "util-linux"
-          "coreutils"
-        ]
-        ++ [ xsaved_base.postgresql ]
-      );
-      runtimeEnv = env;
-      text = (builtins.readFile ./backup.sh);
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${backup}/bin/xsaved-backup";
+      Nice = 10;
+      IOSchedulingClass = "idle";
     };
-    restore = pkgs.writeShellApplication {
-      name = "xsaved-restore-check";
-      runtimeInputs = (
-        map (p': (lib.getAttrFromPath (lib.splitString "." p') pkgs)) [
-          "restic"
-          "rclone"
-          "coreutils"
-          "gnused"
-        ]
-        ++ [ serve_xsaved.postgresql_extensions ]
-      );
-      runtimeEnv = env;
-      text = (builtins.readFile ./restore-check.sh);
+  };
+  systemd.user.timers.xsaved-backup = {
+    Unit = {
+      Description = "取得したツイートとデータベースを毎日写す";
     };
-  in
-  {
-    home.packages = [ restore ];
-    systemd.user.services.xsaved-backup = {
-      Unit = {
-        Description = "取得したツイートとデータベースを restic で写す";
-        OnFailure = failure_notify.on_failure;
-        X-SwitchMethod = "keep-old";
-      };
-      Service = {
-        Type = "oneshot";
-        ExecStart = "${backup}/bin/xsaved-backup";
-        Nice = 10;
-        IOSchedulingClass = "idle";
-      };
+    Timer = {
+      OnCalendar = "*-*-* 06:00:00";
+      Persistent = true;
     };
-    systemd.user.timers.xsaved-backup = {
-      Unit = {
-        Description = "取得したツイートとデータベースを毎日写す";
-      };
-      Timer = {
-        OnCalendar = "*-*-* 06:00:00";
-        Persistent = true;
-      };
-      Install = {
-        WantedBy = [ "timers.target" ];
-      };
+    Install = {
+      WantedBy = [ "timers.target" ];
     };
-    local.secrets.xsaved_backup = [
-      {
-        secret = "xsaved_restic_password";
-        path = _password_file { user = user; };
-        mode = "600";
-        file = _SECRETS_FILE;
-      }
-      {
-        secret = "xsaved_rclone_config";
-        path = _rclone_config { user = user; };
-        mode = "600";
-        file = _SECRETS_FILE;
-      }
-    ];
-  }
+  };
+  local.secrets.xsaved_backup = [
+    {
+      secret = "xsaved_restic_password";
+      path = _password_file { user = user; };
+      mode = "600";
+      file = _SECRETS_FILE;
+    }
+    {
+      secret = "xsaved_rclone_config";
+      path = _rclone_config { user = user; };
+      mode = "600";
+      file = _SECRETS_FILE;
+    }
+  ];
+}

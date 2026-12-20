@@ -2,7 +2,7 @@
 # モニターごとに通常のワークスペースとは別の横スクロールの列を持ち、Quickshell ハブ、Thunderbird、Discord、Slack、
 # 下書き、TwinDesk、Media Pinboard のウィンドウを置く（docs/howtouse/overlay.md）。
 # 通知は同じハブのプロセスが受け、オーバーレイを閉じていても右上にポップアップを出す。
-# 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.nix の niri_overlay を quickshell_hub に替える。
+# 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.dsl の niri_overlay を quickshell_hub に替える。
 { pkgs, ... }:
 let
   _DRAFT_DIR = "props/desktop/niri/draft";

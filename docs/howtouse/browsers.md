@@ -3,7 +3,7 @@
 既定ブラウザとリンクの振り分け: [デフォルトアプリ](../architecture/default-apps.md)
 実装: [browser_common.nix](../../props/browser/browser_common.nix) / [firefox.nix](../../props/browser/firefox.nix) / [zen_browser.nix](../../props/browser/zen_browser.nix) / [brave.home.nix](../../props/browser/brave.home.nix) / [google_chrome](../../props/browser/browser.dsl)
 
-`requires` に `web_browsing` を挙げる利用目的（`programming`、`grow_notes`、`web_procedures`、`write_documents`、`work_ss`、`work_fr`）を選んだユーザーには、`web_browsing` を通じて、Firefox、Zen、Brave、Google Chrome が入ります。Firefox と Zen は拡張機能の一覧と pref を Nix で宣言し、履歴などの使いながら増えるデータは同期サービスに任せます（分担は「設計」の節）。Brave には Bitwarden と floccus だけを宣言で入れ（「Brave」の節）、Chrome はパッケージを入れるだけです（「Google Chrome」の節）。無効にするには、`web_browsing` を `requires` に挙げる利用目的をすべて、ユーザーの `purposes` から外します。
+`web_browsing` を右辺に挙げる利用目的（`programming`、`programming_without_ai`、`grow_notes`、`web_procedures`、`write_documents`、`work_ss`、`remote_interview`）を選んだユーザーには、`web_browsing` を通じて、Firefox、Zen、Brave、Google Chrome が入ります。Firefox と Zen は拡張機能の一覧と pref を Nix で宣言し、履歴などの使いながら増えるデータは同期サービスに任せます（分担は「設計」の節）。Brave には Bitwarden と floccus だけを宣言で入れ（「Brave」の節）、Chrome はパッケージを入れるだけです（「Google Chrome」の節）。無効にするには、`web_browsing` を右辺に挙げる利用目的をすべて、ユーザーの `purposes` から外します。
 
 ## 拡張機能を足す・外す
 

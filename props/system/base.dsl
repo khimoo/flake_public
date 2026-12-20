@@ -1,24 +1,74 @@
-cpu_boost <= { unsafe("cpu_boost.nixos.nix"), assume("nixos_system") }
-emulate_aarch64 <= { unsafe("emulate_aarch64.nixos.nix"), assume("x86_64_linux"), assume("nixos_system") }
-failure_notify <= { unsafe("failure_notify.home.nix") }
-gpu_queue <= { unsafe("gpu_queue.home.nix"), assume("nixos_system"), assume("rocm_compute") }
-home_base <= {
-  home.nixpkgs.config.allowUnfree = true
+automatic_gc <= {
+  system.nix.gc.automatic = true,
+  system.nix.gc.dates = ["weekly"],
+  system.nix.gc.options = "--delete-older-than 30d"
 }
-machine_base <= { unsafe("machine_base.nixos.nix"), github_git_protocol }
+backup_storage <= {
+  system.unsafe ```nix
+    import ./backup_storage.nixos.nix
+  ```
+}
+cpu_boost <= {
+  system.unsafe ```nix
+    import ./cpu_boost.nixos.nix
+  ```
+}
+emulate_aarch64 <= {
+  system.unsafe ```nix
+    import ./emulate_aarch64.nixos.nix
+  ```
+}
+failure_notify <= {
+  hm.unsafe ```nix
+    import ./failure_notify.home.nix
+  ```
+}
+gpu_queue <= {
+  hm.unsafe ```nix
+    import ./gpu_queue.home.nix
+  ```
+}
+home_base <= {
+  hm.nixpkgs.config.allowUnfree = true
+}
 nix_ld <= {
-  nixos.programs.nix-ld.enable = true,
-  assume("nixos_system")
+  system.programs.nix-ld.enable = true
 }
 oracle_cloud_agent <= {
-  unsafe("oracle_cloud_agent.nixos.nix"),
-  nixos.services.oracle-cloud-agent.enable = true,
-  assume("nixos_system")
+  system.unsafe ```nix
+    import ./oracle_cloud_agent.nixos.nix
+  ```,
+  system.services.oracle-cloud-agent.enable = true
 }
-personal_folders <= { unsafe("personal_folders.nixos.nix"), unsafe("personal_folders.user.nix"), assume("has_data_disk") }
+personal_folders <= {
+  system.unsafe ```nix
+    import ./personal_folders.nixos.nix
+  ```,
+  system.unsafe ```nix
+    import ../for-accounts.nix "personal_folders" ./personal_folders.user.nix
+  ```
+}
+personal_pc <= {
+  systemd_boot,
+  network_manager,
+  ssh_server,
+  connect_ssh,
+  tailscale,
+  pipewire,
+  desktop_system,
+  ime_toggle_key,
+  printing,
+  bluetooth,
+  call_audio,
+  connect_ssh_tailnet
+}
 systemd_boot <= {
-  nixos.boot.loader.systemd-boot.enable = true,
-  nixos.boot.loader.efi.canTouchEfiVariables = true,
-  nixos.boot.tmp.cleanOnBoot = true
+  system.boot.loader.systemd-boot.enable = true,
+  system.boot.loader.efi.canTouchEfiVariables = true,
+  system.boot.tmp.cleanOnBoot = true
 }
-wsl_default_user <= { unsafe("wsl_default_user.nixos.nix") }
+wsl_default_user <= {
+  system.unsafe ```nix
+    import ../for-accounts.nix "wsl_default_user" ./wsl_default_user.user.nix
+  ```
+}

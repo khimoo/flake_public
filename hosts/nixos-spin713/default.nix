@@ -1,12 +1,11 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
+  modules = [ ./configuration.nix ];
   hostname = "nixos-spin713";
   system = "x86_64-linux";
   kind = "nixos";
   state_version = "25.05";
   timezone = "Asia/Tokyo";
-  machine = "machine_nixos_spin713";
   # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる。
   internal_output = "eDP-1";
   # ビルドはデスクトップに回す。このマシンは 4 スレッドで、/nix も SD カード上にある。
@@ -36,10 +35,20 @@ framework.host {
     "k:18d1:502b"
     "k:18d1:5061"
   ];
-  users = [
-    {
-      name = "pomu";
+  purposes = [
+    "personal_pc"
+    "automatic_gc"
+    "internal_keyboard"
+    "call_audio_virtual_sink"
+  ];
+  users = {
+    pomu = {
       purposes = [
+        # このマシンの土台
+        "personal_desktop"
+        "iio_niri"
+        "niri_no_animations"
+        "remote_build"
         # 勉強
         "grow_notes"
         "read_materials"
@@ -69,8 +78,8 @@ framework.host {
         "personal_files"
       ];
       admin = true;
-    }
-  ];
+    };
+  };
   keyd_settings = {
     main = {
       leftcontrol = "layer(meta)";

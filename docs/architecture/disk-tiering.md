@@ -1,7 +1,7 @@
 # ディスク階層構成の設計
 
 使い方: [ディスク階層構成](../howtouse/disk-tiering.md)
-実装: [machine_nixos_desktop.nixos.nix](../../props/machines/machine_nixos_desktop.nixos.nix)
+実装: [backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)、[personal_folders.nixos.nix](../../props/system/personal_folders.nixos.nix)
 
 nixos-desktop の NVMe（Samsung 980、466G）が 94% まで埋まったので、Windows 用だった SATA SSD（Samsung 860、233G）を全部消してデータの層にし、SATA で遅くならないデータを NVMe から移した。
 分ける基準は、SSD かどうかではなく、そのデータの IO の形である。SATA が NVMe にはっきり負けるのは、小さいファイルへのランダムアクセスで、シーケンシャルな読み書きやネットワークで律速されるものは差がほとんど出ない。
@@ -33,7 +33,7 @@ zstd の圧縮も付けているが、対象の多く（jpg、mp4、mp3、PDF）
 ## 個人フォルダは全ユーザーで 1 つの subvol にまとめる
 
 個人フォルダは `@personal` を `/mnt/personal` にマウントし、その下の `<ユーザー名>/downloads` などを、ホームの各フォルダへ bind mount する。
-個人フォルダはデータ用ディスクのあるホストの設定として扱い、desktop のハードウェアプロファイルの十分条件にある `personal_folders` が、全ユーザーについてユーザーごとにマウントする。
+個人フォルダを載せるかどうかは、ユーザーごとに利用目的 `personal_folders` で選ぶ。desktop では、Home Manager を使わない mase も含めて全員が選んでいる。`@personal` のマウントは選んだ人が何人でも一度だけ入り、全員が外すと消える。
 
 ユーザーとフォルダごとに subvol を分けて直接マウントする形は退けた。btrfs の `subvol=` は subvol の根しか指せないので、ユーザーを足すたびに subvol を 6 つ手で作る必要があり、作り忘れると起動が緊急モードで止まる。
 1 つにまとめると、snapshot、send、quota の単位も全ユーザーの全フォルダになる。個人フォルダのバックアップには btrfs の snapshot を使っていないので、この単位で困る場面はない。
@@ -42,7 +42,7 @@ bind mount の元のディレクトリは、ユーザーごとのサービス（
 tmpfiles で作る形は退けた。tmpfiles は `local-fs.target` の後に実行されるので、ユーザーを足した後の最初の起動ではマウントが先に失敗する。
 サービスはディレクトリを作るだけで、ユーザーを外しても消さない。ディレクトリの中身はユーザーのデータで、Nix の世代を戻しても戻せないからだ。
 
-ハードウェアプロファイルが `users` の先頭のユーザーのホームにマウントする形は退けた。どのユーザーのフォルダかが並び順で決まり、並べ替えると黙って別のユーザーに変わる。
+`users` の先頭のユーザーのホームにマウントする形は退けた。どのユーザーのフォルダかが並び順で決まり、並べ替えると黙って別のユーザーに変わる。
 
 ## マウントの起動順序の循環は toplevel のビルドで止める
 
@@ -57,9 +57,12 @@ tmpfiles で作る形は退けた。tmpfiles は `local-fs.target` の後に実�
 
 例外は、アプリを有効にしてから手で作る `@mimikopi` と `@xsaved` で、作る前の switch や再起動で起動を止めないよう `nofail` を付ける。
 代わりに、使う側の環境（`mimikopi-env`、`xsaved-env`）が起動時にマウントを確かめ、マウントされていなければ止まる。
+`@backup` は `nofail` を付けないが、起動した後に外れることはあるので、Drive の写しまで書き換える Minecraft のコマンドは自分でマウントを確かめる（[Minecraft バックアップの設計](minecraft-backup.md#マウントを確かめてからリポジトリを使う)）。
 mimikopi と xsaved のマウント先は、コンポーネントがユーザーのホームから作る（`~/.local/share/mimikopi` と `~/.local/share/xsaved`）。アプリにも同じコンポーネントが同じパスを渡すので、保存先を2か所に書く必要はない。
 
-`@backup` のマウント先は ホストのファイルの `backup_dir` から作る。アプリ側の `minecraft_repo` と `quaderno_archive` は、その配下を指定し、ディレクトリはアプリのコンポーネント（`minecraft_backup`、`serve_quaderno_archive`）が tmpfiles で作る。`@vm`、`@mimikopi`、`@xsaved` のマウントも、使うコンポーネント（`windows_vm`、`mimikopi`、`xsaved`）が作るので、利用目的を外すとマウントも消える。
+`@backup` は共通の規則 `backup_storage` がマウントし、使う機能（`minecraft_backup`、`serve_quaderno_archive`）が右辺に挙げる。どちらか一方でも両方でもマウントは一度だけ入り、両方を外すとマウントの設定が消える。subvol の中のデータは消えない。
+マウント先はホストのファイルの `backup_dir` だけに書く。`minecraft_repo` と `quaderno_archive` はその下の相対パスで、[backup_storage.nix](../../props/system/backup_storage.nix) が絶対パスにする。絶対パスと `..` は評価で止まるので、置き場所がマウントの外に出ない。ディレクトリは使う機能が tmpfiles で作る。
+`@vm`、`@mimikopi`、`@xsaved` のマウントも、使うコンポーネント（`windows_vm`、`mimikopi`、`xsaved`）が作るので、利用目的を外すとマウントも消える。
 
 ## Steam のライブラリは Steam に登録させる
 

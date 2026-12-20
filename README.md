@@ -10,12 +10,22 @@
 
 たとえば、あるサーバーでバックアップをやめるとします。タイマーは消せそうです。では、データベースや転送用のコマンドも消してよいでしょうか。設定を追加したときの経緯を覚えていても、今は別の用途でも使っているかもしれません。
 
-そこで、[ホストの設定](hosts/nixos-oci/default.nix)にはユーザーが選ぶ利用目的を、[props/](props/) にはその目的を実現するのに十分だと考える条件を書きます。[xsaved の定義](props/xsaved/xsaved.dsl)には次の規則があります。
+そこで、[ホストの設定](hosts/nixos-oci/default.nix)にはホストと各ユーザーの利用目的を、[props/](props/) にはその目的を実現するのに十分だと考える条件を書きます。[xsaved の定義](props/xsaved/xsaved.dsl)には次の規則があります。
 
-```text
-xsaved_backup <= { unsafe("xsaved_backup.home.nix"), failure_notify, secrets, serve_xsaved }
-xsaved_web_resident <= { unsafe("xsaved_web_resident.home.nix"), failure_notify, serve_xsaved }
-```
+````text
+xsaved_backup <= {
+  failure_notify, secrets, serve_xsaved,
+  hm.unsafe ```nix
+    import ./xsaved_backup.home.nix
+  ```
+}
+xsaved_web_resident <= {
+  failure_notify, serve_xsaved,
+  hm.unsafe ```nix
+    import ./xsaved_web_resident.home.nix
+  ```
+}
+````
 
 右辺の条件がすべてそろえば、左辺の命題を満たすと考えます。構成を作るときは逆向きに、選んだ目的から右辺をたどります。この展開を [purposes](https://github.com/khimoo/purposes) が担当します。
 
@@ -27,9 +37,9 @@ xsaved_web_resident <= { unsafe("xsaved_web_resident.home.nix"), failure_notify,
 
 「SSH が使えれば開発できる」と宣言する人も、エディタやコンパイラまで手元に必要な人もいます。どこまでそろえば目的を達成できるかは、定義を書く人が決めます。
 
-purposes は宣言された要求を集め、矛盾を検出します。たとえば `nixos.services.postgresql.enable = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
+purposes は宣言された要求を集め、矛盾を検出します。たとえば `system.services.postgresql.enable = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
 
-`unsafe("xsaved_backup.home.nix")` は、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのファイルを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
+`hm.unsafe` のコードブロックは、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのモジュールを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
 
 ### どこまでをこのリポジトリで作るか
 
@@ -55,9 +65,9 @@ MyPaint や Anki のようにビルド環境との組み合わせで問題が出
 
 Niri の利用と画面の自動回転を別々に選べるようにしても、両方の設定を調べる人にとっては同じディレクトリにある方が便利です。[Niri の規則](props/desktop/niri/) のように、関連する複数の命題をまとめて管理します。ディレクトリ名は命題の名前空間になりません。
 
-同じディレクトリには、命題を実現するものも置きます。`unsafe()` が名指す入口の Nix ファイル、入口が読むスクリプト、設定ファイル、パッケージ定義、その機能だけのテストです。Niri なら、KDL の設定、自動回転のスクリプト、portal の設定と、それぞれのテストが [props/desktop/niri/](props/desktop/niri/) に並びます。機能を調べるときも外すときも、一つのディレクトリを見れば足ります。
+同じディレクトリには、命題を実現するものも置きます。`unsafe` が import する入口の Nix ファイル、入口が読むスクリプト、設定ファイル、パッケージ定義、その機能だけのテストです。Niri なら、KDL の設定、自動回転のスクリプト、portal の設定と、それぞれのテストが [props/desktop/niri/](props/desktop/niri/) に並びます。機能を調べるときも外すときも、一つのディレクトリを見れば足ります。
 
-`unsafe()` は、構成に入る処理の入口だけを示します。ホスト共通の設定には `*.nixos.nix`、選んだ人のホームには `*.home.nix`、その人の値を使うシステム設定には `*.user.nix` を使います。一つの規則で複数の入口を選べます。入口は補助のファイルを普通の Nix と同じく相対パスで読み、どの入口からも読まれないファイルは評価されません。そのため、テストを入口の隣に置けます。代わりに、`unsafe()` を書き忘れた入口は評価を止めず、使われないままになります。入口を足したら、対象のホストを評価して確かめます。
+`unsafe` は、構成に入る処理の入口だけを示します。適用先は接頭辞で決まります。ホスト全体の NixOS 設定は `system.unsafe`、選んだ人の OS アカウントは `account.unsafe`、その人のホームは `hm.unsafe` です。`*.nixos.nix` や `*.home.nix` という名前は中身を読む人に伝えるためのもので、適用先には影響しません。一つの規則で複数の入口を選べます。入口は補助のファイルを普通の Nix と同じく相対パスで読み、どの入口からも読まれないファイルは評価されません。そのため、テストを入口の隣に置けます。代わりに、`unsafe` に書き忘れた入口は評価を止めず、使われないままになります。入口を足したら、対象のホストを評価して確かめます。
 
 二つの機能が同じフォント設定を要求するなら、共有する設定を一つの命題にできます。一方、二つのスクリプトが同じ JSON ライブラリを使う場合は、各プログラムのビルドや実行に必要な依存として管理できます。システムに何を設定するかを知るために、プログラム内部の依存をすべてたどる必要はありません。
 
@@ -74,10 +84,10 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 | 配置 | 責務 |
 |---|---|
 | `flake.nix` | 構成・パッケージ・検証の入口 |
-| [hosts/](hosts/) | ホストごとの `default.nix`（ハードウェアプロファイル、ユーザーごとの利用目的、ホスト固有の値）と生成済みハードウェア設定 |
+| [hosts/](hosts/) | ホストごとの `default.nix`（ホストとユーザーの利用目的、ホスト固有の値）と、利用目的によらず入る NixOS 設定。全 NixOS ホストに共通の設定は [common.nix](hosts/common.nix) |
 | [hosts/owner.nix](hosts/owner.nix) | Git identity、エージェント設定、秘密の配置先など、リポジトリの持ち主の値 |
-| [props/](props/) | 機能ごとのディレクトリ。十分条件を書く DSL ファイル、規則が名指す入口の Nix ファイル、入口が読むスクリプト・設定ファイル・パッケージ定義、その機能だけのテスト（`tests/`） |
-| [lib/](lib/) | すべてのホストの組み立て（`mkSystem` / `mkHome`、purposes の結果を適用先ごとに分ける処理） |
+| [props/](props/) | 機能ごとのディレクトリ。十分条件を書く DSL ファイル、規則が import する入口の Nix ファイル、入口が読むスクリプト・設定ファイル・パッケージ定義、その機能だけのテスト（`tests/`） |
+| [lib/](lib/) | ホストの宣言を purposes の `selections` に変換する処理、ホストとホームの組み立て、ほかの flake から使う `homeConfiguration` |
 | [projects/](projects/) | 単独で使える自作ソフトウェア。プロジェクトごとのディレクトリに実装、使い方、テストを置く |
 | [overlays/](overlays/) | nixpkgs のパッケージの差し替えと互換性パッチ |
 | [tests/](tests/) | 一つの機能に属さない検査（ユーザーの分離、DSL とモジュールの境界、文書、プロジェクトの組み合わせ）と、テストの共通部分 |
@@ -87,7 +97,7 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 
 ## 対応範囲
 
-- NixOS: `nixos-desktop`, `nixos-spin713`（x86_64 Linux）、`nixos-oci`（aarch64 Linux、Oracle Cloud 上の xsaved の DB・検索・バックアップ）。GUI はハードウェアプロファイルの規則の右辺、vault 同期はユーザーの利用目的 `grow_notes` で選択。音楽制作はユーザーの利用目的 `make_music` で選択し、`nixos-desktop` だけで有効。GCE 上のオフロード先 VM `nixos-gce` は 2026-12 に撤去した（経緯は [設計判断](docs/architecture/gce-offload.md)、移設先は [xsaved の設計](docs/architecture/xsaved-oci.md)）。
+- NixOS: `nixos-desktop`, `nixos-spin713`（x86_64 Linux）、`nixos-oci`（aarch64 Linux、Oracle Cloud 上の xsaved の DB・検索・バックアップ）。個人用 PC の土台はホストの利用目的 `personal_pc`、GUI と vault 同期はユーザーの利用目的（`gui`、`grow_notes` など）で選択。音楽制作はユーザーの利用目的 `make_music` で選択し、`nixos-desktop` だけで有効。GCE 上のオフロード先 VM `nixos-gce` は 2026-12 に撤去した（経緯は [設計判断](docs/architecture/gce-offload.md)、移設先は [xsaved の設計](docs/architecture/xsaved-oci.md)）。
 - NixOS-WSL: `nixos-work-wsl`（x86_64 Linux、会社PC。GUI アプリは WSLg で表示）。秘密情報と自宅への接続経路を持たせない。[手順](docs/howtouse/wsl.md) · [設計判断](docs/architecture/wsl.md)
 - Home Manager 単独: `pomu-macos`（aarch64 Darwin CLI）は使い始めるまで `flake.nix` で外している。書き方は「新しいホストを追加する」の例を参照。
 - RustOwlの自動導入はx86_64 Linux限定。macOSのGUI・音楽制作・vaultプロファイルは未対応。
@@ -115,45 +125,36 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
 ## 新しいホストを追加する
 
 1. `hosts/my-new-host/hardware.nix` に対象機の生成済みハードウェア設定を置く。
-2. `props/machines/machine_my_new_host.nixos.nix` を作り、ハードウェアを import する:
+2. `hosts/my-new-host/default.nix` に構成の値、ホストの Nix モジュール、ホストとユーザーの利用目的を、通常の attribute set で書く:
 
    ```nix
    {
-     imports = [ ../../hosts/my-new-host/hardware.nix ];
-   }
-   ```
-
-   同じディレクトリの [machines.dsl](props/machines/machines.dsl) にハードウェアプロファイルの規則と十分条件を追加し、`unsafe` で上のファイルを名指す。コンポーネントはすべて `props/` の DSL ファイルに規則を持ち、評価は規則が名指すファイルだけを読む。
-
-   ```text
-   machine_my_new_host <= { unsafe("machine_my_new_host.nixos.nix"), machine_base, nixos_system, systemd_boot, network_manager }
-   ```
-
-3. `hosts/my-new-host/default.nix` に構成の値、ハードウェアプロファイル、ユーザーごとの利用目的を書く:
-
-   ```nix
-   { framework }:
-   framework.host {
-     props = [ ../../props ];
+     from = [ ../../props ];
+     modules = [ ./hardware.nix ];
      hostname = "my-new-host";
      system = "x86_64-linux";
      kind = "nixos";
      state_version = "26.05";
      timezone = "Asia/Tokyo";
-     machine = "machine_my_new_host";
-     users = [
-       {
-         name = "alice";
-         purposes = [ "web_procedures" ];
-         admin = true;
-       }
+     purposes = [
+       "systemd_boot"
+       "network_manager"
+       "automatic_gc"
      ];
+     users.alice = {
+       purposes = [ "web_procedures" ];
+       admin = true;
+     };
    }
    ```
 
-Home Manager だけで管理するホストは `kind = "home"` にし、NixOS の設定を作らないので、ハードウェアプロファイルの規則の右辺に `nixos_system` を書きません。`home-manager switch --flake .#<構成名>` で適用します。
+`modules` には、利用目的によらず入る設定を通常の NixOS モジュールで書きます。アカウント、locale、Nix の基本設定は [hosts/common.nix](hosts/common.nix) が全 NixOS ホストに入れるので、選ぶ必要はありません。古い世代の自動削除は `automatic_gc` で選びます。個人用 PC では、ホストの `purposes` の `systemd_boot` と `network_manager` の代わりに `personal_pc` を選ぶと、音声や印刷などシステム側の土台が入ります。ホームに入るデスクトップや日本語入力の設定は、使う人の `purposes` で選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
-`state_version` は初回導入時の値を維持します。マシン間 SSH に参加する場合は、ハードウェアプロファイルの規則の右辺に `ssh_server` と `connect_ssh` を追加し（`personal_pc` は両方を含みます）、ログインを受け付ける持ち主のアカウントの `purposes` に `personal_files` を入れます。tailnet 越しの接続名（`-ts`）も使うなら、同じ右辺に `connect_ssh_tailnet` を追加します（`tailscale` も入ります）。
+Home Manager だけで管理するホストは `kind = "home"` にします。ユーザーは一人だけ書き、`modules` は Home Manager のモジュールになります。`home-manager switch --flake .#<構成名>` で適用します。`system.` と `account.` の要求は入らず、[ホストが公開した約束](docs/architecture/purpose-config.md#ホームだけの構成と-nixos-の約束)に含まれるかを適用時に確かめます。`system.unsafe` か `account.unsafe` を必要とする規則を選ぶと評価が止まります。
+
+`state_version` は初回導入時の値を維持します。マシン間 SSH に参加する場合は、ホストの `purposes` に `ssh_server` と `connect_ssh` を追加し（`personal_pc` は両方を含みます）、ログインを受け付ける持ち主のアカウントの `purposes` に `personal_files` を入れます。tailnet 越しの接続名（`-ts`）も使うなら、ホストの `purposes` に `connect_ssh_tailnet` も追加します（`tailscale` も入ります）。
+
+NixOS ホストの利用者が自分のホームを別の flake で管理する場合は、[自分の flake でホームを管理する](docs/howtouse/users.md#自分の-flake-でホームを管理する)を参照してください。ホームだけの変更に NixOS の再構築は要りません。
 
 持ち主の値は `hosts/owner.nix` に、ユーザーごとの値はホストのファイルのユーザーの項目に書きます。[ユーザー管理](docs/howtouse/users.md)と [利用目的ごとの設定](docs/howtouse/purpose-config.md)を参照してください。
 
@@ -161,4 +162,4 @@ Home Manager だけで管理するホストは `kind = "home"` にし、NixOS �
 
 ## TODO
 
-- 会社 PC（`nixos-work-wsl`）で、秘密の復号や Git identity を入れる利用目的を選んだとき、設定の生成を止める仕組み。今は止まらない。自宅への接続経路は [isolation.nix](hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止め、x86_64 Linux でしか動かないコンポーネントは `assume()` で生成が止まる。
+- 会社 PC（`nixos-work-wsl`）で、秘密の復号や Git identity を入れる利用目的を選んだとき、設定の生成を止める仕組み。今は止まらない。自宅への接続経路は [isolation.nix](hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。

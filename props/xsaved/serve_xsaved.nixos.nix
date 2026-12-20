@@ -13,7 +13,7 @@
 let
   # Web UI の名前（xsaved.home.arpa）は tailnet に 1 つなので、1 台で xsaved を動かすのは 1 人までにする。
   users = builtins.attrNames (
-    lib.filterAttrs (_: lib.elem "serve_xsaved") (selections.${host.hostname} or { })
+    lib.filterAttrs (_: lib.elem "serve_xsaved") (selections.${host.hostname}.users or { })
   );
 in
 if builtins.length users > 1 then

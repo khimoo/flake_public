@@ -4,7 +4,7 @@
 let
   catalog = "${pkgs.pstack-t3}/skills";
   names = lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir catalog));
-  # agent_sync の公開値 claude_skills と同じ場所。
+  # agent_sync.nix の claude_skills と同じ場所。
   dirs = [
     ".local/share/agent-skills/claude"
     ".codex/skills"

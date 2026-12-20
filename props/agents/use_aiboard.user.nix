@@ -3,7 +3,6 @@
 {
   lib,
   selections,
-  user,
   ...
 }:
 let

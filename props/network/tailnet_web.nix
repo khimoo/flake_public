@@ -26,9 +26,7 @@ in
   gate = builtins.mapAttrs (
     _: service:
     let
-      devices = builtins.attrNames (
-        lib.filterAttrs (_: users: lib.any (lib.elem service.use) (builtins.attrValues users)) selections
-      );
+      devices = builtins.attrNames (lib.filterAttrs (_: plan: lib.elem service.use plan.all) selections);
     in
     "forward_auth ${auth} {\n\turi /check?allow=${builtins.concatStringsSep "," devices}\n\theader_up X-Tailnet-Peer {remote_host}\n}\n"
   ) services;

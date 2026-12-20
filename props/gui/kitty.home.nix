@@ -1,6 +1,6 @@
 # smart-splits.nvim の kitty backend が kitty @ kitten で呼ぶスクリプト。プラグイン同梱の
 # install-kittens.bash は ~/.config/kitty/ へ命令的にコピーする作りだが、nixpkgs の vimPlugins が
-# 同じファイルを持っているので宣言的に置ける。Neovim 側（nvim_smart_splits.nix）と同じパッケージ。
+# 同じファイルを持っているので宣言的に置ける。Neovim 側（nvim_smart_splits.home.nix）と同じパッケージ。
 {
   config,
   lib,

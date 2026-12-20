@@ -16,17 +16,27 @@ let
       hostname = host;
       modules = [ ./fixtures/new-host.nix ];
     }).config.system.build.toplevel.drvPath;
-  home = configurations: host: (configurations.mkHome { name = host; }).activationPackage.drvPath;
   modules = host: builtins.deepSeq (adapter.hostPlan host "x86_64-linux").nixos.imports "";
   cases = {
     # The adapter stops a plan it cannot place.
-    unsafe-file-without-scope = {
-      value = modules "misnamed";
-      message = "misnamed.nix: an unsafe file ends with .nixos.nix";
+    home-rule-for-a-user-without-home-manager = {
+      value = modules "unmanaged";
+      message = "user carol: home_manager = false, but these selected rules configure a home: mine";
     };
-    assumption-the-machine-does-not-lead-to = {
-      value = modules "unassumed";
-      message = "assumes fact, which the machine bare does not lead to";
+    two-users-in-a-standalone-home = {
+      value = (adapter.mkHome { name = "pair"; }).activationPackage.drvPath;
+      message = "host pair: a standalone home has exactly one user";
+    };
+    handwritten-nixos-module-in-a-standalone-home = {
+      value =
+        (adapter.homeConfiguration {
+          system = "x86_64-linux";
+          user.name = "carol";
+          props = [ ./adapter/props ];
+          purposes = [ "shared" ];
+          modules = [ { home.stateVersion = "25.11"; } ];
+        }).activationPackage.drvPath;
+      message = "cannot check external unsafe modules";
     };
     # Features stop a configuration that would overwrite files, write into another user's home or
     # configure a service that cannot work, instead of generating it.
@@ -68,7 +78,7 @@ let
     };
     agent-config-outside-home = {
       value =
-        home
+        system
           (import ./configurations.nix {
             inherit inputs;
             owner = owner // {

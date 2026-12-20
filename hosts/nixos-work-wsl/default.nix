@@ -1,16 +1,18 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
+  modules = [ ./configuration.nix ];
   hostname = "nixos-work-wsl";
   system = "x86_64-linux";
   kind = "nixos";
   state_version = "26.05";
   timezone = "Asia/Tokyo";
-  machine = "machine_nixos_work_wsl";
-  users = [
-    {
-      name = "nixos";
+  purposes = [ "automatic_gc" ];
+  users = {
+    nixos = {
       purposes = [
+        # このマシンの土台
+        "wsl_default_user"
+        "gui"
         # 仕事
         "programming_without_ai"
         # ng で編集し、日本語は fcitx5 と Meltype で打つ
@@ -20,6 +22,6 @@ framework.host {
         "etc_nixos_link"
       ];
       admin = true;
-    }
-  ];
+    };
+  };
 }

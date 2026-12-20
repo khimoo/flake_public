@@ -1,12 +1,9 @@
-{ host, ... }:
-let
-  # 外付け向けの既定設定と競合しないよう、内蔵キーボードの ID を既定設定から除外する。
-  # IME の切り替えキーは内蔵でも外付けと揃える。
-  alt = host.keyd_settings.alt // ime_toggle_key.alt_bindings;
-  ime_toggle_key = import ../desktop/input/ime_toggle_key.nix { };
-in
+# nixos-spin713 の実機に固定の NixOS 設定。利用目的の選び方によらず入る。
+{ host, pkgs, ... }:
 {
-  imports = [ ../../hosts/nixos-spin713/hardware.nix ];
+  imports = [ ./hardware.nix ];
+  zramSwap.enable = true;
+  zramSwap.memoryPercent = 100;
   # ZRAM はメモリ上でランダム読み出しが速く、一方 /nix は遅い USB SD カード上にあるため、
   # 単一ページ展開（page-cluster=0）にしつつ実行ファイルのキャッシュを優先して残す（swappiness=180）。
   boot.kernel.sysctl = {
@@ -34,32 +31,20 @@ in
     HandleLidSwitchDocked = "suspend";
     HandleLidSwitchExternalPower = "ignore";
   };
+  systemd.sleep.settings.Sleep.HibernateDelaySec = "10m";
   swapDevices = [
     {
       device = host.swap_device;
     }
   ];
+  boot.resumeDevice = host.swap_device;
+  services.thermald.enable = true;
+  hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
   boot.extraModprobeConfig = ''
     options snd-intel-dspcfg dsp_driver=4
   '';
-  boot.resumeDevice = host.swap_device;
-  environment.etc."libinput/local-overrides.quirks".text = ''
-    [Serial Keyboards]
-    MatchUdevType=keyboard
-    MatchName=keyd virtual keyboard
-    AttrKeyboardIntegration=internal
-  '';
-  local.keyd.machine_nixos_spin713 = [
-    {
-      extra_keyboards = {
-        internal = {
-          ids = host.keyd_ids;
-          settings = host.keyd_settings // {
-            alt = alt;
-          };
-        };
-      };
-      exclude_default_ids = host.keyd_ids;
-    }
+  environment.systemPackages = [
+    pkgs.sof-firmware
+    pkgs.alsa-utils
   ];
 }

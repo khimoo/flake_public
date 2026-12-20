@@ -1,4 +1,4 @@
-# machine_base が backupFileExtension を設定しているので、Home Manager は管理外のものを .bak に退避して上書きする。
+# hosts/common.nix が backupFileExtension を設定しているので、Home Manager は管理外のものを .bak に退避して上書きする。
 # targets に挙げた場所だけは、利用者や Claude・Codex が作ったものや手で張ったリンクを動かさないよう、その前に switch を止める。
 # 置き換えてよいのは、旧世代（初回は無い）か、activation を再試行している新世代の home-files で同じ target を指すリンクだけ。
 # Home Manager はリンクを "$(readlink -e "$newGenPath/home-files")/<target>" として張る（files.nix の linkGeneration）。

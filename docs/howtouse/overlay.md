@@ -77,7 +77,7 @@ nix flake update niri qml-media-pinboard
 
 ## 全画面のハブに戻す
 
-[desktop.nixos.nix](../../props/desktop/desktop.nixos.nix) の `requires` の `niri_overlay` を `quickshell_hub` に替えて `switch` します。
+[desktop.dsl](../../props/desktop/desktop.dsl) の `desktop` の右辺にある `niri_overlay` を `quickshell_hub` に替えて `switch` します。
 ハブが通知も受ける常駐サービス（`quickshell-hub.service`）に戻り、TwinDesk のトレイ起動、Thunderbird、Discord の autostart も戻ります。Slack は自動起動しないので、必要なときに通常のランチャーから開きます。
 
 ## 適用後に確認する

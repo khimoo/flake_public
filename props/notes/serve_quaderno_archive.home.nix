@@ -8,26 +8,23 @@
   ...
 }:
 let
-  # 設定を返す前に、アーカイブの置き場所を確かめる。
-  validated =
-    user: host: settings:
-    let
-      archive = host.quaderno_archive;
-    in
-    if !lib.hasPrefix "/" archive then
+  path = (import ../system/backup_storage.nix { inherit lib host; }).path host.quaderno_archive;
+  # user は config から決まる引数なので、モジュールの形を user で変えず、値の側で確かめる。
+  archive =
+    if !lib.hasPrefix "/" path then
       throw "quaderno: archive must be an absolute path"
-    else if lib.hasPrefix "/home/" archive && !lib.hasPrefix "${user.home}/" archive then
+    else if lib.hasPrefix "/home/" path && !lib.hasPrefix "${user.home}/" path then
       throw "quaderno: archive points to another user's home"
     else
-      settings;
+      path;
 in
-validated user host {
+{
   home.packages = [
     (pkgs.writeShellApplication {
       name = "quaderno-archive";
       runtimeInputs = [ pkgs.python3 ];
       runtimeEnv = {
-        QUADERNO_ARCHIVE_DIR = host.quaderno_archive;
+        QUADERNO_ARCHIVE_DIR = archive;
         QUADERNO_STATE_FILE = "${user.home}/.local/state/quaderno/state.json";
       };
       text = ''

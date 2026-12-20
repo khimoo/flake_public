@@ -1,4 +1,5 @@
 # 手段: ゲームや Blender の実行中のプロセス優先度、GPU 電力プロファイル、CPU コア固定と計測ツールを用意する。
+# gamemode グループに入れるのは、GameMode の polkit ルールがパスワードなしで GPU クロックや優先度を変えられるようにするため。
 { lib, host, ... }:
 let
   gm = host.gamemode or { };

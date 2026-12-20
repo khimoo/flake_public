@@ -1,16 +1,13 @@
-{ framework }:
-framework.host {
-  props = [
-    ../../props
-    ../props
-  ];
-  machine = "machine_test";
+{
+  from = [ ../../props ];
   system = "x86_64-linux";
-  users = [
-    {
-      name = "test-ssh-collision";
+  state_version = "25.11";
+  timezone = "Asia/Tokyo";
+  hostname = "test-ssh-collision";
+  purposes = [ "codex_policy" ];
+  users = {
+    test-ssh-collision = {
       purposes = [
-        "codex_policy"
         "personal_files"
         "agent_config"
       ];
@@ -20,6 +17,6 @@ framework.host {
           name = "id_github";
         }
       ];
-    }
-  ];
+    };
+  };
 }

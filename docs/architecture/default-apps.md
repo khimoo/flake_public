@@ -4,7 +4,7 @@
 
 ## ブラウザとリンクの振り分け
 
-既定ブラウザは [web_browsing.nix](../../props/browser/web_browsing.nix) で選びます。HTML を開くアプリと、HTTP/HTTPS のリンクを最後に開くブラウザをここで合わせるためです。Zen と Firefox は、それぞれのコンポーネントが公開する `command` と `desktop` で選べます。
+既定ブラウザは [web_browsing.nix](../../props/browser/web_browsing.nix) で選びます。HTML を開くアプリと、HTTP/HTTPS のリンクを最後に開くブラウザをここで合わせるためです。Zen と Firefox は、[zen_browser.nix](../../props/browser/zen_browser.nix) と [firefox.nix](../../props/browser/firefox.nix) の `command` と `desktop` で選べます。
 
 [teams_dispatcher.home.nix](../../props/browser/teams_dispatcher.home.nix) は、Teams のリンクを Junction へ、その他のリンクを既定ブラウザへ渡します。Teams のアカウントは Junction で選ぶため、HTTP/HTTPS の既定アプリはブラウザではなくディスパッチャになります。ディスパッチャが選ばれたことは `local.web_browsing.http_desktop` で伝え、MIME の設定は `web_browsing` がまとめて出します。複数のアプリを同じスキームの既定として登録することを防ぐためです。
 
@@ -16,7 +16,7 @@ Zen の flake は、ホストと同じ `nixpkgs` 入力を参照します。別�
 
 [gui_apps.home.nix](../../props/gui/gui_apps.home.nix) は、アプリの `mime` から `xdg.mimeApps.defaultApplications` を作ります。アプリの追加と関連付けの追加を同じエントリで行えるためです。同じ MIME を複数のエントリに書くと、後のエントリが優先されます。
 
-Discord・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。オーバーレイが起動する Slack のスキームは [slack.home.nix](../../props/gui/slack.home.nix) で直接登録します。いずれも portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.home.nix](../../props/notes/obsidian.home.nix) が担当し、利用目的 `grow_notes` か `write_documents` の `requires` から `obsidian` が入った場合だけ登録します。
+Discord・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。オーバーレイが起動する Slack のスキームは [slack.home.nix](../../props/gui/slack.home.nix) で直接登録します。いずれも portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.home.nix](../../props/notes/obsidian.home.nix) が担当し、利用目的 `grow_notes` か `write_documents` の右辺から `obsidian` が入った場合だけ登録します。
 
 ## 自動起動と常駐の扱い
 

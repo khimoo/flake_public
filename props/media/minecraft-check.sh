@@ -5,6 +5,7 @@
 #
 # ネットに繋がらないときは通す。旅行先で遊べなくなる方が困る。
 
+mc_require_storage
 mc_select "$@"
 self="$(mc_host)"
 

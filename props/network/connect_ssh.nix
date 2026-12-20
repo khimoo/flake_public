@@ -1,6 +1,6 @@
 # 手段: ほかのホストへ ssh で接続するための Host ブロックを書く。接続先は、ssh_server のあるホストで
 # LAN の公開鍵を受け入れるアカウント（authorize_lan_key）。selections（各ホストの各ユーザーが選んだ規則）から求めるので、ホストのファイルには書かない。
-# 鍵のファイル名。置くのは lan_ssh_key で、この名前を公開値から読む。
+# 鍵のファイル名。鍵は lan_ssh_key が、ここの identity_file の場所に置く。
 { lib, selections }:
 let
   identityFile = ".ssh/id_lan";
@@ -10,11 +10,11 @@ let
     selections:
     lib.filterAttrs (_: login: login != null) (
       builtins.mapAttrs (
-        host: users:
+        host: plan:
         let
-          owners = builtins.attrNames (lib.filterAttrs (_: lib.elem "authorize_lan_key") users);
+          owners = builtins.attrNames (lib.filterAttrs (_: lib.elem "authorize_lan_key") plan.users);
         in
-        if !lib.any (lib.elem "ssh_server") (builtins.attrValues users) then
+        if !(lib.elem "ssh_server" plan.all) then
           null
         else if builtins.length owners > 1 then
           throw "connect_ssh: host ${host} has more than one user with authorize_lan_key: ${builtins.concatStringsSep ", " owners}"

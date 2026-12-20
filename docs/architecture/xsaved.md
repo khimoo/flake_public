@@ -38,7 +38,7 @@ ssh は転送先の PostgreSQL が止まっていてもローカルのソケッ�
 サーバーの sshd は `ClientAliveInterval = 30`、`ClientAliveCountMax = 3` にする。取得の途中で nixos-desktop の電源が切れても、約 90 秒で接続を閉じ、DB のトランザクションと rsync のロックを解く。
 
 `xsaved` は FHS 環境の中で動き、そこには `/etc/ssh` がないので、[connect_ssh.nix](../../props/network/connect_ssh.nix) の Host ブロックが読まれない。
-`collect_xsaved` は、`find_home_server` と `lan_ssh_key` の公開値から ssh の設定ファイルを作り、転送と写しに `ssh -F` で渡す。
+`collect_xsaved` は、`find_home_server.nix` と `lan_ssh_key.nix` の値から ssh の設定ファイルを作り、転送と写しに `ssh -F` で渡す。
 
 ### DB に書く前にファイルをサーバーへ送る
 
@@ -94,9 +94,9 @@ nixpkgs の `ensureDBOwnership` はユーザーと同じ名前のデータベー
 拡張は所有者には作れないので、同じ所で superuser として作る。pgvector と PGroonga の control ファイルには `trusted = true` がなく、superuser でないロールは `CREATE EXTENSION` を実行できない（Postgres 17.11、pgvector 0.8.2、PGroonga 4.0.5、nixpkgs 26.05 の 4feb8eb で確認）。superuser が拡張を作ったデータベースを一般ロールに所有させれば、そのロールで migrate、全文検索、距離計算が通る。xsaved の migrate の `CREATE EXTENSION IF NOT EXISTS` は、作成済みなら何もしない。
 
 拡張を作るには superuser が要るので、Home Manager だけではデータベースを用意できない。
-`serve_xsaved` は `assume()` に `nixos_system` を挙げるので、NixOS の設定を作らないホスト（Home Manager を単独で使う構成）で選ぶと 構成の評価が止まる。
+`serve_xsaved` は NixOS の設定を出すので、Home Manager を単独で使うホストで選ぶと構成の評価が止まる。
 
-Postgres のメジャー版は 17 に固定する（`xsaved_base` の公開値）。既定値は `system.stateVersion` で決まり、メジャー版が変わるとデータディレクトリの移行が要るからである。
+Postgres のメジャー版は 17 に固定する（`xsaved_base.nix` の `postgresql`）。既定値は `system.stateVersion` で決まり、メジャー版が変わるとデータディレクトリの移行が要るからである。
 
 データディレクトリは既定の `/var/lib/postgresql/17` のままにする。
 データベースに入るのは本文、メタデータ、OCR の文字、ベクトル（ツイート 1 件あたり ruri が 3KB と Qwen が 8KB、画像 1 枚あたり 8KB）で、メディアは入らない。
@@ -183,7 +183,7 @@ ROCm 版の torch を、耳コピの環境と別に持つ。
 結果は検索方法ごとの列に並べ、RRF でまとめない。理由は xsaved の `docs/design.md` にある。
 
 ブラウザからは、どの端末でも `http://xsaved.home.arpa/` で開く。手元の Caddy から xsaved を動かすホストの門番を通り、`use_xsaved` を選んだホストだけが届く（[tailnet-web.md](./tailnet-web.md)）。
-門番は `serve_xsaved` の公開値の `web_port` へ渡す。
+門番は [serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix) の `web_port` へ渡す。
 名前が tailnet に 1 つなので、1 台で `serve_xsaved` を選べるのは 1 人までにしている。
 ## バックアップを Google Drive に restic で写す
 

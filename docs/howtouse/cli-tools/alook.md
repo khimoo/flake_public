@@ -37,7 +37,7 @@ DB・秘密情報・ログは `~/.alook/self-hosted/` に保存される。
 ## 別の PC から開く
 
 `alook-open` は、手元または別の PC の Alook をブラウザで開く。
-AI エージェントを使うユーザー（`use_ai_agents`）には、`requires` の [use_alook.home.nix](../../../props/agents/use_alook.home.nix) から `alook-open` が入る。`use_alook` が `requires` に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まる（[wsl.md](../../architecture/wsl.md)）。接続先は、`find_home_server` が求める、自分用サーバで `serve_alook` を動かすユーザー。
+AI エージェントを使うユーザー（`use_ai_agents`）には、右辺の `use_alook`（[use_alook.home.nix](../../../props/agents/use_alook.home.nix)）から `alook-open` が入る。`use_alook` が右辺に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まる（[wsl.md](../../architecture/wsl.md)）。接続先は、`find_home_server` が求める、自分用サーバで `serve_alook` を動かすユーザー。
 
 | コマンド | 開く Alook |
 |----------|-----------|

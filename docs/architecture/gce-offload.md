@@ -1,9 +1,9 @@
 # Google Cloud（GCE）オフロードの設計
 
-> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`machine_nixos_gce`、`deploy_from_cache` など）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
+> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`deploy_from_cache` など）、ハードウェア設定（`hosts/nixos-gce/hardware.nix`）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
 
 使い方: [GCE へのオフロードとローカル復帰](../howtouse/gce-offload.md)
-実装: [find_home_server.nix](../../props/network/find_home_server.nix)、[expose_services.user.nix](../../props/network/expose_services.user.nix)、[machine_nixos_gce.nixos.nix](../../props/machines/machine_nixos_gce.nixos.nix)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
+実装: [find_home_server.nix](../../props/network/find_home_server.nix)、[expose_services](../../props/network/ssh.dsl)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
 
 Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial 仕様](https://cloud.google.com/free/docs/free-cloud-features)）を活用して、Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved` を GCE 上の NixOS VM で動かし、期間終了後に `purposes` の変更だけで `nixos-desktop` へ戻せるようにするための判断。
 
@@ -27,7 +27,7 @@ Quaderno の取り込みやリモートの GUI アプリ（waypipe）は手元�
 ## KVM を要するビルド（`serve_kvm_builds`）を通常のビルド（`serve_builds`）と分ける
 
 GCE の E2 シリーズは Nested Virtualization（`/dev/kvm`）に非対応である一方、N2D 等のシリーズや `nixos-desktop` は KVM を持つ（[GCE 汎用マシンシリーズ仕様](https://cloud.google.com/compute/docs/general-purpose-machines)）。
-`serve_builds` と `serve_kvm_builds`（`needs = [ "local_kvm" ]`, `serve_kvm_builds <= { serve_builds }`, `role = true`）を分け、`remote_build` は接続先のビルダーホストが `serve_kvm_builds` も持つときだけ `supportedFeatures` に `kvm` と `nixos-test` を加える。
+`serve_builds` と `serve_kvm_builds`（`serve_kvm_builds <= { serve_builds }`）を分け、`remote_build` は接続先のビルダーホストが `serve_kvm_builds` も持つときだけ `supportedFeatures` に `kvm` と `nixos-test` を加える。
 同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先は-find_home_server-が求めジョブ数と-feature-は-remote_buildnixosnix-に置く)）。
 
 `serve_workspace` には、`cargo remote-run` が内部で使用する `nix copy --no-check-sigs` 用の `trusted-users` 設定と `rsync` パッケージを持たせ、`serve_builds` と別のホストへ移しても単体で動作するようにした。
@@ -40,7 +40,7 @@ xsaved は、取得と計算を `nixos-desktop`（`collect_xsaved`）、DB と�
 
 [hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix) は nixpkgs 26.11（`ddb397f`）の `nixos/modules/virtualisation/google-compute-config.nix` を読み込んだうえで、このリポジトリの管理方式と食い違う既定値を上書きする。
 
-- `security.googleOsLogin.enable = lib.mkForce false`: `google-compute-config.nix` が有効にする OS Login を止め、`machine_base` と `authorize_lan_key` による宣言的なアカウント・公開鍵管理に揃える。
+- `security.googleOsLogin.enable = lib.mkForce false`: `google-compute-config.nix` が有効にする OS Login を止め、[hosts/common.nix](../../hosts/common.nix) と `authorize_lan_key` による宣言的なアカウント・公開鍵管理に揃える。
 - `security.sudo.wheelNeedsPassword = false` と `nix.settings.trusted-users = [ "@wheel" ]`: パスワードを持たない `pomu` が `id_lan` でログインして `sudo tailscale up` や初回の `--target-host` switch を行えるようにする。
 - `system.build.diskoScript`: 外部の `disko` flake input を増やさずに `nixos-anywhere --flake .#nixos-gce` を実行できるよう、GCE のブート用永続ディスク（`/dev/disk/by-id/google-persistent-disk-0`）を優先して GPT（`ESP` と `nixos` ラベル）で初期化する。
 

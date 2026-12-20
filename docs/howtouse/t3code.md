@@ -7,7 +7,7 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 ## 入るもの
 
-[t3code.home.nix](../../props/agents/t3code.home.nix) が入れる。`use_ai_agents` の `requires` にあるので、AI エージェントを使う利用目的を選んだホストに入る。
+[t3code.home.nix](../../props/agents/t3code.home.nix) が入れる。`use_ai_agents` の右辺にあるので、AI エージェントを使う利用目的を選んだホストに入る。
 
 - `t3`（llm-agents.nix の `t3code`）
 - `t3code.service`（systemd のユーザーサービス）：`t3 serve --host 127.0.0.1 --port 3773` を常駐させる

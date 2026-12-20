@@ -38,4 +38,6 @@ buildFHSEnv {
     if [ "$#" -eq 0 ]; then exec bash; fi
     exec "$@"
   '';
+  # ROCm 版の torch の wheel は x86_64 の Linux にしかない。
+  meta.platforms = [ "x86_64-linux" ];
 }

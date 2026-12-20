@@ -15,37 +15,37 @@ let
       throw "personal_files: destinations must live below the user's home"
     else
       "${user.home}/${path}";
+  # user は config から決まる引数なので、重複はモジュールの形ではなく値の側で確かめる。
+  uniquePaths =
+    message: items: if lib.allUnique (map (item: item.path) items) then items else throw message;
   repos = host.private_repos or [ ];
-  files = map (item: {
-    inherit (item) secret;
-    path = homePath item.path;
-    mode = item.mode or "600";
-  }) ((owner.secrets or [ ]) ++ (host.secrets or [ ]));
-  keys = map (
-    key:
-    if builtins.match "[A-Za-z0-9_][A-Za-z0-9_.-]*" key.name == null then
-      throw "personal_files: invalid SSH key filename"
-    else
-      {
-        inherit (key) secret;
-        path = "${user.home}/.ssh/${key.name}";
-        mode = "600";
-        ssh_key = true;
-      }
-  ) (user.ssh_keys or [ ]);
-  paths = map (f: f.path) files;
-  keyNames = map (k: k.name) (user.ssh_keys or [ ]);
+  files = uniquePaths "personal_files: duplicate secret destination" (
+    map (item: {
+      inherit (item) secret;
+      path = homePath item.path;
+      mode = item.mode or "600";
+    }) ((owner.secrets or [ ]) ++ (host.secrets or [ ]))
+  );
+  keys = uniquePaths "personal_files: duplicate SSH key filename" (
+    map (
+      key:
+      if builtins.match "[A-Za-z0-9_][A-Za-z0-9_.-]*" key.name == null then
+        throw "personal_files: invalid SSH key filename"
+      else
+        {
+          inherit (key) secret;
+          path = "${user.home}/.ssh/${key.name}";
+          mode = "600";
+          ssh_key = true;
+        }
+    ) (user.ssh_keys or [ ])
+  );
 in
-if lib.unique paths != paths then
-  throw "personal_files: duplicate secret destination"
-else if lib.unique keyNames != keyNames then
-  throw "personal_files: duplicate SSH key filename"
-else
-  {
-    local.private_repos.personal_files = map (repo: {
-      inherit (repo) url;
-      dest = homePath repo.dest;
-    }) repos;
-    # clone するリポジトリごとに、GitHub の鍵を置く。
-    local.secrets.personal_files = map (_: private_repos.github_secret) repos ++ files ++ keys;
-  }
+{
+  local.private_repos.personal_files = map (repo: {
+    inherit (repo) url;
+    dest = homePath repo.dest;
+  }) repos;
+  # clone するリポジトリごとに、GitHub の鍵を置く。
+  local.secrets.personal_files = map (_: private_repos.github_secret) repos ++ files ++ keys;
+}

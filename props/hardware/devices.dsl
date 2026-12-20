@@ -1,18 +1,35 @@
 bluetooth <= {
-  unsafe("bluetooth.nixos.nix"),
-  nixos.hardware.bluetooth.enable = true,
-  nixos.hardware.bluetooth.powerOnBoot = true
+  system.unsafe ```nix
+    import ./bluetooth.nixos.nix
+  ```,
+  system.hardware.bluetooth.enable = true,
+  system.hardware.bluetooth.powerOnBoot = true
 }
 droidcam <= {
-  nixos.programs.droidcam.enable = true,
-  pkgs.android-tools in nixos.environment.systemPackages,
-  assume("nixos_system")
+  system.programs.droidcam.enable = true,
+  pkgs.android-tools in system.environment.systemPackages
 }
-keyd <= { unsafe("keyd.nixos.nix"), assume("nixos_system") }
+internal_keyboard <= {
+  system.unsafe ```nix
+    import ./internal_keyboard.nixos.nix
+  ```,
+  keyd, ime_toggle_key
+}
+keyd <= {
+  system.unsafe ```nix
+    import ./keyd.nixos.nix
+  ```
+}
+mouse_turbo <= {
+  system.unsafe ```nix
+    import ./mouse_turbo.nixos.nix
+  ```,
+  keyd
+}
 printing <= {
-  nixos.services.printing.enable = true,
-  pkgs.gutenprint in nixos.services.printing.drivers,
-  nixos.services.avahi.enable = true,
-  nixos.services.avahi.nssmdns4 = true,
-  nixos.services.avahi.openFirewall = true
+  system.services.printing.enable = true,
+  pkgs.gutenprint in system.services.printing.drivers,
+  system.services.avahi.enable = true,
+  system.services.avahi.nssmdns4 = true,
+  system.services.avahi.openFirewall = true
 }

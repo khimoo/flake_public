@@ -1,7 +1,7 @@
 # 会社 PC の NixOS-WSL の設計
 
 使い方: [会社 PC の NixOS-WSL](../howtouse/wsl.md)
-実装: [machine_nixos_work_wsl.nixos.nix](../../props/machines/machine_nixos_work_wsl.nixos.nix)、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix)、[machine_base.nixos.nix](../../props/system/machine_base.nixos.nix)
+実装: [configuration.nix](../../hosts/nixos-work-wsl/configuration.nix)、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix)、[hosts/common.nix](../../hosts/common.nix)
 
 会社の Windows PC の NixOS-WSL を、`sudo nixos-rebuild switch --flake .#nixos-work-wsl` 一回で Home Manager まで揃うホストにする。
 このホストは会社 PC の中で完結させ、個人の秘密と自宅のマシンへの接続経路を持たせない。
@@ -9,7 +9,7 @@
 ## 自宅への接続経路と秘密を持たせない
 
 `ssh_server`、`connect_ssh`、`tailscale`、`remote_build` を選ばず、`lan_ssh_key` が入る利用目的も選ばない。会社 PC から `ssh desktop-ts` のように自宅のマシンへつながる経路を作らない。
-利用目的を足した結果、sshd、tailnet、自宅へのリモートビルドが入ったら、WSL のハードウェアプロファイルが読み込む [isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。自分用サーバのクライアントは `find_home_server` が `tailscale` を十分条件に持つので、ここで止まる。
+利用目的を足した結果、sshd、tailnet、自宅へのリモートビルドが入ったら、ホストの `modules` が利用目的によらず読み込む [isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。自分用サーバのクライアントは `find_home_server` が `tailscale` を十分条件に持つので、ここで止まる。
 自宅のデスクトップでビルドできないので、ビルドは WSL の中で完結させる。
 
 age 鍵は置かない。この flake の age 鍵は 1 本で、同じ鍵から GitHub の `git_ssh_key` と自宅へログインする `lan_ssh_key` も復号できる（[.sops.yaml](../../.sops.yaml)）。そのため Gemini の API キーもない。
@@ -45,23 +45,23 @@ Git は Home Manager の `~/.config/git/config` と `~/.gitconfig` の両方を�
 Home Manager のモジュールは、パスを `home.homeDirectory` から組み立てる。`/home/pomu` を直接書いているのは desktop と spin713 のホスト設定だけ。
 ユーザー名を `pomu` に変えても、ほかのマシンと絶対パスが揃うだけで、作った後の NixOS-WSL でユーザー名を変えるには `nixos-rebuild boot` と WSL の再起動が要る。
 
-## 共通の設定を `machine_base` に分ける
+## 共通の設定を `hosts/common.nix` に分ける
 
-locale、ユーザー、Nix の設定などは `machine_base` にまとめる。`machine_nixos_work_wsl` はこのコンポーネントだけを依存に含め、NixOS-WSL のモジュールを import する。物理マシン用のブート、NetworkManager、マシン間 SSH は含めない。ホストの種類による分岐を共通処理に散らさず、ホストが要るコンポーネントを選ぶ。
+locale、ユーザー、Nix の設定などは [hosts/common.nix](../../hosts/common.nix) にまとめ、全 NixOS ホストが利用目的によらず読み込む。NixOS-WSL のモジュールはホストの `configuration.nix` が import する。物理マシン用のブート、NetworkManager、マシン間 SSH は含めない。ホストの種類による分岐を共通処理に散らさず、ホストが要るコンポーネントを選ぶ。古い世代の自動削除も共通の設定には含めず、`automatic_gc` として選ぶ。
 
-`machine_base` は WSL にも networkmanager グループを指定する。NixOS はグループの側からメンバーを数えるので（`elem config.name u.extraGroups`、nixos-25.11 の `users-groups.nix`）、定義されていないグループは無視される。
+共通の設定は WSL にも networkmanager グループを指定する。NixOS はグループの側からメンバーを数えるので（`elem config.name u.extraGroups`、nixos-25.11 の `users-groups.nix`）、定義されていないグループは無視される。
 
 NixOS-WSL は既定で `wheel` のユーザーにパスワードなしの `sudo` を許す（main の 05721a4、`modules/wsl-distro.nix` の `security.sudo.wheelNeedsPassword = mkDefault false`）。同じモジュールは、`sudo` にパスワードが要らないとき、既定のユーザーを Nix daemon の `trusted-users` にも入れる。どちらも変えない。Windows から `wsl -u root` でパスワードなしに root になれるので、WSL の中だけ権限を絞っても意味がない。
 
 ## Home Manager の個人設定を読まない
 
 `nixos` ユーザーは、持ち主の値（`hosts/owner.nix`）を使うコンポーネント（`git_identity`、`personal_files`、`agent_config` など）を選ばないので、持ち主の値を受け取らない。`khimoo` の Git の identity、Gemini の秘密、`antigravity-cli`、agents-private の設定は入らない。
-ユーザーの利用目的も [ホストのファイル](../../hosts/nixos-work-wsl/default.nix) で選ぶ。ハードウェアプロファイルの `requires` には GUI として `gui` だけを挙げ、Niri、ログイン画面（greetd）、fcitx5 は入れない。ユーザーの `purposes` は、AI を使わずにプログラムを書く `programming_without_ai` と、このホストの設定を管理する `etc_nixos_link` だけにする。会社の方針で AI を使わないので、AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は選ばない。`programming_without_ai` は `requires` の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、ハードウェアプロファイルと `purposes` に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守っている。構成の評価による検査はまだない（[purpose-config.md](./purpose-config.md) の「今後の課題」）。
+ユーザーの利用目的も [ホストのファイル](../../hosts/nixos-work-wsl/default.nix) で選ぶ。土台は `wsl_default_user` と `gui` で、Niri とログイン画面（greetd）は入れない。`wsl_default_user` は、選んだユーザーを WSL の既定のログインユーザーにする。二人が選ぶと評価が止まる。作業のための利用目的は、AI を使わずにプログラムを書く `programming_without_ai`、ng で編集する `gui_editing`、日本語を打つ `japanese_input_wslg` と、このホストの設定を管理する `etc_nixos_link` だけにする。会社の方針で AI を使わないので、AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は選ばない。`programming_without_ai` は右辺の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、`purposes` に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守る。ほかの利用目的を通して sshd、Tailscale、リモートビルドが入ったときは、[isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の検査が評価を止める。
 `flake_root` は既定の `~/sagyo/flake_public` のまま。Neovim の設定がこのパスへの symlink なので、WSL でも同じ場所に clone する。
 
 ## GUI アプリを WSLg で表示する
 
-会社 PC でも自宅と同じ kitty のキー体系と、Neovim との smart-splits の連携で作業するため、ハードウェアプロファイルの `requires` に `gui` を挙げる。
+会社 PC でも自宅と同じ kitty のキー体系と、Neovim との smart-splits の連携で作業するため、`purposes` で `gui` を選ぶ。
 kitty は Windows 向けの配布物がないので WSL の中で動かし、WSLg で表示する。`wsl.startMenuLaunchers` で `.desktop` ファイルを Windows のスタートメニューに並べる。
 
 2026-10-14 に会社 PC で確かめたこと:
@@ -98,8 +98,8 @@ Nix の python3 で venv を作る案は退けた。nixpkgs 26.05 には Python 
 nix-ld はこの場合を助けない。Nix の Python は `/nix/store` のローダーを使うので、nix-ld を経由しない。
 
 uv が取得した Python だけを使わせるため、[programming.dsl](../../props/development/programming.dsl) は nix-ld と一緒に `programs.uv.settings.python-preference` を `only-managed` にする。
-uv の既定の `managed` は、取得済みの Python がないと、ダウンロードより PATH 上の Python を優先する（uv の文書の「Python versions」）。PATH には core.nix の Nix の python3 があるので、そのままでは上の venv ができる。
-逆に `only-managed` は、nix-ld がないと起動できない Python しか選ばない。二つは一緒にしか意味がないので、uv の設定は NixOS の `programs.nix-ld.enable` から導き、ホストで切り替えるのは nix-ld だけにする。
+uv の既定の `managed` は、取得済みの Python がないと、ダウンロードより PATH 上の Python を優先する（uv の文書の「Python versions」）。PATH には [shell.dsl](../../props/development/shell.dsl) の Nix の python3 があるので、そのままでは上の venv ができる。
+逆に `only-managed` は、nix-ld がないと起動できない Python しか選ばない。二つは一緒にしか意味がないので、規則 `use_uv` が両方をまとめて要求する。
 環境変数の `UV_PYTHON_PREFERENCE` ではなく uv の設定ファイル（`~/.config/uv/uv.toml`）に書くのは、環境変数がログインシェルから起動したプロセスにしか設定されないから。
 
 nix-ld の代償は、uv 以外のダウンロードしたビルド済みバイナリもホスト全体で動くようになり、Nix の管理外のものが入り込んでも起動の失敗で気づけなくなること。

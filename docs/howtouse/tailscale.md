@@ -1,7 +1,7 @@
 # Tailscale（LAN 外からのデスクトップ利用）
 
 自宅 LAN の外から tailnet 経由でデスクトップに SSH 接続したり、ビルド処理をデスクトップに委任したりするための設定です。
-`tailscaled` は、[tailscale.nix](../../props/network/tailscale.nix) をハードウェアプロファイルの `requires` から入れるホストで有効になります。無効にするには、ハードウェアプロファイルの `requires`（desktop と spin713 では、ハードウェアプロファイルが挙げる [personal_pc](../../props/machines/machines.dsl) の `requires`）から `tailscale` を外し、`tailscale` を依存に含む `remote_build` もハードウェアプロファイルの `requires` から外します。
+`tailscaled` は、[tailnet.dsl](../../props/network/tailnet.dsl) の `tailscale` を要求する利用目的を、ホストかユーザーの `purposes` で選んだホストで有効になります。無効にするには、[personal_pc](../../props/system/base.dsl) の右辺から `tailscale` と `connect_ssh_tailnet` を外し、`tailscale` を要求する利用目的（`remote_build`、自分用サーバのクライアントなど）も `purposes` から外します。残っている要求は `scripts/purposes.sh explain <ホスト> tailscale` の `required by` で調べます。
 
 設計ドキュメント: [Tailscale の設計](../architecture/tailscale.md)
 

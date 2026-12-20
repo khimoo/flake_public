@@ -2,7 +2,7 @@
 
 PrismLauncher のインスタンスを終了した際、restic を用いてローカルリポジトリ（`/mnt/backup/minecraft/repo`）へデータを取り込み、さらに Google Drive（`gdrive:minecraft-backups/<ホスト名>`）へ同期します。
 Drive 上のリポジトリはマシンごとに隔離されており、各マシンは自身の領域にのみ書き込みを行い、他マシンの領域は読み取り専用として扱います。
-[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) のユーザーの `purposes` で利用目的 `game` を選び、`requires` の `minecraft` から、`requires` の `minecraft_backup` を有効にし、同ファイルの `minecraft_repo` と `minecraft_remote` で保存先を指定します。nixos-desktop でのみ有効化しています。無効にするにはユーザーの `purposes` から `play_minecraft` を外します。
+[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) のユーザーの `purposes` で利用目的 `game` を選んで `minecraft` が右辺に挙げる `minecraft_backup` を有効にし、同ファイルの `backup_dir`、`minecraft_repo`（`backup_dir` からの相対パス）、`minecraft_remote` で保存先を指定します。nixos-desktop でのみ有効化しています。無効にするにはユーザーの `purposes` から `game` を外します。リポジトリは消えません。
 
 設計ドキュメント: [Minecraft バックアップの設計](../architecture/minecraft-backup.md)
 
@@ -38,6 +38,18 @@ PrismLauncher が起動中だと終了時に設定ファイルが上書きされ
 
 Drive への転送に失敗した場合でも警告を出力して正常終了します。データ自体はローカルリポジトリに保存されているため、次回の `mc-sync` 実行時に再転送されます。
 クラッシュや強制終了が発生した場合はフックが実行されないため、そのセッションの変更分は次回正常終了したタイミングで取り込まれます。
+
+### 「マウントされていません」と出て止まる場合
+
+`/mnt/backup` にデータ用ディスクの `@backup` がないと、`mc-*` はリポジトリにも Drive にも触れずに止まります。起動前の `mc-check` も止まるので、ゲームは起動しません。`mc-sync` の失敗は通知されます。
+
+```sh
+findmnt /mnt/backup                  # /dev/sda1[/@backup] の 1 行だけが正しい状態
+systemctl status mnt-backup.mount
+sudo systemctl start mnt-backup.mount
+```
+
+マウントを戻してから `mc-backup` を実行すると、止まっていた間の変更が取り込まれます。マウントが外れている間に `/mnt/backup` の下へ `restic init` しないでください。
 
 ## 別のマシンでプレイを継続する場合
 

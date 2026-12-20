@@ -1,6 +1,5 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
   system = "x86_64-linux";
   state_version = "25.11";
   timezone = "Asia/Tokyo";
@@ -11,10 +10,9 @@ framework.host {
       dest = "../another-user/repo";
     }
   ];
-  users = [
-    {
-      name = "test";
+  users = {
+    test = {
       purposes = [ "personal_files" ];
-    }
-  ];
+    };
+  };
 }

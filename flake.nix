@@ -104,11 +104,9 @@
         };
       };
 
-      nixosConfigurations = configurations.nixosHosts;
+      inherit (configurations.configurationsFor null) nixosConfigurations homeConfigurations;
 
-      # Mac のホストのファイル（hosts/pomu-macos/default.nix）は、会社のインターンで使い始めるまで置かない。
-      # purposes を aarch64-darwin で build するため、置くと Linux の check.sh からはこの構成を評価できなくなる
-      homeConfigurations = configurations.homeHosts;
+      lib = { inherit (configurations) homeConfiguration configurationsFor; };
 
       checks = import ./tests { inherit inputs; };
 

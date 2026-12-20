@@ -1,8 +1,9 @@
 # 世代の刈り込みと、失敗した Drive 転送の取り直しをまとめて行う。
 #
-# systemd の user timer から毎日呼ばれる (minecraft-backup.nix)。
+# systemd の user timer から毎日呼ばれる (minecraft_backup.home.nix)。
 # mc-backup が Drive への転送に失敗しても、ここが次の機会に拾う。
 
+mc_require_storage
 if [ ! -f "$MC_REPO/config" ]; then
   echo "リポジトリがまだありません: $MC_REPO。何もしません。" >&2
   exit 0

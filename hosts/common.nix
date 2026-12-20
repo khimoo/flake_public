@@ -1,5 +1,5 @@
+# 全 NixOS ホストに共通の値と、ホストのファイルに挙げたアカウントの設定。利用目的の選び方によらず入る。
 {
-  config,
   lib,
   pkgs,
   inputs,
@@ -11,7 +11,7 @@ let
   isAdmin = account: account.admin or false;
 in
 {
-  imports = [ ./systemd-ordering.nix ];
+  imports = [ ../props/system/systemd-ordering.nix ];
   home-manager.backupFileExtension = "bak";
   home-manager.useGlobalPkgs = true;
   home-manager.useUserPackages = true;
@@ -65,11 +65,6 @@ in
   # Nix のビルドや転送・GC は、ほかの作業に CPU とディスク I/O を譲る。
   nix.daemonCPUSchedPolicy = "idle";
   nix.daemonIOSchedClass = "idle";
-  nix.gc = {
-    automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 30d";
-  };
   nix.settings.auto-optimise-store = true;
   environment.systemPackages = [
     inputs.home-manager.packages.${pkgs.stdenv.hostPlatform.system}.home-manager

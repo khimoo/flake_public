@@ -10,108 +10,49 @@
 }:
 let
   checkout = import ./checkout.nix { inherit user; };
-  state_dir = user.home + "/.local/state/dotfiles-mode";
-  links_dir = state_dir + "/links";
-  seen = { };
-  raw_items = [ ];
-  loop =
-    builtins.foldl'
-      (
-        acc: item:
-        let
-          seen' = acc.seen;
-          raw_items' = acc.raw_items;
-        in
-        let
-          name = item.name;
-        in
-        if builtins.hasAttr name seen' then
-          builtins.throw ("dotfiles_mode: duplicate target " + name)
-        else
-          let
-            seen'' = seen' // {
-              ${name} = true;
-            };
-          in
-          if
-            (lib.hasPrefix "/" item.checkout_rel)
-            || (builtins.elem ".." (lib.splitString "/" item.checkout_rel))
-          then
-            builtins.throw (
-              "dotfiles_mode: checkout_rel must be relative to checkout root: " + item.checkout_rel
-            )
-          else
-            let
-              raw_items'' = raw_items' ++ [ item ];
-            in
-            {
-              seen = seen'';
-              raw_items = raw_items'';
-            }
-      )
-      ({
-        seen = seen;
-        raw_items = raw_items;
-      })
-      (lib.concatLists (builtins.attrValues config.local.dotfiles_mode));
-  seen'3 = loop.seen;
-  raw_items'3 = loop.raw_items;
-  raw_items'4 = lib.sort (
-    a: b: if a.order != b.order then a.order < b.order else a.name < b.name
-  ) raw_items'3;
-  items = [ ];
-  items'3 = builtins.foldl' (
-    items': item'':
+  state_dir = "${user.home}/.local/state/dotfiles-mode";
+  isRelative = path: !lib.hasPrefix "/" path && !builtins.elem ".." (lib.splitString "/" path);
+  isAbsolute = path: lib.hasPrefix "/" path && !builtins.elem ".." (lib.splitString "/" path);
+  targets = lib.concatLists (builtins.attrValues config.local.dotfiles_mode);
+  byName = lib.groupBy (target: target.name) targets;
+  itemOf =
+    target:
     let
-      root = if item''.checkout_root == null then checkout.root else item''.checkout_root;
+      root = if target.checkout_root == null then checkout.root else target.checkout_root;
     in
-    if (!(lib.hasPrefix "/" root)) || (builtins.elem ".." (lib.splitString "/" root)) then
-      builtins.throw ("dotfiles_mode: invalid checkout root: " + root)
+    if builtins.length byName.${target.name} > 1 then
+      throw "dotfiles_mode: duplicate target ${target.name}"
+    else if !isRelative target.checkout_rel then
+      throw "dotfiles_mode: checkout_rel must be relative to checkout root: ${target.checkout_rel}"
+    else if !isAbsolute root then
+      throw "dotfiles_mode: invalid checkout root: ${root}"
     else
-      items'
-      ++ [
-        {
-          name = item''.name;
-          label = item''.label;
-          store = item''.store;
-          dev = (root + "/") + item''.checkout_rel;
-          reload = item''.reload;
-        }
-      ]
-  ) items raw_items'4;
+      {
+        inherit (target)
+          name
+          label
+          store
+          reload
+          ;
+        dev = "${root}/${target.checkout_rel}";
+      };
   manifest = pkgs.writeText "dotfiles-mode-manifest.json" (
     builtins.toJSON {
-      state_dir = state_dir;
-      links_dir = links_dir;
-      items = items'3;
+      inherit state_dir;
+      links_dir = "${state_dir}/links";
+      items = map itemOf (
+        lib.sort (a: b: if a.order != b.order then a.order < b.order else a.name < b.name) targets
+      );
     }
   );
   app = pkgs.writeShellApplication {
     name = "dotfiles-mode";
     runtimeInputs = [ pkgs.python3 ];
-    runtimeEnv = {
-      DOTFILES_MODE_MANIFEST = "${manifest}";
-    };
-    text = (
-      lib.concatStrings [
-        "exec python3 \""
-        "${./dotfiles-mode.py}"
-        ''
-          " "$@"
-        ''
-      ]
-    );
+    runtimeEnv.DOTFILES_MODE_MANIFEST = "${manifest}";
+    text = ''
+      exec python3 "${./dotfiles-mode.py}" "$@"
+    '';
   };
-  act_body = lib.concatStrings [
-    "if [ -n \"\${DRY_RUN_CMD:-}\" ]; then\n  "
-    app
-    "/bin/dotfiles-mode sync-store --dry-run\nelse\n  "
-    app
-    ''
-      /bin/dotfiles-mode sync-store
-      fi
-    ''
-  ];
 in
 {
   # Dev モードで store と checkout を切り替える設定ファイル。キーは足す機能の名前で、その名前の順に並べる。
@@ -143,7 +84,13 @@ in
     );
   };
   config = {
-    home.packages = builtins.seq loop (builtins.seq items'3 [ app ]);
-    home.activation.dotfilesMode = lib.hm.dag.entryAfter [ "writeBoundary" ] act_body;
+    home.packages = [ app ];
+    home.activation.dotfilesMode = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      if [ -n "''${DRY_RUN_CMD:-}" ]; then
+        ${app}/bin/dotfiles-mode sync-store --dry-run
+      else
+        ${app}/bin/dotfiles-mode sync-store
+      fi
+    '';
   };
 }

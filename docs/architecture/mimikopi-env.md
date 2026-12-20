@@ -33,7 +33,7 @@ uv はキャッシュから環境へハードリンクで展開するので、�
 
 `HSA_OVERRIDE_GFX_VERSION` は GPU で決まる値なので、パッケージの引数にして [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `mimikopi_hsa_override` から渡す。
 PyTorch の ROCm 版の wheel には gfx1032 向けのカーネルが入っていないので、`10.3.0` を指定して gfx1030 として扱わせる。
-GPU（ROCm）が要るので、[shell.home.nix](../../props/development/shell.home.nix) ではなく利用目的 `make_music` の `requires` で `mimikopi` を入れ、`mimikopi` の `assume()` で `rocm_compute` を確かめる。`rocm_compute` は、ROCm で計算できるハードウェアプロファイルが `requires` に挙げるプラットフォームの事実で、今はデスクトップだけが挙げる。
+GPU（ROCm）が要るので、[shell.home.nix](../../props/development/shell.home.nix) ではなく利用目的 `make_music` の右辺で `mimikopi` を入れる。GPU の有無は評価では確かめないので、`make_music` は ROCm で計算できるホスト（今はデスクトップ）でだけ選ぶ。
 
 ## データを SATA の専用 subvol に置く
 

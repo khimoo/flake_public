@@ -15,7 +15,7 @@ in
 {
   # Home Manager を使わないユーザー（mase）でも DejaVu へ落ちないよう、システム既定のフォントも同じ組にする。
   # 既定の並びは DSL の system_fonts が NixOS に書く。WSL は Home Manager のフォント（fonts）だけを選ぶので、
-  # NixOS の既定を変えないよう、desktop だけが system_fonts を要求する。
+  # NixOS の既定を変えないよう、desktop_system だけが system_fonts を要求する。
   fonts = {
     inherit (fonts) packages;
     fontconfig.aliases = fonts.aliases;

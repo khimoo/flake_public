@@ -1,12 +1,12 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
+  modules = [ ./configuration.nix ];
   hostname = "nixos-desktop";
   system = "x86_64-linux";
   kind = "nixos";
   state_version = "25.05";
   timezone = "Asia/Tokyo";
-  machine = "machine_nixos_desktop";
+  # データ用ディスクの @backup をマウントする場所。minecraft_repo と quaderno_archive は、この下の相対パス。
   backup_dir = "/mnt/backup";
   data_device = "/dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18";
   turbo_interval_ms = 40;
@@ -21,12 +21,14 @@ framework.host {
       dest = "sagyo/xsaved";
     }
   ];
-  minecraft_repo = "/mnt/backup/minecraft/repo";
+  minecraft_repo = "minecraft/repo";
   minecraft_remote = "gdrive:minecraft-backups";
-  quaderno_archive = "/mnt/backup/quaderno";
+  quaderno_archive = "quaderno";
   mimikopi_data_subvolume = "@mimikopi";
   mimikopi_hsa_override = "10.3.0";
   windows_vm_domain = "win11";
+  # VM の永続定義。windows_vm が選ばれたときだけ読み込まれる NixOS モジュール。
+  windows_vm_module = ./win11.nix;
   windows_vm_images_subvolume = "@vm";
   # ゲーム実行中に GameMode が適用するこのマシン固有の GPU / CPU 最適化値（props/media/gamemode.nix）。
   # RX 6600 は /sys/class/drm/card1（card0 は起動初期の simpledrm）。
@@ -36,10 +38,19 @@ framework.host {
     amd_performance_level = "high";
     pin_cores = "0-7,16-23";
   };
-  users = [
-    {
-      name = "pomu";
+  purposes = [
+    "personal_pc"
+    "automatic_gc"
+    "cpu_boost"
+    "mouse_turbo"
+    "emulate_aarch64"
+  ];
+  users = {
+    pomu = {
       purposes = [
+        # このマシンの土台
+        "personal_desktop"
+        "personal_folders"
         # 勉強
         "grow_notes"
         "read_materials"
@@ -85,7 +96,6 @@ framework.host {
         "serve_builds"
         "serve_kvm_builds"
         "serve_workspace"
-        "emulate_aarch64"
         "etc_nixos_link"
         # ユーザーの個人のファイルと秘密
         "personal_files"
@@ -99,13 +109,12 @@ framework.host {
         hsa_override = "10.3.0";
         check_mount = true;
       };
-    }
-    {
-      name = "mase";
-      purposes = [ ];
+    };
+    mase = {
+      purposes = [ "personal_folders" ];
       admin = false;
       home_manager = false;
       initial_hashed_password = "$6$jQHubQo9MXPX15.x$LSWMJBiOQT75T/HOeMyKlFmWZjl.wTi7CA.m02uFPPJqssvKCMq1..6fGYdjm7HMJhhBAIl1Vbpkuq92gaVbH/";
-    }
-  ];
+    };
+  };
 }

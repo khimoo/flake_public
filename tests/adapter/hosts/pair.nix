@@ -1,19 +1,12 @@
-{ framework }:
-framework.host {
-  props = [ ../props ];
+{
+  from = [ ../props ];
   system = "x86_64-linux";
   state_version = "25.11";
-  users = [
-    {
-      name = "alice";
-      purposes = [
-        "shared"
-        "mine"
-      ];
-    }
-    {
-      name = "bob";
-      purposes = [ "shared" ];
-    }
+  purposes = [ "shared" ];
+  users.alice.purposes = [
+    "shared"
+    "membership"
+    "mine"
   ];
+  users.bob.purposes = [ "shared" ];
 }

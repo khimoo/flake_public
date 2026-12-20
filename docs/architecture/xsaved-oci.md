@@ -139,7 +139,7 @@ rsync に `--delete` は付けない。desktop のデータが欠けたときに
 - 次に `meta/` を送り、最後に gallery-dl の記録（sqlite3）を送る。一度に送ると、中断したときに記録だけが先に届き、その写しから復元しても画像が取り直されない（実測）。記録はサイズと更新時刻が同じまま中身が変わりうるので、`--checksum` を付ける。
 - desktop では、gallery-dl、`ingest`、`delete` を実行するサブコマンドが排他ロックを取る。今の共有ロックでは、`fetch likejs` が書いたファイルを、送る前に `sync` の `ingest` が登録しうる。OCR、埋め込み、タグ付けはロックを取らない。バックアップが別のホストに移るので、長く持っても困らない。
 
-`XSAVED_PUBLISH` は `xsaved-env`（FHS 環境）の中で動く。この環境には `/etc/ssh` がなく、`connect_ssh` の設定が読まれない（実測）。`xsaved-publish` には、`find_home_server` と `lan_ssh_key` の公開値から作った設定ファイルを `ssh -F` で渡す。中で `ssh -F` の設定が反映され、nixos-gce の名前を引けることを確かめた（実測、接続はしていない）。
+`XSAVED_PUBLISH` は `xsaved-env`（FHS 環境）の中で動く。この環境には `/etc/ssh` がなく、`connect_ssh` の設定が読まれない（実測）。`xsaved-publish` には、`find_home_server.nix` と `lan_ssh_key.nix` の値から作った設定ファイルを `ssh -F` で渡す。中で `ssh -F` の設定が反映され、nixos-gce の名前を引けることを確かめた（実測、接続はしていない）。
 
 同じ名前のメディアを本当に差し替えるときは、写しのファイルを `--remove` で消してから送り直す。この間にバックアップが取られると、そのファイルだけ DB のハッシュと合わない。手で行う操作に限られ、次のバックアップで揃うので許容する。
 
@@ -214,18 +214,18 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 | ファイル | 変更 |
 |---|---|
-| `props/xsaved/xsaved_base.nix` | 新規。ユーザーの `xsaved` の検証、データと checkout の場所、`xsaved-env` の引数を公開値にする。設定は出さない |
+| `props/xsaved/xsaved_base.nix` | 新規。ユーザーの `xsaved` の検証、データと checkout の場所、`xsaved-env` の引数を返す。設定は出さない |
 | `props/xsaved/serve_xsaved.nix` | PostgreSQL、門番、読むだけの `xsaved` に絞る。定期実行と GPU のロックを外す。sshd の `ClientAlive*` と、`git push` を受けるための git（`environment.systemPackages`）を足す |
-| `props/xsaved/collect_xsaved.home.nix` | 新規。`needs = ["nixos_system", "rocm_compute"]`、`collect_xsaved <= { find_home_server }`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
-| `props/xsaved/xsaved_data.user.nix` | `serve_xsaved` の代わりに `xsaved_base` を読む |
+| `props/xsaved/collect_xsaved.home.nix` | 新規。`collect_xsaved <= { find_home_server }`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
+| `props/xsaved/xsaved_data.user.nix` | `serve_xsaved` の代わりに `xsaved_base.nix` を読む |
 | `props/xsaved/xsaved_backup.home.nix` | 秘密を `secrets/xsaved-backup.yaml` から読み、rclone の設定も置く |
 | `props/xsaved/xsaved_web_resident.home.nix` | `xsaved-update` を外す |
 | `config/elements/xsaved_web_socket.nix` | 使うホストがなくなるので消す |
-| `props/personal/secrets.home.nix` | 寄与値に `file`（既定は `secrets/secrets.yaml`）を足す |
+| `props/personal/secrets.home.nix` | `local.secrets` の項目に `file`（既定は `secrets/secrets.yaml`）を足す |
 | `props/system/oracle_cloud_agent.nixos.nix` | 新規。nixos-oci だけで選ぶ。NUR のパッケージと systemd のユニット、Compute Instance Monitoring の有効化 |
 | `props/agents/oci_agent.home.nix` | 変えない。OCI のポリシー（リポジトリの外）に `read metrics in tenancy` を足す |
 | `props/system/emulate_aarch64.nixos.nix` | 新規。`boot.binfmt.emulatedSystems = ["aarch64-linux"]` |
-| `props/machines/machine_nixos_oci.nixos.nix` | 新規。`machine_nixos_gce` から `x86_64_linux` を除いた形。事実は `linux` と `nixos_system` |
+| `hosts/nixos-oci/default.nix` | 新規。`modules` に `hardware.nix` を挙げ、ホストの `purposes` に `connect_ssh_tailnet` を入れる |
 
 ホスト:
 
@@ -340,7 +340,7 @@ nixos-desktop はリハーサルで switch しない。switch すると nixos-de
 
 1. 切り替えの翌日に、新しいいいねが検索に出てバックアップが成功していれば、nixos-gce と flake-cache-worker を停止する。課金の大半は VM の稼働時間である。
 2. 14 日間問題がなければ、VM、ディスク、スナップショット、キャッシュと署名用のバケット、専用のサービスアカウント、WIF、GitHub の変数を消す。
-3. tailnet から nixos-gce を消し、`hosts/nixos-gce/default.nix` を消す。`machine_nixos_gce` と `deploy_from_cache` は資産として残す。
+3. tailnet から nixos-gce を消し、`hosts/nixos-gce/default.nix` を消す。`hosts/nixos-gce/hardware.nix` と `deploy_from_cache` は資産として残す。
 
 Google Cloud のプロジェクトは消さない。Vertex AI を同じプロジェクトで使う。
 

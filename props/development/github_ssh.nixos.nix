@@ -1,4 +1,4 @@
-# 手段: GitHub への ssh に GitHub 用の鍵（~/.ssh/id_github）を使う。鍵を置くコンポーネントが requires に挙げる。
+# 手段: GitHub への ssh に GitHub 用の鍵（~/.ssh/id_github）を使う。鍵を置くコンポーネントが右辺に挙げる。
 { ... }:
 {
   programs.ssh.extraConfig = ''

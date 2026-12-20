@@ -10,8 +10,8 @@ ssh のログインを受け付けるユーザーがいる NixOS ホストへ、
 
 接続を受ける側と接続する側を、別のコンポーネントにしている。
 
-- `ssh_server`: sshd を動かし、mDNS で名前を知らせる。ハードウェアプロファイルが `requires` に挙げる。
-- `authorize_lan_key`: 持ち主の値 `lan_public_key` をそのアカウントの `authorized_keys` に入れる。自宅の PC では `personal_files` の `requires` から、クラウドの VM では `expose_services` の `requires` から入る。sshd のないホストでは鍵が入るだけで、ログインは受け付けない。
+- `ssh_server`: sshd を動かし、mDNS で名前を知らせる。`personal_pc` と、サービスを引き受ける利用目的（`expose_services` など）が右辺に挙げる。
+- `authorize_lan_key`: 持ち主の値 `lan_public_key` をそのアカウントの `authorized_keys` に入れる。自宅の PC では `personal_files` の右辺から、クラウドの VM では `expose_services` の右辺から入る。sshd のないホストでは鍵が入るだけで、ログインは受け付けない。
 - `connect_ssh`: `ssh_server` があり、`authorize_lan_key` が有効なユーザーのいるホストごとに、`Host` ブロック（短縮名、`IdentityFile`、`User`、`accept-new`）を作る。どのホストのどのユーザーに入っているかは、構成の評価が全ホストの `purposes` から求めて `selections` で渡す。`User` は、そのアカウントにする。
 
 接続する側は、接続を受ける側のコンポーネントがどのユーザーに入っているかを、そのまま読む。
@@ -28,7 +28,7 @@ ssh のログインを受け付けるユーザーがいる NixOS ホストへ、
 
 ## 鍵は用途で名付ける
 
-`~/.ssh/id_lan` は LAN の中のマシン同士に、`~/.ssh/id_github` は GitHub に使う。GitHub 用の `Host` ブロックは [github_ssh.nixos.nix](../../props/development/github_ssh.nixos.nix) が書き、GitHub 用の鍵を置くコンポーネント（`personal_files`、`agent_links`）が `requires` に挙げる。
+`~/.ssh/id_lan` は LAN の中のマシン同士に、`~/.ssh/id_github` は GitHub に使う。GitHub 用の `Host` ブロックは [github_ssh.nixos.nix](../../props/development/github_ssh.nixos.nix) が書き、GitHub 用の鍵を置くコンポーネント（`personal_files`、`agent_links`）が右辺に挙げる。
 `id_ed25519` のようなアルゴリズムの名前にすると、1 本に複数の役割が載っても気づけない。
 この repo では `~/.ssh/id_ed25519` が LAN と GitHub を兼ねていて、GitHub の鍵を作り直したときに LAN の接続まで壊れた。
 
@@ -51,7 +51,7 @@ root は `id_lan` を持たないので、`sudo nixos-rebuild --build-host` の�
 
 ## 鍵は ssh で接続するコンポーネントが有効なユーザーにだけ配る
 
-ほかのホストへ ssh で接続するコンポーネント（`use_xsaved`、`remote_build` など）が、`requires` の `find_home_server` を通して `lan_ssh_key` を入れ、そのコンポーネントが有効なユーザーだけが共通鍵を受け取る。OS が NixOS というだけでは配らない。
+ほかのホストへ ssh で接続するコンポーネント（`use_xsaved`、`remote_build` など）が、右辺の `find_home_server` を通して `lan_ssh_key` を入れ、そのコンポーネントが有効なユーザーだけが共通鍵を受け取る。OS が NixOS というだけでは配らない。
 共通鍵を持つユーザーは、接続先でログインを受け付けるユーザーとして認証できるため。
 
 ホストのファイルの `lan_ssh = true` で選ぶ案は退けた。鍵が要る理由（ssh で接続するコンポーネント）と鍵を配る指定が別の場所になり、コンポーネントを選んだのに鍵がない状態や、コンポーネントをやめたのに鍵だけ残る状態を 構成の評価が止められない。

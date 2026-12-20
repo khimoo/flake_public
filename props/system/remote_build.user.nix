@@ -13,7 +13,7 @@ let
     "benchmark"
     "big-parallel"
   ];
-  # kvm と nixos-test は、任せる先のホストが serve_kvm_builds（assume("local_kvm")）を持つときだけ載せる。
+  # kvm と nixos-test は、任せる先のホストが serve_kvm_buildsを持つときだけ載せる。
   kvmFeatures = [
     "kvm"
     "nixos-test"

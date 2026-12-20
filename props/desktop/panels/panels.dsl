@@ -1,22 +1,50 @@
-quickshell_hub <= { unsafe("quickshell_hub.home.nix"), unsafe("quickshell_hub.nixos.nix"), quickshell_hub_base, niri_config, assume("nixos_system") }
-quickshell_hub_base <= { unsafe("quickshell_hub_base.home.nix"), unsafe("quickshell_hub_base.nixos.nix"), niri_config, pipewire, display_layout, terminal_exec, assume("nixos_system") }
+quickshell_hub <= {
+  hm.unsafe ```nix
+    import ./quickshell_hub.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./quickshell_hub.nixos.nix
+  ```,
+  quickshell_hub_base, niri_config
+}
+quickshell_hub_base <= {
+  hm.unsafe ```nix
+    import ./quickshell_hub_base.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./quickshell_hub_base.nixos.nix
+  ```,
+  niri_config, pipewire, display_layout, terminal_exec
+}
 swaync <= {
-  unsafe("swaync.home.nix"), unsafe("swaync.nixos.nix"),
+  hm.unsafe ```nix
+    import ./swaync.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./swaync.nixos.nix
+  ```,
   niri_config,
-  pkgs.swaynotificationcenter in nixos.environment.systemPackages,
-  pkgs.libnotify in nixos.environment.systemPackages,
-  assume("nixos_system")
+  pkgs.swaynotificationcenter in system.environment.systemPackages,
+  pkgs.libnotify in system.environment.systemPackages
 }
 vicinae <= {
-  unsafe("vicinae.home.nix"), unsafe("vicinae.nixos.nix"),
+  hm.unsafe ```nix
+    import ./vicinae.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./vicinae.nixos.nix
+  ```,
   niri_config,
-  pkgs.vicinae in nixos.environment.systemPackages,
-  assume("nixos_system")
+  pkgs.vicinae in system.environment.systemPackages
 }
 waybar <= {
-  unsafe("waybar.home.nix"), unsafe("waybar.nixos.nix"),
+  hm.unsafe ```nix
+    import ./waybar.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./waybar.nixos.nix
+  ```,
   niri_config,
-  pkgs.waybar in nixos.environment.systemPackages,
-  pkgs.plemoljp-nf in nixos.fonts.packages,
-  assume("nixos_system")
+  pkgs.waybar in system.environment.systemPackages,
+  pkgs.plemoljp-nf in system.fonts.packages
 }

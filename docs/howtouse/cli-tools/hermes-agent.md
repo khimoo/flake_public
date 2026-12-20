@@ -2,7 +2,7 @@
 
 Nous Research の Hermes Agent を `hermes` として入れ、ネイティブデスクトップアプリの Hermes Desktop も `hermes-desktop` として入れる。
 作業の経験から手順をスキルとして書き足し、使いながら直す AI エージェントである。
-パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `hermes-agent` と `hermes-desktop` を使い、[tools.dsl](../../../props/agents/tools.dsl) と [hermes_desktop.home.nix](../../../props/agents/hermes_desktop.home.nix) が入れる。[use_ai_agents](../../../props/agents/agents.dsl) の `requires` にあるので、AI エージェントを使う利用目的（`programming` など）を選んだユーザーに入る。
+パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `hermes-agent` と `hermes-desktop` を使い、[tools.dsl](../../../props/agents/tools.dsl) と [hermes_desktop.home.nix](../../../props/agents/hermes_desktop.home.nix) が入れる。[use_ai_agents](../../../props/agents/agents.dsl) の右辺にあるので、AI エージェントを使う利用目的（`programming` など）を選んだユーザーに入る。
 
 ## 初回の設定
 
@@ -29,7 +29,7 @@ hermes
 ## やめる
 
 `~/.hermes/` を消すと、設定、記憶、スキルが消えて初回の状態に戻る。
-コマンドやデスクトップアプリを外すときは、[use_ai_agents](../../../props/agents/agents.dsl) の `requires` から `hermes_agent`・`hermes_desktop` を除いて rebuild する。
+コマンドやデスクトップアプリを外すときは、[use_ai_agents](../../../props/agents/agents.dsl) の右辺から `hermes_agent`・`hermes_desktop` を除いて rebuild する。
 
 ## 版を上げる
 

@@ -7,9 +7,13 @@
 }:
 let
   failure_notify = import ../system/failure_notify.nix { };
+  backup_storage = import ../system/backup_storage.nix { inherit lib host; };
   env = {
     MC_INSTANCES = user.home + "/.local/share/PrismLauncher/instances";
-    MC_REPO = host.minecraft_repo;
+    MC_REPO = backup_storage.path host.minecraft_repo;
+    MC_STORAGE_DIR = backup_storage.root;
+    MC_STORAGE_DEVICE = host.data_device;
+    MC_STORAGE_SUBVOLUME = backup_storage.subvolume;
     MC_REMOTE = host.minecraft_remote;
     MC_RETENTION = builtins.concatStringsSep " " (
       host.minecraft_retention or [
@@ -32,6 +36,7 @@ let
         pkgs.procps
         pkgs.coreutils
         pkgs.gnugrep
+        pkgs.util-linux
       ];
       runtimeEnv = env;
       text = builtins.readFile ./minecraft-common.sh + builtins.readFile (./. + "/minecraft-${name}.sh");

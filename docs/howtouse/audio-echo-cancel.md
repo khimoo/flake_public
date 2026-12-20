@@ -41,4 +41,4 @@ OS アップデート等で内蔵マイクの node.name が変更された場合
 4. 通話アプリの入力設定を `Echo-Cancel Microphone`（spin713 では出力設定も `Echo-Cancel Sink`）にし、選択した機器で音声が正しく入出力されるか確認する。
 
 起動時に使用される実マイクは `hosts/<ホスト>/default.nix` の `echo_cancel_source` の設定に依存する。`wpctl status -n` で確認できる実マイクの node.name を記述し、仮想マイクや出力 monitor の名称は指定しないこと。
-機能を無効化するには、ハードウェアプロファイルが `requires` に挙げる `personal_pc` の `requires` から `call_audio` を外し（spin713 では `machine_nixos_spin713.nixos.nix` の `requires` から `call_audio_virtual_sink` も外し）、適用後に PipeWire を再起動する。
+機能を無効化するには、[personal_pc](../../props/system/base.dsl) の右辺から `call_audio` を外し（spin713 では[ホストのファイル](../../hosts/nixos-spin713/default.nix)の `purposes` から `call_audio_virtual_sink` も外し）、適用後に PipeWire を再起動する。

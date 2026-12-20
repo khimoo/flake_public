@@ -1,9 +1,11 @@
 # mc-* 各コマンドの先頭に連結される共通部分。単体では実行されない。
-# shebang と set -o は writeShellApplication (minecraft-backup.nix) が付ける。
+# shebang と set -o は writeShellApplication (minecraft_backup.home.nix) が付ける。
 #
-# minecraft-backup.nix の runtimeEnv が次を与える:
+# minecraft_backup.home.nix の runtimeEnv が次を与える:
 #   MC_INSTANCES  PrismLauncher のインスタンス置き場
 #   MC_REPO       ローカルの restic リポジトリ。ここが正本
+#   MC_STORAGE_DIR, MC_STORAGE_DEVICE, MC_STORAGE_SUBVOLUME
+#                 MC_REPO を置くマウント先と、そこにマウントされているはずのディスクと subvolume
 #   MC_REMOTE     Drive 側の親ディレクトリ。この下にホスト名でリポジトリを分ける
 #   MC_RETENTION  restic forget に渡す保持ポリシー(空白区切り)
 #   MC_WARN_GIB   リポジトリがこの大きさを超えたら警告する
@@ -28,9 +30,13 @@ MC_ITEMS=(
 # 2 台が同じリポジトリへ書くと、後から走った側の rclone sync が相手の世代を消す。
 mc_host() {
   local h
-  h="$(cat /etc/hostname 2>/dev/null || true)"
-  if [ -z "$h" ]; then
+  if ! h="$(cat /etc/hostname 2>/dev/null)"; then
     echo "/etc/hostname が読めません。Drive 上の置き場所を決められないので中止します。" >&2
+    return 1
+  fi
+  # 空や . や / を含む名前だと、自ホストの外(他ホストと共有する親など)を指してしまう。
+  if [[ ! "$h" =~ ^[[:alnum:]]([[:alnum:]._-]*[[:alnum:]])?$ ]]; then
+    echo "/etc/hostname の内容をディレクトリ名に使えません。Drive 上の置き場所を決められないので中止します。" >&2
     return 1
   fi
   printf '%s\n' "$h"
@@ -81,8 +87,28 @@ mc_present_paths() {
   done
 }
 
+# MC_REPO が、期待するディスクの subvolume の上にあることを確かめる。MC_REPO を使う処理は、その直前にこれを呼ぶ。
+# マウントが外れていても同じパスにディレクトリは作れるので、パスがあるかどうかでは確かめられない。
+# 空のリポジトリを作ったり、別の中身を Drive へ写して正しい世代を消したりしないよう、違えば非ゼロで返す。
+mc_require_storage() {
+  local at="$MC_REPO" mounts target fsroot source
+  [ -e "$at" ] || at="$(dirname "$MC_REPO")"
+  mapfile -t mounts < <(findmnt -nrv -o TARGET,FSROOT,SOURCE -T "$at")
+  # 同じ場所に重ねてマウントされていると複数行になり、どれが見えているか分からないので拒む。
+  if [ "${#mounts[@]}" -eq 1 ] && read -r target fsroot source <<< "${mounts[0]}" \
+    && [ "$target" = "$MC_STORAGE_DIR" ] \
+    && [ "$fsroot" = "/$MC_STORAGE_SUBVOLUME" ] \
+    && [ "$(readlink -f "$source")" = "$(readlink -f "$MC_STORAGE_DEVICE")" ]; then
+    return 0
+  fi
+  echo "中止: $MC_STORAGE_DIR に $MC_STORAGE_DEVICE の $MC_STORAGE_SUBVOLUME がマウントされていません。" >&2
+  echo "  リポジトリの場所: $MC_REPO" >&2
+  return 1
+}
+
 # リポジトリが無ければ作る。あるときは何もしない。
 mc_repo_ready() {
+  mc_require_storage || return 1
   if [ -f "$MC_REPO/config" ]; then
     return 0
   fi
@@ -128,6 +154,7 @@ mc_backup_instances() {
     fi
 
     echo "==> ${name}"
+    mc_require_storage || return 1
     # --group-by host,tags: 対象の増減で paths が変わっても前回分を親として選べる。
     "${RESTIC[@]}" -r "$MC_REPO" backup --tag "$name" --group-by host,tags "${paths[@]}"
   done
@@ -136,9 +163,13 @@ mc_backup_instances() {
 # ローカルのリポジトリを Drive の自ホスト領域へ写す。sync なので削除も伝播する。
 # 空や壊れたリポジトリで呼ぶと Drive 側を消してしまうので、config の存在を先に確かめる。
 mc_push() {
+  local host
+  mc_require_storage || return 1
   if [ ! -f "$MC_REPO/config" ]; then
     echo "リポジトリが見当たりません: $MC_REPO/config。Drive を消さないよう同期を中止します。" >&2
     return 1
   fi
-  rclone sync "$MC_REPO" "$(mc_remote_path "$(mc_host)")"
+  # if ! mc_push の中では set -e が効かないので、失敗をここで明示的に返す。
+  host="$(mc_host)" || return 1
+  rclone sync "$MC_REPO" "$(mc_remote_path "$host")"
 }

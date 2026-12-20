@@ -63,7 +63,7 @@ nix develop --max-jobs 4
 
 cargo は nix-daemon を経由しないため、通常の `cargo run` では上述のリモートビルドが機能しません。
 `cargo remote-run` は `cargo run` と同等の引数を受け取り、デスクトップ上でビルドを行った上で、生成された実行ファイルを手元で実行します。GUI アプリケーションの画面も手元に表示されます。
-direnv で devShell に入ったプロジェクト内で利用します（spin713 の `pomu` は、[ホストのファイル](../../hosts/nixos-spin713/default.nix) のユーザーの `purposes` で利用目的 `program_on_home_server`（自分用サーバで作業する）を選び、`requires` から `cargo_remote_run` が入ります）。無効にするにはユーザーの `purposes` から `program_on_home_server` を外します。
+direnv で devShell に入ったプロジェクト内で利用します（spin713 の `pomu` は、[ホストのファイル](../../hosts/nixos-spin713/default.nix) のユーザーの `purposes` で利用目的 `program_on_home_server`（自分用サーバで作業する）を選び、右辺から `cargo_remote_run` が入ります）。無効にするにはユーザーの `purposes` から `program_on_home_server` を外します。
 
 ```sh
 cargo remote-run
@@ -94,7 +94,7 @@ ssh desktop-ts rm -rf .cache/cargo-remote-run/nixos-spin713/home/pomu/sagyo/aqua
 
 ## `--build-host` でビルドする
 
-ハードウェアプロファイルの `requires` に `remote_build` を含まないホストでは、`nixos-rebuild` に `--build-host` を指定してビルドします。
+`remote_build` を選んだユーザーのいないホストでは、`nixos-rebuild` に `--build-host` を指定してビルドします。
 コマンド全体に `sudo` を付けるのではなく、オプションとして `--sudo` を渡してください。
 全体を `sudo` で実行すると SSH 接続が root ユーザーとして試行され、`Permission denied (publickey)` で失敗します。
 
@@ -142,7 +142,7 @@ nixos-rebuild switch --flake .#nixos-spin713 --target-host pomu@nixos-spin713.lo
 ```
 
 実行すると最初に spin713 の `pomu` の sudo パスワードを聞かれます。
-spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[machine_base.nixos.nix](../../props/system/machine_base.nixos.nix) の `nixos-rebuild` だけ）に入らないためです。
+spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[hosts/common.nix](../../hosts/common.nix) の `nixos-rebuild` だけ）に入らないためです。
 
 `nixos-spin713.local` は Avahi（mDNS）で解決するので、両方のマシンが同じ LAN にいるときだけ使えます。
 
@@ -151,10 +151,10 @@ spin713 で実行されるアクティベートのコマンドは、NOPASSWD の
 デスクトップでビルドを行うホストを追加するときは、次の手順で進めます。
 
 1. [machine-ssh.md](./machine-ssh.md) の「マシンを追加するとき」に従い、age 鍵を配置して `hosts/<ホスト>/default.nix` を追加します。
-2. そのホストのハードウェアプロファイルの `requires` に `remote_build` を追加します。任せる先は、`expose_services` と `serve_builds` を選んだユーザーのいるホストに決まります。接続できないときに手元でビルドさせない場合は、`local_builds = false` も指定します。
+2. そのホストの、鍵を置くユーザーの `purposes` に `remote_build` を追加します。任せる先は、`expose_services` と `serve_builds` を選んだユーザーのいるホストに決まります。接続できないときに手元でビルドさせない場合は、`local_builds = false` も指定します。
 3. switch してから、そのホストを tailnet に参加させます。`remote_build` は `tailscale` を依存として含めます。
 
-ハードウェアプロファイルの `requires` から `remote_build` を外すと、そのホストはデスクトップにビルドを任せなくなります。
+ユーザーの `purposes` から `remote_build` を外すと、そのホストはデスクトップにビルドを任せなくなります。
 `--build-host` で任せることもできなくなります。デスクトップから取り戻す成果物には署名がなく、取り込むユーザーを `trusted-users` に入れているのが `remote_build` だからです。
 
 ## ビルドを引き受ける側
@@ -163,6 +163,6 @@ spin713 で実行されるアクティベートのコマンドは、NOPASSWD の
 任せる側は、引き受ける側で `serve_builds` が有効なユーザーとして接続します。
 
 同時に実行するジョブの数は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は CPU のスレッド数）で決まります。任せる側の `maxJobs`（32）は割り振りの目安で、上限は引き受ける側がかけます。
-`machine_base` が `nix.daemonCPUSchedPolicy = "idle"` を設定しているので、引き受けたビルドは、作業中は CPU を作業に譲り、作業していないときだけ全スレッドを使います。
+[hosts/common.nix](../../hosts/common.nix) が `nix.daemonCPUSchedPolicy = "idle"` を設定しているので、引き受けたビルドは、作業中は CPU を作業に譲り、作業していないときだけ全スレッドを使います。
 
-任せる側が送るビルドの種類（`supportedFeatures`）のうち、`kvm` と `nixos-test` は引き受ける側が `serve_kvm_builds`（`needs = ["local_kvm"]`）も持つときだけ含まれます。KVM のないホストで `serve_kvm_builds` を選ぶと 構成の評価が止まります。
+任せる側が送るビルドの種類（`supportedFeatures`）のうち、`kvm` と `nixos-test` は引き受ける側が `serve_kvm_builds` も持つときだけ含まれます。KVM の有無は評価では確かめないので、`serve_kvm_builds` は `/dev/kvm` のあるホストでだけ選んでください。

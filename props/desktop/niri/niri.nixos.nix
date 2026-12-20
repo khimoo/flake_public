@@ -2,7 +2,7 @@
 # XDG Autostart（gui_apps の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
 # systemd が実行する。dex を足すと同じアプリが二重に起動するので入れない。
 # GNOME の部品（Nautilus、xdg-desktop-portal-gnome、gnome-keyring、polkit-gnome）は使わない。
-# portal の組は niri-portals.nix が決める（programs.niri の既定を上書きするため mkForce が要り、Nix で書く）。
+# portal の組は portals.nix が決める（programs.niri の既定を上書きするため mkForce が要り、Nix で書く）。
 # programs.niri は既定で Nautilus を D-Bus にだけ登録する（xdg-desktop-portal-gnome のファイル選択用）。
 # ファイル選択は COSMIC の portal に任せるので外す。
 # X11 のアプリを動かす。programs.niri は Xwayland を用意しない。
@@ -16,8 +16,8 @@
 {
   programs.niri.package = inputs.niri.packages.${pkgs.stdenv.hostPlatform.system}.default;
   # 起動直後のエージェントは空なので、ssh が鍵を初めて使ったときにエージェントへ入れる。
-  # sudo は SSH_AUTH_SOCK を引き継ぐ（machine_base.nix）ので、root の ssh もこの鍵を使える。
-  # 他の element の Host ブロックの後ろに連結されても全ホストに効くよう、Host * に書く。
+  # sudo は SSH_AUTH_SOCK を引き継ぐ（hosts/common.nix）ので、root の ssh もこの鍵を使える。
+  # ほかのモジュールの Host ブロックの後ろに連結されても全ホストに効くよう、Host * に書く。
   programs.ssh.extraConfig = ''
     Host *
       AddKeysToAgent yes

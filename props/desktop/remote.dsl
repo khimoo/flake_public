@@ -1,7 +1,11 @@
 serve_remote_desktop <= {
   expose_services,
-  pkgs.waypipe in home.home.packages,
-  pkgs.xwayland-satellite in home.home.packages,
-  assume("linux")
+  pkgs.waypipe in hm.home.packages,
+  pkgs.xwayland-satellite in hm.home.packages
 }
-use_remote_desktop <= { unsafe("use_remote_desktop.home.nix"), find_home_server, assume("linux") }
+use_remote_desktop <= {
+  hm.unsafe ```nix
+    import ./use_remote_desktop.home.nix
+  ```,
+  find_home_server
+}

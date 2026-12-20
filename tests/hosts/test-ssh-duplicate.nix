@@ -1,13 +1,11 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
   system = "x86_64-linux";
   state_version = "25.11";
   timezone = "Asia/Tokyo";
   hostname = "test-ssh-duplicate";
-  users = [
-    {
-      name = "test-ssh-duplicate";
+  users = {
+    test-ssh-duplicate = {
       purposes = [ "personal_files" ];
       ssh_keys = [
         {
@@ -19,6 +17,6 @@ framework.host {
           name = "id_test";
         }
       ];
-    }
-  ];
+    };
+  };
 }

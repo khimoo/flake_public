@@ -1,6 +1,6 @@
 network_manager <= {
-  nixos.networking.networkmanager.enable = true
+  system.networking.networkmanager.enable = true
 }
 sns_block <= {
-  nixos.networking.extraHosts = ""
+  system.networking.extraHosts = ""
 }

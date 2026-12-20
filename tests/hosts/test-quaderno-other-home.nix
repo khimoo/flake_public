@@ -1,16 +1,15 @@
-{ framework }:
-framework.host {
-  props = [ ../../props ];
+{
+  from = [ ../../props ];
   system = "x86_64-linux";
   state_version = "25.11";
-  quaderno_archive = "/home/another-user/quaderno";
-  users = [
-    {
-      name = "test";
-      purposes = [
-        "serve_quaderno_archive"
-        "ssh_server"
-      ];
-    }
-  ];
+  timezone = "Asia/Tokyo";
+  hostname = "test-quaderno-other-home";
+  backup_dir = "/home/another-user";
+  quaderno_archive = "quaderno";
+  purposes = [ "ssh_server" ];
+  users = {
+    test = {
+      purposes = [ "serve_quaderno_archive" ];
+    };
+  };
 }

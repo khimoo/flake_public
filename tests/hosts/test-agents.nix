@@ -1,19 +1,16 @@
-{ framework }:
-framework.host {
-  props = [
-    ../../props
-    ../props
-  ];
-  machine = "machine_test";
+{
+  from = [ ../../props ];
   system = "x86_64-linux";
   state_version = "25.11";
-  users = [
-    {
-      name = "test";
+  timezone = "Asia/Tokyo";
+  hostname = "test-agents";
+  purposes = [ "codex_policy" ];
+  users = {
+    test = {
       purposes = [
-        "codex_policy"
+        "github_git_protocol"
         "agent_config"
       ];
-    }
-  ];
+    };
+  };
 }

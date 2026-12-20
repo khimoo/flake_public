@@ -2,7 +2,7 @@
 
 Google の Antigravity CLI を `agy` として入れる。
 agents-private の gemini-proofread スキルが、Gemini の API で校正できないときと、Gemini 3.8 を指定されたときに使う。
-パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `antigravity-cli` を使い、[tools.dsl](../../../props/agents/tools.dsl) が入れる。`claude_code` の `requires` にあり、`assume()` で `x86_64_linux` を確かめるので、x86_64 の Linux でないホストで Claude Code を使う利用目的を選ぶと止まる。
+パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `antigravity-cli` を使い、[tools.dsl](../../../props/agents/tools.dsl) が入れる。`claude_code` の右辺にある。
 
 ## ログイン
 

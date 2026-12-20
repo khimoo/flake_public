@@ -62,8 +62,8 @@ backspace=delete     Alt+Backspace で Delete
 | 対象 | 設定ファイル | 内容 |
 |--------|---------|------|
 | `ime_toggle_key` を使うホスト | [ime_toggle_key.nix](../../props/desktop/input/ime_toggle_key.nix) | `default.conf` へ左 Alt+Space の IME 切り替えを寄与 |
-| nixos-spin713 | [machine_nixos_spin713.nixos.nix](../../props/machines/machine_nixos_spin713.nixos.nix) / [hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現、左 Ctrl の位置を Super にする `layer(meta)`）を寄与し、`default.conf` から内蔵 ID を除外 |
-| nixos-desktop | [machine_nixos_desktop.nixos.nix](../../props/machines/machine_nixos_desktop.nixos.nix) | `default.conf` へ右 Alt による右クリック連打レイヤー（`◇ + 右 Alt` でオン/オフ切替、起動時はオフ）を寄与 |
+| nixos-spin713 | 利用目的 `internal_keyboard`（[internal_keyboard.nixos.nix](../../props/hardware/internal_keyboard.nixos.nix)） / [hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現、左 Ctrl の位置を Super にする `layer(meta)`）を寄与し、`default.conf` から内蔵 ID を除外 |
+| nixos-desktop | 利用目的 `mouse_turbo`（[mouse_turbo.nixos.nix](../../props/hardware/mouse_turbo.nixos.nix)） | `default.conf` へ右 Alt による右クリック連打レイヤー（`◇ + 右 Alt` でオン/オフ切替、起動時はオフ）を寄与 |
 
 ## 設定に書かれていないキーの挙動
 

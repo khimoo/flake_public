@@ -45,7 +45,7 @@ direnv のキャッシュを作り直したいときは、該当するディレ�
 
 ## 設計
 
-findmnt のパスは `util_linux` のコンポーネントが公開し、tinymist の PDF 対策（`tinymist_on_sshfs`）と direnv の対策（`direnv_on_sshfs`）がそれを読みます。どちらも、自分用サーバ上でプログラミングする利用目的 `program_on_home_server` の `requires` にあり、この利用目的は `programming` も含みます。
+findmnt のパスは [util_linux.nix](../../props/editor/sshfs/util_linux.nix) が返し、tinymist の PDF 対策（`tinymist_on_sshfs`）と direnv の対策（`direnv_on_sshfs`）がそれを import します。どちらも、自分用サーバ上でプログラミングする利用目的 `program_on_home_server` の右辺にあり、この利用目的は `programming` も含みます。
 判定を FUSE 全体に広げないのは、FUSE であること自体は遅さや下記の問題と関係しないためです。
 
 direnv のキャッシュを手元に置くのは、sshfs ではキャッシュが毎回作り直されるためです。

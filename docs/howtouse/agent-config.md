@@ -97,7 +97,7 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
    agent_config_repo = "git@example.org:user/agents-private.git";
    ```
 
-3. 対象ホストの設定（`hosts/<ホスト>/default.nix`）において、該当ユーザーの `purposes` に AI エージェントを利用する purpose（`requires` に `use_ai_agents` を含む `programming` など）が含まれていることを確認し、switch を実行します。`use_ai_agents` により `agent_config` が取り込まれます（同一定義を AI エージェントを利用する各ホストで共有します）。
+3. 対象ホストの設定（`hosts/<ホスト>/default.nix`）において、該当ユーザーの `purposes` に AI エージェントを利用する purpose（右辺に `use_ai_agents` を含む `programming` など）が含まれていることを確認し、switch を実行します。`use_ai_agents` により `agent_config` が取り込まれます（同一定義を AI エージェントを利用する各ホストで共有します）。
 
 T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同名の項目があると、Home Manager が退避や上書きをする前に処理が止まります。[T3 Code の手順](./t3code.md) に従って中身を確認してください。
 
@@ -105,7 +105,7 @@ T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同�
 
 設定を解除する場合は、以下の手順を実施します。
 
-1. カタログだけを外す場合は `use_ai_agents` の `requires` から `t3code` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
+1. カタログだけを外す場合は `use_ai_agents` の右辺から `t3code` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
 2. 設定リポジトリを使う構成がなくなった場合だけ、`hosts/owner.nix` から `agent_config_root` と、指定していれば `agent_config_repo` を削除します。
 3. switch を実行します。
 
@@ -128,7 +128,7 @@ rm -r ~/.local/state/agent-sync
 自分用サーバで作業するホスト（spin713）では、負荷の大きい処理をサーバ側で実行するよう、Claude Code と Codex のシステム層に指示を設定します。
 指示の本文は [agent_offload_notes.nixos.nix](../../props/agents/agent_offload_notes.nixos.nix) に定義されています。本文内に記載される接続名は、自分用サーバ上で `serve_workspace` を稼働させているユーザー情報から `find_home_server` により動的に導出されます。
 
-1. ユーザーの `purposes` に `program_on_home_server` を追加します（`program_on_home_server` は、AI エージェント用の `use_ai_agents` を内包する `programming` と、`agent_offload_notes` を `requires` に含みます）。
+1. ユーザーの `purposes` に `program_on_home_server` を追加します（`program_on_home_server` は、AI エージェント用の `use_ai_agents` を内包する `programming` と、`agent_offload_notes` を右辺に含みます）。
 2. switch を実行します。本文は Nix store を経由して配置されるため、`agent_offload_notes.nixos.nix` の内容を編集するたびに switch が必要です。
 
 設定内容は、Claude Code では `/etc/claude-code/CLAUDE.md`、Codex では `/etc/codex/config.toml` の `developer_instructions` 項目として反映されます。

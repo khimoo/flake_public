@@ -1,15 +1,45 @@
-collect_xsaved <= { unsafe("collect_xsaved.home.nix"), failure_notify, gpu_queue, xsaved_base, find_home_server, assume("nixos_system"), assume("rocm_compute") }
-serve_xsaved <= {
-  unsafe("serve_xsaved.home.nix"), unsafe("serve_xsaved.nixos.nix"), unsafe("serve_xsaved.user.nix"),
-  xsaved_base, tailnet_gate,
-  nixos.services.postgresql.enable = true,
-  pkgs.rsync in nixos.environment.systemPackages,
-  nixos.services.openssh.settings.ClientAliveInterval = 30,
-  nixos.services.openssh.settings.ClientAliveCountMax = 3,
-  assume("nixos_system")
+collect_xsaved <= {
+  hm.unsafe ```nix
+    import ./collect_xsaved.home.nix
+  ```,
+  failure_notify, gpu_queue, find_home_server
 }
-use_xsaved <= { unsafe("use_xsaved.user.nix"), tailnet_web, find_home_server, assume("nixos_system") }
-xsaved_backup <= { unsafe("xsaved_backup.home.nix"), failure_notify, secrets, serve_xsaved }
-xsaved_base <= { }
-xsaved_data <= { unsafe("xsaved_data.user.nix"), xsaved_base, assume("has_data_disk") }
-xsaved_web_resident <= { unsafe("xsaved_web_resident.home.nix"), failure_notify, serve_xsaved }
+serve_xsaved <= {
+  hm.unsafe ```nix
+    import ./serve_xsaved.home.nix
+  ```,
+  system.unsafe ```nix
+    import ./serve_xsaved.nixos.nix
+  ```,
+  system.unsafe ```nix
+    import ../for-accounts.nix "serve_xsaved" ./serve_xsaved.user.nix
+  ```,
+  tailnet_gate,
+  system.services.postgresql.enable = true,
+  pkgs.rsync in system.environment.systemPackages,
+  system.services.openssh.settings.ClientAliveInterval = 30,
+  system.services.openssh.settings.ClientAliveCountMax = 3
+}
+use_xsaved <= {
+  system.unsafe ```nix
+    import ./use_xsaved.user.nix
+  ```,
+  find_home_server
+}
+xsaved_backup <= {
+  hm.unsafe ```nix
+    import ./xsaved_backup.home.nix
+  ```,
+  failure_notify, secrets, serve_xsaved
+}
+xsaved_data <= {
+  system.unsafe ```nix
+    import ../for-accounts.nix "xsaved_data" ./xsaved_data.user.nix
+  ```
+}
+xsaved_web_resident <= {
+  hm.unsafe ```nix
+    import ./xsaved_web_resident.home.nix
+  ```,
+  failure_notify, serve_xsaved
+}

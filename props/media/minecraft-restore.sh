@@ -89,6 +89,7 @@ for name in "${wanted[@]}"; do
   done
 
   remote_t="$(mc_latest_time "$src" "$name")"
+  mc_require_storage
   local_t=0
   if [ -f "$MC_REPO/config" ]; then
     local_t="$(mc_latest_time "$MC_REPO" "$name")"

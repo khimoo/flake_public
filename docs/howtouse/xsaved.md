@@ -10,7 +10,7 @@ xsaved は二つのホストに分けて動かします。
 - **DB と検索とバックアップ（nixos-oci）**: pomu の `purposes` の `expose_services` と `serve_xsaved` が PostgreSQL と検索の門番を、`xsaved_web_resident` が検索の Web サーバーを、`xsaved_backup` が restic のバックアップを動かします。サーバーの `tweets/` は nixos-desktop から rsync で受け取った写しです。
 
 値は各ホストのユーザーの `xsaved` に書きます（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix)、[hosts/nixos-oci/default.nix](../../hosts/nixos-oci/default.nix)）。この表のないユーザーについて xsaved が有効になるとエラーになります。DB の名前はサーバーの表の `database` だけに書き、nixos-desktop は接続先と一緒にそこから読みます。
-検索画面を開く側は、`grow_notes`、`programming`、`follow_communities` が `requires` に挙げる `use_xsaved` です。`collect_xsaved` と `use_xsaved` は、自分用サーバへ ssh で接続する手段の `find_home_server` を `requires` に挙げ、`expose_services` と `serve_xsaved` が有効なホストを接続先にします。`find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まります（[wsl.md](../architecture/wsl.md)）。
+検索画面を開くホストでは、ユーザーの `purposes` で `use_xsaved` を選びます。`collect_xsaved` と `use_xsaved` は、自分用サーバへ ssh で接続する手段の `find_home_server` を右辺に挙げ、`expose_services` と `serve_xsaved` が有効なホストを接続先にします。`find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まります（[wsl.md](../architecture/wsl.md)）。
 
 設計ドキュメント: [X のいいねとブックマークの保存の設計](../architecture/xsaved.md)、[xsaved を Oracle Cloud と desktop に分ける設計](../architecture/xsaved-oci.md)
 

@@ -1,5 +1,11 @@
-{ lib, pkgs, ... }:
 {
+  host,
+  lib,
+  pkgs,
+  ...
+}:
+{
+  imports = [ host.windows_vm_module ];
   virtualisation.spiceUSBRedirection.enable = true;
   virtualisation.libvirtd.enable = true;
   # virtiofs を共有する VM は suspend から復元できず、保存ファイルがルートを埋める。

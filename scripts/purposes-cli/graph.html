@@ -7,13 +7,13 @@
 <style>
 :root {
   --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --panel: #f6f8fa;
-  --node: #ffffff; --host: #24292f; --user: #0969da; --purpose: #0969da; --machine: #8250df; --fact: #8c959f;
+  --node: #ffffff; --host: #24292f; --user: #0969da; --purpose: #0969da;
   --requires: #8c959f; --reads: #1a7f37; --writes: #bc4c00; --mark: #bf8700;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --panel: #161b22;
-    --node: #161b22; --host: #e6edf3; --user: #4493f8; --purpose: #1f6feb; --machine: #8957e5; --fact: #6e7681;
+    --node: #161b22; --host: #e6edf3; --user: #4493f8; --purpose: #1f6feb;
     --requires: #6e7681; --reads: #3fb950; --writes: #db6d28; --mark: #d29922;
   }
 }
@@ -58,8 +58,6 @@ footer b { display: inline-block; width: 20px; margin-right: 4px; vertical-align
   <span><i style="background: var(--host); border-color: var(--host)"></i>ホスト</span>
   <span><i style="border: 2px solid var(--user)"></i>ユーザー</span>
   <span><i style="background: var(--purpose); border-color: var(--purpose)"></i>利用目的</span>
-  <span><i style="background: var(--machine); border-color: var(--machine)"></i>ハードウェアプロファイル</span>
-  <span><i style="border: 1px dashed var(--fact)"></i>プラットフォームの事実</span>
   <span><i></i>element</span>
   <span><i style="border: 1px dashed var(--muted); border-radius: 0"></i>element が書いた値</span>
   <span><i style="background: var(--panel); border-radius: 0"></i>option の最終値</span>
@@ -78,12 +76,11 @@ measure.font = "12px system-ui, sans-serif";
 const optionMeasure = document.createElement("canvas").getContext("2d");
 optionMeasure.font = "11px ui-monospace, monospace";
 
-// One graph holds every host. An element has one node, because its definition is the same on
-// every host. What it writes hangs below it as contribution nodes, one per distinct value.
+// One graph holds every host. The same element can require and set different things for the host and for
+// each user, so it has one node per selection. What it sets hangs below it as contribution nodes.
 const hostId = (h) => "h:" + h.name;
-const userId = (h, u) => "u:" + h.name + "/" + u.name;
-const elementId = (name) => "e:" + name;
-const scopeName = (s) => (s.user ? s.host.name + "/" + s.user.name : s.host.name);
+const selectionId = (h, s) => (s.user === null ? hostId(h) : "u:" + h.name + "/" + s.user);
+const elementId = (h, s, name) => "e:" + selectionId(h, s) + "/" + name;
 
 const nodes = new Map();    // id -> { label, kind, ... }
 const children = new Map(); // id -> ids its edges point to
@@ -103,29 +100,25 @@ function addEdge(source, target, kind) {
   if (!children.get(source).includes(target)) children.get(source).push(target);
 }
 
-const rolePriority = ["other", "fact", "purpose", "machine"];
 for (const h of data.hosts) {
   addNode(hostId(h), { label: h.name, kind: "host", host: h });
   roots.push(hostId(h));
-  for (const u of h.users) {
-    addNode(userId(h, u), { label: u.name, kind: "user", host: h, user: u });
-    addEdge(hostId(h), userId(h, u), "structure");
-    for (const n of u.nodes) {
-      const id = elementId(n.id);
-      if (!nodes.has(id)) addNode(id, { label: n.id, kind: "element", name: n.id, role: "other" });
-      const role = n.role || "other";
-      if (rolePriority.indexOf(role) > rolePriority.indexOf(nodes.get(id).role)) nodes.get(id).role = role;
+  for (const s of h.selections) {
+    if (s.user !== null) {
+      addNode(selectionId(h, s), { label: s.user, kind: "user", host: h, user: s.user });
+      addEdge(hostId(h), selectionId(h, s), "structure");
     }
-    for (const role of ["machine", "purpose"]) {
-      for (const n of u.nodes) if (n.role === role) addEdge(userId(h, u), elementId(n.id), "structure");
+    for (const n of s.nodes) {
+      const id = elementId(h, s, n.id);
+      addNode(id, { label: n.id, kind: "element", role: n.role, element: n });
+      if (n.role === "purpose") addEdge(selectionId(h, s), id, "structure");
     }
-    for (const e of u.edges) addEdge(elementId(e.from), elementId(e.to), e.kind);
+    for (const e of s.edges) addEdge(elementId(h, s, e.from), elementId(h, s, e.to), "requires");
   }
 }
 
-// Option nodes show the final value NixOS gives the option. NixOS options belong to
-// the host, so the elements of every user of the host point to the same node. Home Manager
-// options belong to one user.
+// Option nodes show the final value of an option. Every option belongs to the host, those of a Home Manager
+// user below home-manager.users.<name>, so all elements of the host that set one point to the same node.
 const final = all.final;
 const storeHash = /\/nix\/store\/[0-9a-z]{32}-/g;
 const plainKey = /^[A-Za-z_][A-Za-z0-9_'-]*$/;
@@ -165,58 +158,26 @@ function optionLabel(path, value) {
   return text.includes("\n") ? path + " =\n" + text : path + " = " + text;
 }
 
-// A contribution node stands for one value an element writes to one option. Hosts and users
-// where the element writes the same value share the node, so a node splits only where the
-// value differs. Each scope's edge leads on to that scope's final option node.
-const contributions = new Map(); // element, class, path and value -> node id
-function addContribution(element, cls, s, scope, optionId) {
-  const key = [element, cls, s.path, s.value].join("\n");
-  if (!contributions.has(key)) {
-    const id = "c" + contributions.size;
-    contributions.set(key, id);
-    addNode(id, { kind: "contribution", element, cls, path: s.path, written: s.value, file: s.file, scopes: [] });
-    addEdge(elementId(element), id, "sets");
-  }
-  const id = contributions.get(key);
-  const info = nodes.get(id);
-  if (!info.scopes.some((x) => scopeName(x) === scopeName(scope))) info.scopes.push(scope);
-  addEdge(id, optionId, "merges");
-}
-
+// A contribution node stands for one value an element sets. Its edge leads on to the final option node.
 for (const h of data.hosts) {
-  const hostFinal = final[h.name];
-  // value is undefined only for users without Home Manager, whose options are never applied.
-  const option = (id, path, scope, value, decl) => {
-    if (!nodes.has(id)) {
-      const text = value === undefined ? path + "\n«Home Manager を使わないユーザーなので適用されない»" : optionLabel(path, value);
-      addNode(id, { label: "[" + scopeName(scope) + "]\n" + text, kind: "option", path, scope, decl, value });
-    }
-    return id;
-  };
-  for (const [element, settings] of Object.entries(h.nixos)) {
-    for (const s of settings) {
-      if (s.path === "import") continue;
-      const scope = { host: h, user: null };
-      addContribution(element, "nixos", s, scope, option("o:" + h.name + "/nixos/" + s.path, s.path, scope, hostFinal.nixos[s.path], hostFinal.declarations.nixos[s.path]));
-    }
-  }
-  for (const u of h.users) {
-    const userFinal = hostFinal.users[u.name];
-    const userDeclarations = hostFinal.declarations.users[u.name];
-    for (const n of u.nodes) {
-      for (const s of n.home) {
-        if (s.path === "import") continue;
-        const scope = { host: h, user: u };
-        addContribution(n.id, "home", s, scope, option("o:" + h.name + "/" + u.name + "/home/" + s.path, s.path, scope, userFinal?.[s.path], userDeclarations?.[s.path]));
-      }
+  for (const s of h.selections) {
+    for (const n of s.nodes) {
+      n.settings.forEach((setting, i) => {
+        const optionId = "o:" + h.name + "/" + setting.path;
+        const { value, positions } = final[h.name][setting.path];
+        if (!nodes.has(optionId)) {
+          addNode(optionId, { label: "[" + h.name + "]\n" + optionLabel(setting.path, value), kind: "option", path: setting.path, positions });
+        }
+        // "has" is how the DSL requires one member of a list.
+        const label = setting.path + (setting.op === "member" ? " has" : " =") + (setting.value.includes("\n") ? "\n" : " ") + setting.value;
+        const element = elementId(h, s, n.id);
+        const id = "c:" + element + "/" + i;
+        addNode(id, { label, kind: "contribution", element: n, setting });
+        addEdge(element, id, "sets");
+        addEdge(id, optionId, "merges");
+      });
     }
   }
-}
-for (const info of nodes.values()) {
-  if (info.kind !== "contribution") continue;
-  const where = "[" + info.scopes.map(scopeName).join(", ") + "]";
-  const body = info.written.includes("\n") ? info.path + " =\n" + info.written : info.path + " = " + info.written;
-  info.label = where + "\n" + body;
 }
 
 function el(tag, text, className, parent = panel) {
@@ -395,13 +356,11 @@ function showHelp() {
 
 const sources = all.sources;   // repository path -> text
 const declaring = all.declaring; // store path of a declaring module -> text
-const files = all.files;         // element -> repository path of its first unsafe file
-const locations = all.locations; // element -> file:line:column of its rule
 
-// showRule shows the DSL file of an element's rule, with the rule's line marked.
-function showRule(name) {
-  const at = locations[name]?.match(/^(.*):(\d+):\d+$/);
-  if (at && sources[at[1]] !== undefined) showFile(at[1], sources[at[1]], [Number(at[2])]);
+// showRule shows the DSL file of an element's rule, with the rule's line and the lines of hits marked.
+function showRule(element, hits = []) {
+  const at = element.location.match(/^(.*):(\d+):\d+$/);
+  if (at && sources[at[1]] !== undefined) showFile(at[1], sources[at[1]], [...hits, Number(at[2])]);
 }
 
 // showFile shows one file with line numbers, marks the lines in hits and scrolls to the first.
@@ -419,21 +378,16 @@ function showFile(path, text, hits) {
   if (first) first.scrollIntoView({ block: "center" });
 }
 
-const pathPart = /"(?:[^"\\]|\\.)*"|[^.]+/g;
-
-// writtenLines guesses where an element file writes an option path: a tuple key with every part,
-// then the longest dotted prefix in quotes, then the last part in quotes.
-function writtenLines(text, path) {
-  const parts = path.match(pathPart).map((p) => (p.startsWith('"') ? JSON.parse(p) : p));
+// writtenLines guesses where a file writes an option path: the lines with the longest dotted end of the path,
+// because Nix can nest the front parts as attribute sets.
+function writtenLines(text, parts) {
   const lines = text.split("\n");
-  const find = (test) => lines.flatMap((line, i) => (test(line) ? [i + 1] : []));
-  let hits = find((line) => parts.length > 1 && parts.every((p) => line.includes('"' + p + '"')));
-  for (let n = parts.length; hits.length === 0 && n >= 1; n--) {
-    const dotted = '"' + parts.slice(0, n).join(".") + '"';
-    hits = find((line) => line.includes(dotted));
+  for (let n = 0; n < parts.length; n++) {
+    const dotted = parts.slice(n).map((p) => (plainKey.test(p) ? p : JSON.stringify(p))).join(".");
+    const hits = lines.flatMap((line, i) => (line.includes(dotted) ? [i + 1] : []));
+    if (hits.length > 0) return hits;
   }
-  if (hits.length === 0) hits = find((line) => line.includes('"' + parts[parts.length - 1] + '"'));
-  return hits;
+  return [];
 }
 
 function select(node) {
@@ -447,23 +401,22 @@ function select(node) {
     showFile(path, sources[path], []);
   } else if (info.kind === "user") {
     const path = info.host.file;
-    const userLine = new RegExp('\\bname\\s*=\\s*"' + info.user.name + '"');
+    const name = info.user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const userLine = new RegExp('(^|[\\s.{])"?' + name + '"?(\\.[\\w-]+)*\\s*=');
     const text = sources[path] ?? "";
     showFile(path, sources[path], text.split("\n").flatMap((line, i) => (userLine.test(line) ? [i + 1] : [])));
   } else if (info.kind === "element") {
-    const path = files[info.name];
-    showRule(info.name);
-    if (path && sources[path] !== undefined) showFile(path, sources[path], []);
-  } else if (info.kind === "contribution") {
-    const path = info.file || files[info.element];
-    if (path && sources[path] !== undefined) showFile(path, sources[path], writtenLines(sources[path], info.path));
+    for (const u of info.element.unread) el("p", u, "muted");
     showRule(info.element);
-  } else if (info.value === undefined) {
-    el("p", "Home Manager を使わないユーザーなので、この option は適用されません。", "muted");
-  } else if (!info.decl || info.decl.positions.length === 0) {
+    for (const path of info.element.files) if (sources[path] !== undefined) showFile(path, sources[path], []);
+  } else if (info.kind === "contribution") {
+    const { files, at, written } = info.setting;
+    for (const path of files) if (sources[path] !== undefined) showFile(path, sources[path], writtenLines(sources[path], written));
+    showRule(info.element, at ? [at.line] : []);
+  } else if (!info.positions || info.positions.length === 0) {
     el("p", "option " + info.path + " の宣言は見つかりませんでした。", "muted");
   } else {
-    for (const p of info.decl.positions) showFile(p.file, declaring[p.file], [p.line]);
+    for (const p of info.positions) showFile(p.file, declaring[p.file], [p.line]);
   }
 }
 
@@ -492,8 +445,6 @@ const cy = cytoscape({
     { selector: 'node[kind = "host"]', style: { color: color("--bg"), "background-color": color("--host"), "border-color": color("--host"), height: 26 } },
     { selector: 'node[kind = "user"]', style: { "border-width": 2, "border-color": color("--user") } },
     { selector: 'node[role = "purpose"]', style: { color: "#ffffff", "background-color": color("--purpose"), "border-color": color("--purpose") } },
-    { selector: 'node[role = "machine"]', style: { color: "#ffffff", "background-color": color("--machine"), "border-color": color("--machine") } },
-    { selector: 'node[role = "fact"]', style: { color: color("--muted"), "border-style": "dashed", "border-color": color("--fact") } },
     { selector: "edge", style: {
       width: 1, "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
       "line-color": color("--requires"), "target-arrow-color": color("--requires"),

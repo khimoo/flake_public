@@ -41,6 +41,15 @@ restic は重複を除いて圧縮するので、変わった分だけを積ん�
 リポジトリは SATA の `@backup` subvol（`/mnt/backup`）に置く。`/` の NVMe は空きが少なく、書き込みが一度で読むことの少ないデータなので SATA で足りる（[disk-tiering.md](./disk-tiering.md)）。
 SATA は 1 台で冗長性がないので、Drive の写しがその役を担う。
 
+## マウントを確かめてからリポジトリを使う
+
+`@backup` が外れていても `/mnt/backup` というディレクトリは残り、同じ場所に空のリポジトリを作れる。その状態で動くと、新しい空のリポジトリを `rclone sync` で写し、Drive にある正しい世代を消す。`$MC_REPO/config` があるかどうかだけでは、ルートのディスクに作られた別のリポジトリを見分けられない。
+
+そこで `minecraft-common.sh` の `mc_require_storage` が、リポジトリのあるファイルシステムについて、マウント先が `backup_dir`、デバイスが `data_device`、subvolume が `@backup` であることを `findmnt` で確かめる。違えば restic と rclone を呼ばずに非ゼロで終わる。同じ場所に別のものが重ねてマウントされているときも止める。
+確かめるのは、初期化、取り込み、刈り込み、手元の世代との比較、`rclone sync` のそれぞれの直前である。刈り込みの途中でマウントが外れても、同期は始まらない。確かめた直後に外れる隙間は残る。
+
+`mc-sync` は timer から動くので、失敗は `failure_notify` で通知される。`mc-check` も止まるので、マウントが外れている間は Prism Launcher からの起動も止まる。手元の世代を読めないまま比べると「相手の方が新しい」と判定し、手元を上書きする `mc-restore` を勧めてしまうからだ。
+
 ## 世代は保持ポリシーで消し、容量では消さない
 
 `--keep-last=3 --keep-daily=14 --keep-weekly=8 --keep-monthly=12` を既定にし、`--group-by host,tags` でインスタンスごとに数える。
@@ -70,15 +79,15 @@ Drive の一覧が取れなければ、その旨を出して 0 で返す。
 
 ## リポジトリの場所と送り先はホストで指定する
 
-`minecraft_repo` と `minecraft_remote` には既定値を置かない。既定があると、書けない場所や存在しない remote へ黙って向かう。
-`/mnt/backup` は nixos-desktop にしかない。
+`minecraft_repo`（`backup_dir` からの相対パス）と `minecraft_remote` には既定値を置かない。既定があると、書けない場所や存在しない remote へ黙って向かう。
+`/mnt/backup` は、`minecraft_backup` が右辺に挙げる `backup_storage` がマウントする（[disk-tiering.md](disk-tiering.md)）。
 インスタンスの場所は PrismLauncher が決める `~/.local/share/PrismLauncher/instances` を使う。
 
-`/mnt/backup` は root のものなので、`minecraft_backup` の `.user.nix` モジュール が tmpfiles で `minecraft_repo` の親を、`game` を選んだユーザーのものとして作る。
+`/mnt/backup` は root のものなので、`minecraft_backup` の NixOS モジュールが tmpfiles で `minecraft_repo` の親を、`game` を選んだユーザーのものとして作る。
 `/mnt/backup` の直下は、用途ごとに所有者を分けられるよう root のまま残す。
 tmpfiles は `local-fs.target` の後に実行されるので、マウント前のルートにディレクトリができてマウントに隠されることはない。
 
-ユーザーの `purposes` で利用目的 `game` を選ぶと、`requires` の `minecraft` から `minecraft_backup` が入る。保存先も同じホストのファイルで指定し、コンポーネントがコマンドと timer を生成する。
+ユーザーの `purposes` で利用目的 `game` を選ぶと、右辺の `minecraft` から `minecraft_backup` が入る。保存先も同じホストのファイルで指定し、コンポーネントがコマンドと timer を生成する。
 
 ## `prismlauncher.cfg` は Nix で管理しない
 

@@ -1,15 +1,32 @@
-bitwarden <= { unsafe("bitwarden.home.nix"), gui_apps }
-google_clasp <= {
-  pkgs.google-clasp in home.home.packages
+bitwarden <= {
+  hm.unsafe ```nix
+    import ./bitwarden.home.nix
+  ```,
+  gui_apps
 }
-onlyoffice <= { unsafe("onlyoffice.home.nix"), gui_apps, assume("x86_64_linux") }
+google_clasp <= {
+  pkgs.google-clasp in hm.home.packages
+}
+onlyoffice <= {
+  hm.unsafe ```nix
+    import ./onlyoffice.home.nix
+  ```,
+  gui_apps
+}
 rclone <= {
-  pkgs.rclone in home.home.packages
+  pkgs.rclone in hm.home.packages
 }
 slack <= {
-  unsafe("slack.home.nix"),
+  hm.unsafe ```nix
+    import ./slack.home.nix
+  ```,
   gui,
-  pkgs.slack in home.home.packages,
-  home.xdg.mimeApps.enable = true
+  pkgs.slack in hm.home.packages,
+  hm.xdg.mimeApps.enable = true
 }
-zoom <= { unsafe("zoom.home.nix"), gui_apps }
+zoom <= {
+  hm.unsafe ```nix
+    import ./zoom.home.nix
+  ```,
+  gui_apps
+}
