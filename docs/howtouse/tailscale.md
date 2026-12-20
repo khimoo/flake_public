@@ -98,9 +98,12 @@ sudo tailscale up     # 再接続（認証済みであればブラウザは開�
 ```sh
 tailscale status             # Logged out や Stopped の場合は sudo tailscale up を実行
 cat /etc/resolv.conf         # nameserver 100.100.100.100 および search <tailnet名>.ts.net が存在するか確認
+resolvectl status tailscale0 # dns_over_tls を選んだホストの場合。DNS Servers と DNS Domain に上と同じ値が出るか確認
 ```
 
-`tailscale status` が正常なのに `resolv.conf` に反映されていない場合は、`journalctl -u tailscaled` で `dns:` から始まるログを確認してください。
+`dns_over_tls` を選んだホストの `resolv.conf` は `nameserver 127.0.0.53` になるのが正常です（[設計](../architecture/tailscale.md#dns-over-tls-を使うホストでは-systemd-resolved-が振り分ける)）。
+
+`tailscale status` が正常なのにどちらにも反映されていない場合は、`journalctl -u tailscaled` で `dns:` から始まるログを確認してください。
 また、Admin Console の DNS ページで MagicDNS が無効になっている場合も短縮ホスト名は解決できません。
 
 ### `tailscale status` に `nixos-desktop-1` のような名前で表示される

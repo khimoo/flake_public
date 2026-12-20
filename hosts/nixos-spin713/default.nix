@@ -49,6 +49,7 @@
     "alsa_tools"
     "internal_keyboard"
     "call_audio_virtual_sink"
+    "tcp_bbr"
   ];
   users = {
     pomu = {
@@ -78,6 +79,7 @@
         "restore_desktop_session"
         "use_aiboard"
         "use_xsaved"
+        "use_outbound_proxy"
         "gh_oneshot_token"
         "gemini_decisions"
         # 生活管理

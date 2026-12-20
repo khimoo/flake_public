@@ -16,6 +16,7 @@
     "connect_ssh_tailnet"
     "oracle_cloud_agent"
     "auto_upgrade"
+    "tcp_bbr"
   ];
   users = {
     pomu = {
@@ -28,6 +29,7 @@
         "github_git_protocol"
         "expose_services"
         "serve_xsaved"
+        "serve_outbound_proxy"
         "xsaved_web_resident"
         "xsaved_backup"
         "etc_nixos_link"

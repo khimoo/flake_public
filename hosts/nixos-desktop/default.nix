@@ -49,6 +49,8 @@
     "cpu_boost"
     "mouse_turbo"
     "emulate_aarch64"
+    "tcp_bbr"
+    "dns_over_tls"
   ];
   users = {
     pomu = {
@@ -77,6 +79,7 @@
         "restore_desktop_session"
         "use_aiboard"
         "use_xsaved"
+        "use_outbound_proxy"
         "collect_xsaved"
         "translate_hermes"
         "xsaved_data"

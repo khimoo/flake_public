@@ -34,5 +34,10 @@
     "browser.tabs.warnOnClose" = true;
     "browser.newtabpage.activity-stream.topSitesRows" = 4;
     "media.eme.enabled" = true;
+    # DNS over HTTPS を優先し、失敗したら OS の DNS で引く。
+    "network.trr.mode" = 2;
+    "network.trr.uri" = "https://mozilla.cloudflare-dns.com/dns-query";
+    # LAN、tailnet、このマシンの /etc/hosts にしかない名前を外へ問い合わせない。
+    "network.trr.excluded-domains" = "local,ts.net,home.arpa";
   };
 }

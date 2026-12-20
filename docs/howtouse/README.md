@@ -20,6 +20,7 @@
 | GCE オフロード | Google Cloud 上の NixOS VM へビルドや xsaved を移し、ローカルへ戻す手順 | [gce-offload.md](./gce-offload.md) |
 | GCS キャッシュ公開 | ビルド済み NixOS クロージャを署名して GCS に公開する手順 | [gce-cache-publish.md](./gce-cache-publish.md) |
 | Tailscale | LAN の外からデスクトップを使う方法 | [tailscale.md](./tailscale.md) |
+| 損失の多い回線での通信 | BBR、DNS over TLS、自分用サーバ経由のプロキシの切り替えと確認 | [home-network.md](./home-network.md) |
 | sshfs | 外出先からデスクトップのファイルを sshfs で編集する方法 | [sshfs.md](./sshfs.md) |
 | 会社PCの NixOS-WSL | 会社 PC の WSL の導入と運用 | [wsl.md](./wsl.md) |
 | ディスク階層構成 | 2 層ディスクの subvol とマウント | [disk-tiering.md](./disk-tiering.md) |

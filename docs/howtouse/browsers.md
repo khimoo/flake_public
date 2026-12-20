@@ -15,6 +15,16 @@ switch してからブラウザを再起動すると、足した拡張機能が�
 
 両方に適用する pref は `browser_common.nix` の `settings` に、片方だけのものは各ブラウザのコンポーネントで共通の pref に足す attrset に書きます。宣言した pref はプロファイルの `user.js` に書き出され、ブラウザは起動のたびにその値を読み直します。`about:config` や設定画面で変えても、再起動すると宣言した値に戻ります。試すときは `about:config` で変え、残すと決めたら宣言に移します。
 
+## 名前解決（DNS over HTTPS）
+
+Firefox と Zen は、名前を先に Cloudflare へ DNS over HTTPS で問い合わせ、失敗したら OS の DNS で引きます。LAN、tailnet、このマシンだけの名前は問い合わせません。除外を足すときは、[browser_common.nix](../../props/browser/browser_common.nix) の `network.trr.excluded-domains` に書きます。
+
+この設定は会社 PC の WSL で使うブラウザにも入ります。社内だけの名前も先に Cloudflare へ送られ、引けなかったときに社内の DNS で引き直します。社外にも同じ名前があると、そちらにつながります。社内の名前をこのブラウザで使うなら、そのドメインを除外に足します。
+
+動作は `about:networking#dns` の「TRR」の列で確かめます。
+
+`use_outbound_proxy` を選んだユーザーの通信は、自分用サーバを経由します（[損失の多い回線での通信](home-network.md)）。
+
 ## Zen の Sine mod を足す・外す
 
 Sine のストア（[sineorg/store](https://github.com/sineorg/store/tree/main/mods)）にある mod は、[zen_browser.nix](../../props/browser/zen_browser.nix) の `sine.mods` に mod の ID を書きます。zen-browser-flake のモジュールが switch のたびにストアから取得します。

@@ -1,12 +1,17 @@
-# The tailnet gate in front of the board.
+# The tailnet gate in front of the board, and the outbound HTTP proxy.
 {
   lib,
   pkgs,
   real,
   all,
+  python,
   ...
 }:
 {
+  outbound-proxy = python "outbound-proxy" ./outbound-proxy.py {
+    args = [ ../outbound-proxy.py ];
+  };
+
   # The tailnet gate in front of the board: the host's real Caddyfile with only ports and the log directory
   # moved. In the sandbox every connection comes from the machine itself, so --self decides whether the
   # device is on the allow list.
