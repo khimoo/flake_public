@@ -25,6 +25,7 @@
 | `maintain_nix_store` | Nix store の重複をまとめ、古い世代を自動で削除する（`automatic_gc` を含む） |
 | `low_priority_nix` | Nix のビルドや GC が、ほかの作業に CPU とディスク I/O を譲る |
 | `sudo_ssh_agent` | `sudo` に `SSH_AUTH_SOCK` を引き継ぐ |
+| `passwordless_administration` | `wheel` 全員にパスワードなしの sudo を許可し、Nix の `trusted-users` に `@wheel` を追加する。OCI で選んでいる |
 | `home_manager_cli` | `home-manager` コマンド |
 | `allow_unfree` | unfree のパッケージを許可する |
 | `clean_tmp_on_boot` | 起動時に `/tmp` を空にする。`nixos-desktop` と `nixos-spin713` で選んでいる |
@@ -36,6 +37,14 @@
 | `network_manager_access` | `networkmanager` グループに入れる。NetworkManager 自体は有効にしない |
 
 権限を外すときの注意は[管理者権限](users.md#管理者権限)を参照してください。
+
+旧形式のホスト宣言では、次の項目を削除してから対応する規則を選びます。これらの項目が残っていると評価が止まります。
+
+| 廃止した項目 | 移行先 |
+|---|---|
+| ホストの `timezone`、`locale` | ホストの `purposes` で `timezone(...)`、`locale(...)` を選ぶ |
+| ユーザーの `admin` | `true` と同じ設定には `passwordless_rebuild` を選ぶ。`false` は項目を削除する |
+| ユーザーの `extra_groups`、`shell` | `account.extraGroups`、`account.shell` を要求する規則を選ぶ。既定のシェルなら項目を削除する |
 
 ## 十分条件を編集する
 

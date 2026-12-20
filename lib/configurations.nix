@@ -35,12 +35,29 @@ let
   declare =
     name: file:
     let
-      spec = import file;
       fail = msg: throw "${relative file}: ${msg}";
+      # Hosts and users may carry arbitrary inputs for their modules. Reject only
+      # retired settings whose values would otherwise be silently ignored.
+      spec =
+        let
+          host = import file;
+        in
+        if host ? timezone then
+          fail "timezone was removed. Select timezone(...) in the host's purposes."
+        else if host ? locale then
+          fail "locale was removed. Select locale(...) in the host's purposes."
+        else
+          host;
       account =
         username: u:
         if u ? name || u ? home then
           fail "users.${username}: name and home are derived from the account key"
+        else if u ? admin then
+          fail "users.${username}.admin was removed. Omit it for false. For true, select passwordless_rebuild (includes system_administration)."
+        else if u ? extra_groups then
+          fail "users.${username}.extra_groups was removed. Use a rule that requires account.extraGroups."
+        else if u ? shell then
+          fail "users.${username}.shell was removed. Omit it for the default shell or use a rule that sets account.shell."
         else
           u
           // {

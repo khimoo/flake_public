@@ -51,7 +51,7 @@ NixOS-WSL のモジュールは、platform の設定としてホストの `hardw
 
 ほかのホストのアカウントと揃えて、WSL でも `network_manager_access` を選び、networkmanager グループを指定する。NixOS はグループの側からメンバーを数えるので（`elem config.name u.extraGroups`、nixos-25.11 の `users-groups.nix`）、定義されていないグループは無視される。
 
-NixOS-WSL は既定で `wheel` のユーザーにパスワードなしの `sudo` を許す（main の 05721a4、`modules/wsl-distro.nix` の `security.sudo.wheelNeedsPassword = mkDefault false`）。同じモジュールは、`sudo` にパスワードが要らないとき、既定のユーザーを Nix daemon の `trusted-users` にも入れる。どちらも変えない。Windows から `wsl -u root` でパスワードなしに root になれるので、WSL の中だけ権限を絞っても意味がない。
+[NixOS-WSL の設定](https://github.com/nix-community/NixOS-WSL/blob/6a2ea98aec4075b2f2c255c75727f77fee7783ff/modules/wsl-distro.nix#L175-L191) が既定ユーザーを `wheel` に追加し、既定で `wheel` にパスワードなしの `sudo` を許す。この条件では既定ユーザーは Nix daemon の `trusted-users` にも入る。このホストでは上流の設定を維持しているため、管理者の規則を外してもこの権限は残る。
 
 ## Home Manager の個人設定を読まない
 

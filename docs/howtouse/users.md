@@ -51,7 +51,7 @@ users.mase = {
 
 | キー | 必須/既定値 | 説明 |
 |---|---|---|
-| `purposes` | 必須 | 利用目的のリスト。何も選ばない場合は `[ ]` |
+| `purposes` | `[ ]` | 利用目的のリスト |
 | `home_manager` | `true` | Home Manager の管理対象とするか |
 | `description` | ユーザー名 | 表示名 |
 | `initial_hashed_password` | 未指定 | 初回ログイン用パスワードハッシュ |
@@ -199,7 +199,7 @@ home-manager switch -n --flake . && home-manager switch --flake .
 
 ## 管理者権限
 
-管理者の権限は、その人の `purposes` で選びます。何も選ばなければ、一般のアカウントになります。
+ホストの `users.<名前>.purposes` で、その人に付与する権限を選びます。実際の権限は、他の規則や NixOS モジュールの設定も合わせて決まります。
 
 | 規則 | 権限 |
 |---|---|
@@ -210,7 +210,22 @@ home-manager switch -n --flake . && home-manager switch --flake .
 
 選べるのは、ホストの宣言を編集して NixOS を適用できる管理者です。`home_manager = false` の人が自分の flake で選んでも、権限は増えません。
 
-`purposes` からこれらの規則を外すか、`purposes` を空にすると、次の switch でその権限はなくなります。管理者が一人もいなくなっても、評価は止まりません。外す前に、次のどちらかで戻せることを確かめてください。
+### 管理者権限を外すとき
+
+管理者が一人もいなくなっても、評価は止まりません。変更前に、次のどちらかで戻せることを確かめてください。
 
 - `system_administration` を選んだ別のアカウントでログインし、`sudo` を使える。
 - 起動メニューから前の世代を起動できる。WSL では、Windows から `wsl -u root` で root になれる。
+
+`passwordless_rebuild` が残っていると、`system_administration` を一覧から消しても `wheel` に入ります。両方を外したら、switch の前に対象のホストとユーザーに合わせて次の設定を確認します。
+
+```sh
+nix eval --json .#nixosConfigurations.nixos-desktop.config --apply 'c: {
+  groups = c.users.users.pomu.extraGroups;
+  inherit (c.security.sudo) extraRules extraConfig wheelNeedsPassword;
+  inherit (c.nix.settings) trusted-users;
+}'
+```
+
+- `wheel` や個別の sudo 許可に加え、`trusted-users` に本人や所属グループが残っていないか確認します。Nix の [trusted-users](https://nix.dev/manual/nix/2.35/command-ref/conf-file.html#conf-trusted-users) は実質的に root 権限を持ちます。`serve_builds`、`serve_workspace`、`remote_build` は本人を、OCI の `passwordless_administration` は `@wheel` を追加します。
+- [NixOS-WSL の既定ユーザー](../architecture/wsl.md) は、`purposes` を空にしても `wheel` と `trusted-users` に残ります。
