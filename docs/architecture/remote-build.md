@@ -99,7 +99,7 @@ KVM のないホスト（GCE の E2 インスタンスなど）では `serve_bui
 デスクトップでビルドした成果物には署名がなく、`--build-host` で取り戻すときも、デスクトップから `--target-host` で送るときも、`nix-copy-closure` はユーザーのまま取り込む（nixos-rebuild-ng 26.11 の `nixos_rebuild/nix.py` の `copy_closure`）。
 そこで `remote_build.nixos.nix` が、そのホストのユーザーを `trusted-users` に入れる。
 
-全ホストで `@wheel` を信頼する設定を全ホスト共通の設定（[hosts/common.nix](../../hosts/common.nix)）に置く案は退けた。
+全ホストで `@wheel` を信頼する設定を全ホスト共通の設定に置く案は退けた。
 ビルドのために要る設定がビルドと関係のない場所にあり、`trusted-users` を絞ってもデスクトップの側では何も壊れないように見えて、spin713 の `nixos-rebuild` だけが断られる。
 
 代償として、ビルドを引き受けも任せもしないホスト（会社 PC の WSL）のユーザーは trusted でない。flake の `nixConfig` の `extra-substituters` のように trusted を要る設定は、そのホストでは無視される。
@@ -116,7 +116,7 @@ nixos-rebuild-ng 25.11 のソース（`nixos_rebuild/process.py`、`nixos_rebuil
 `sudo` に `SSH_AUTH_SOCK` を引き継ぐ案は退けた。
 `id_lan` は home-manager がファイルとして書き出すだけで agent には登録しないので、ログインのたびに `ssh-add` が要る（2026-09-16 に、agent に `id_lan` がない状態で `Permission denied (publickey)` になるのを確かめた）。
 
-代償として、[hosts/common.nix](../../hosts/common.nix) の NOPASSWD は `nixos-rebuild` 本体だけなので、アクティベートでパスワードを聞かれる。
+代償として、`passwordless_rebuild` の NOPASSWD は `nixos-rebuild` 本体だけなので、アクティベートでパスワードを聞かれる。
 [手順](../howtouse/remote-build.md#パスワードを聞かれずに切り替える)では、ビルドと切り替えを分けて避けている。
 1 回のコマンドのままパスワードをなくす案は二つある。`id_lan` を agent に載せて `sudo` の方式に戻す案（root から gcr の agent ソケットを使えるかは確かめていない）と、アクティベートのコマンドを NOPASSWD にする案（パスワードなしで root として動かせるコマンドが増える）だ。
 

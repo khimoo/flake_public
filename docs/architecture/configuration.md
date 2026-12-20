@@ -1,13 +1,13 @@
 # ホストとユーザープロファイルの境界
 
 使い方: [ユーザー管理](../howtouse/users.md) / [検証](../howtouse/validation.md)
-実装: [factory](../../lib/configurations.nix) / [全 NixOS ホストの共通設定](../../hosts/common.nix) / [持ち主の値](../../hosts/owner.nix)
+実装: [factory](../../lib/configurations.nix) / [持ち主の値](../../hosts/owner.nix)
 
 ## 責務
 
 [hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの正本とし、`kind` が `nixos` なら `nixosConfigurations`、`home` なら `homeConfigurations` に構成を作る。宣言は関数ではない通常の attribute set なので、factory は構成を評価せずに system とユーザーを読める。factory は宣言を正規化して purposes でコンパイルし、得たモジュールを NixOS と Home Manager に渡す。共通引数とユーザーごとの値は[設定の適用範囲](purpose-config.md)に従って渡す。
 
-ホストの `purposes` が機械全体の、各ユーザーの `purposes` がその人の利用目的を選ぶ。ホストが `from` に挙げた [props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入る設定のうち、全 NixOS ホストに共通のもの（アカウント、locale、Nix の基本設定など）は [hosts/common.nix](../../hosts/common.nix) に、生成済みの `hardware.nix` のようなホスト固有のものは、ホストの `modules` に挙げた Nix ファイルに書く。値をホストのファイル、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
+ホストの `purposes` が機械全体の、各ユーザーの `purposes` がその人の利用目的を選ぶ。ホストが `from` に挙げた [props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入るのは、factory が行う組み立て（ホスト名、アカウントの作成、flake の有効化、[起動順序の検査](disk-tiering.md#マウントの起動順序の循環は-toplevel-のビルドで止める)）と、ホストの `modules` に挙げた `hardware.nix` だけである。会社 PC は `isolation.nix` も挙げる。運用の方針と権限は規則にして選ぶ（[分担](purpose-config.md#利用目的とホストのモジュールの分担)）。値をホストのファイル、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
 
 リポジトリの持ち主の Git identity、秘密の配置先、エージェント設定の場所は `hosts/owner.nix` に置く。値を使うコンポーネントが `purposes` から入ったユーザーの Home Manager にだけ反映し、同じホストの別のユーザーには渡さない。持ち主の Git identity を使うのは `git_identity` を選んだユーザーで、ほかの人の名前とメールはその人の Home Manager の設定に書く。NixOS にはホストと全ユーザーの要求を合わせ、`home_manager = false` の人にはホーム構成を作らない。その人は[自分の flake](users.md#ホームの管理を本人に任せる)でホームを管理できる。
 
@@ -58,7 +58,7 @@ SSH の IdentityFile は `~/.ssh/` を使い、全ユーザーへ最初のユー
 
 NixOS ホストでは、`/etc/nixos` を `etc_nixos_link` を選んだユーザーの `checkout.root` へのシンボリックリンクとして設定する（[etc_nixos_link.user.nix](../../props/system/etc_nixos_link.user.nix) 参照）。`--flake` を指定しない `nixos-rebuild` は `/etc/nixos/flake.nix` を探し、シンボリックリンクであれば解決先のディレクトリを Flake とみなして、現在のホスト名と同名の `nixosConfigurations` を適用する（nixpkgs 26.11 の nixos-rebuild-ng、`nixos_rebuild/models.py` の `Flake.from_arg` および `Flake.parse` による挙動）。そのため、初回のみ `--flake <参照>#<構成名>` で適用しておけば、以降は `sudo nixos-rebuild switch` だけで済むようになる。
 
-`flake.nix` のみリンクする形でも `nixos-rebuild` は動作する（`nixos-rebuild` が `flake.nix` のリンク先から親ディレクトリを特定するため）。しかし、ディレクトリごとリンクしているのは、`/etc/nixos` を Flake 参照として `nix` コマンドに直接渡せるようにするためである。`flake.nix` のみリンクした場合、Nix は `/etc/nixos` を Flake のルートとして store にコピーしようとするが、リンク先の絶対パスは store 内に存在しないため評価に失敗してしまう。また、インストール時に生成される `configuration.nix` や `hardware-configuration.nix` は残さない。本構成ではこれらを使用せず、ハードウェア固有の設定は `hosts/<ホスト>/hardware.nix` に配置する。
+`flake.nix` のみリンクする形でも `nixos-rebuild` は動作する（`nixos-rebuild` が `flake.nix` のリンク先から親ディレクトリを特定するため）。しかし、ディレクトリごとリンクしているのは、`/etc/nixos` を Flake 参照として `nix` コマンドに直接渡せるようにするためである。`flake.nix` のみリンクした場合、Nix は `/etc/nixos` を Flake のルートとして store にコピーしようとするが、リンク先の絶対パスは store 内に存在しないため評価に失敗してしまう。また、インストール時に生成される `configuration.nix` や `hardware-configuration.nix` は残さない。本構成ではこれらを使用せず、ブートローダーを含む機械と platform の設定は `hosts/<ホスト>/hardware.nix` に配置する。
 
 この設定は `systemd.tmpfiles.rules` の `L+` ルールとして定義されており、起動時および switch 時に適用される。systemd 260.4 においては以下の挙動を確認している。既存の `/etc/nixos` がディレクトリの場合は中身ごと削除してシンボリックリンクに置き換える。ディレクトリ内にシンボリックリンク（手動で張った `flake.nix` のリンクなど）がある場合はリンクのみを削除し、リンク先の実体（チェックアウト先）は保持する。また、リンク先が変更された場合は自動で張り直され、変更がない状態で再度ルールが適用されても影響はない。
 
@@ -88,7 +88,7 @@ Nix store に配置する内容とテストは分ける。`pkgs.callPackage ./hh
 |---|---|
 | `projects/<名前>/` | 単独で使える自作ソフトウェア（[README の方針](../../README.md#自作ソフトウェアはいつ独立させるか)）。各ディレクトリは `callPackage` で呼べる `default.nix`、使い方の README、そのプログラムだけのテストを持ち、flake_public のほかのファイルを参照しない。個人の値、マシン固有のパス、住人の顔ぶれのような選択、どのホストでどう動かすかは `props/` に置き、パッケージの引数、コマンドの引数、環境変数で渡す |
 | `overlays/` | nixpkgs のパッケージの差し替えと互換性パッチ。パッチを外せる条件を記録する |
-| `lib/` | ホストの宣言の検査と正規化、purposes への選択と適用先の受け渡し、ホストとホームの組み立て、公開する option の一覧、ほかの flake に渡す `homeConfiguration`（[configurations.nix](../../lib/configurations.nix)） |
+| `lib/` | ホストの宣言の検査と正規化、purposes への選択と適用先の受け渡し、ホストとホームの組み立て、アカウントの作成、全 NixOS ホストに必須の設定と検査、公開する option の一覧、ほかの flake に渡す `homeConfiguration`（[configurations.nix](../../lib/configurations.nix)） |
 | `tests/` | 一つの機能に属さない検査と、テストの共通部分。複数ユーザーの分離と不正な設定の拒否（`invariants.nix`）、DSL とモジュールの境界（`adapter.nix`）、文書・コマンド・プロジェクト・複数のプロジェクトの組み合わせ（GPU Queue と PLaMo Translate の翻訳など）・overlay のパッチ（`repository.nix`） |
 | `scripts/` | リポジトリを扱うコマンド（`check.sh`、`purposes.sh`、文書の検査）と、CI とキャッシュ配布（`scripts/ci/`） |
 | `devShells/` | flake の開発環境 |

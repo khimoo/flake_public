@@ -1,11 +1,10 @@
 {
   from = [ ../../props ];
-  modules = [ ./configuration.nix ];
+  modules = [ ./hardware.nix ];
   hostname = "nixos-spin713";
   system = "x86_64-linux";
   kind = "nixos";
   state_version = "25.05";
-  timezone = "Asia/Tokyo";
   # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる。
   internal_output = "eDP-1";
   # ビルドはデスクトップに回す。このマシンは 4 スレッドで、/nix も SD カード上にある。
@@ -37,13 +36,27 @@
   ];
   purposes = [
     "personal_pc"
-    "automatic_gc"
+    "japanese_environment"
+    "maintain_nix_store"
+    "low_priority_nix"
+    "sudo_ssh_agent"
+    "home_manager_cli"
+    "allow_unfree"
+    "clean_tmp_on_boot"
+    "compressed_swap"
+    "suspend_then_hibernate"
+    "thermal_management"
+    "alsa_tools"
     "internal_keyboard"
     "call_audio_virtual_sink"
   ];
   users = {
     pomu = {
       purposes = [
+        # 権限
+        "system_administration"
+        "passwordless_rebuild"
+        "network_manager_access"
         # このマシンの土台
         "personal_desktop"
         "iio_niri"
@@ -77,7 +90,6 @@
         # ユーザーの個人のファイルと秘密
         "personal_files"
       ];
-      admin = true;
     };
   };
   keyd_settings = {

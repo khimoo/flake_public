@@ -6,7 +6,7 @@
 
 [hosts/](../../hosts/) の対象ホストの `default.nix` を開き、規則名を次のどちらかに追加します。外すときは同じ場所から削除します。
 
-- 機械全体の設定（`personal_pc`、`automatic_gc` など）は、ホストの `purposes`。
+- 機械全体の設定（`personal_pc`、`maintain_nix_store` など）は、ホストの `purposes`。
 - 特定の人のホームやアカウントに関わる設定は、`users.<名前>.purposes`。
 
 ホストの `purposes` では、右辺をたどった先も含めてシステム側だけの規則を選べます。`account.` か `hm.` を求める規則を書くと評価が止まるので、使う人の `purposes` へ移します。
@@ -14,6 +14,28 @@
 ホストの `modules` に書いた設定は、利用目的を外しても残ります。他の利用目的や他のユーザーが同じシステム設定を必要としているときも、その設定は残ります。
 
 `home_manager = false` のユーザーは、システム側だけの規則を選べます。ホームの設定を求める規則を選ぶと評価が止まります（[ホームを誰が管理するか](users.md#ホームを誰が管理するか)）。
+
+## 運用と権限の規則
+
+次の規則は自動では入りません。ホストごとに選びます。
+
+| ホストの `purposes` | 内容 |
+|---|---|
+| `japanese_environment` | 時刻帯 `Asia/Tokyo` と locale `ja_JP.UTF-8`。右辺は `timezone("Asia/Tokyo")` と `locale("ja_JP.UTF-8")` |
+| `maintain_nix_store` | Nix store の重複をまとめ、古い世代を自動で削除する（`automatic_gc` を含む） |
+| `low_priority_nix` | Nix のビルドや GC が、ほかの作業に CPU とディスク I/O を譲る |
+| `sudo_ssh_agent` | `sudo` に `SSH_AUTH_SOCK` を引き継ぐ |
+| `home_manager_cli` | `home-manager` コマンド |
+| `allow_unfree` | unfree のパッケージを許可する |
+| `clean_tmp_on_boot` | 起動時に `/tmp` を空にする。`nixos-desktop` と `nixos-spin713` で選んでいる |
+
+| ユーザーの `purposes` | 内容 |
+|---|---|
+| `system_administration` | `wheel` グループに入れる |
+| `passwordless_rebuild` | `nixos-rebuild` をパスワードなしの `sudo` で実行できる。`system_administration` を含む |
+| `network_manager_access` | `networkmanager` グループに入れる。NetworkManager 自体は有効にしない |
+
+権限を外すときの注意は[管理者権限](users.md#管理者権限)を参照してください。
 
 ## 十分条件を編集する
 

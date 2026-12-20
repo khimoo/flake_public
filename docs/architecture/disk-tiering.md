@@ -47,7 +47,7 @@ tmpfiles で作る形は退けた。tmpfiles は `local-fs.target` の後に実�
 ## マウントの起動順序の循環は toplevel のビルドで止める
 
 以前は `@papis` を vault の clone の中にマウントし、path unit から起動していた。そのとき `nofail` のないマウントと path unit の間で起動順序が循環し、systemd がジョブを取り消した起動では GDM が起動しなかった。
-起動順序の循環は NixOS の評価やビルドでは見つからないので、[systemd-ordering.nix](../../props/system/systemd-ordering.nix) が各ホストの `system.checks` に検査を加える。検査はホストのユニットと fstab から作るマウントで `systemd-analyze verify` を実行し、循環があれば失敗する。toplevel のビルドが失敗するので、循環のある構成は switch でも CI のキャッシュ公開でも先へ進まない。
+起動順序の循環は NixOS の評価やビルドでは見つからないので、[systemd-ordering.nix](../../lib/systemd-ordering.nix) が、利用目的によらず各 NixOS ホストの `system.checks` に検査を加える。検査はホストのユニットと fstab から作るマウントで `systemd-analyze verify` を実行し、循環があれば失敗する。toplevel のビルドが失敗するので、循環のある構成は switch でも CI のキャッシュ公開でも先へ進まない。
 `check.sh` の check にしないのは、全ホストのシステム全体をビルドすることになり、毎回の検証が重くなるからだ。
 
 ## データの層のマウントに `nofail` を付けない

@@ -22,4 +22,7 @@ windows_vm_images <= {
     import ./windows_vm_images.nixos.nix
   ```
 }
+windows_start_menu <= {
+  system.wsl.startMenuLaunchers = true
+}
 write_doc_with_windows <= { windows_vm_gui, use_ai_agents }

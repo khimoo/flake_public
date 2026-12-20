@@ -13,8 +13,10 @@
   from = [ ../../props ];
   purposes = [ "personal_pc" ];
   users.pomu = {
-    purposes = [ "programming" ];
-    admin = true;
+    purposes = [
+      "system_administration"
+      "programming"
+    ];
   };
   # hostname、system、modules などが続く
 }
@@ -27,7 +29,7 @@
 1. ホストの `purposes` と、ユーザーごとの `purposes` を、それぞれ `selections` の一項目にする。
 2. 各項目に、使える接頭辞と適用先の対応 `prefixes` を付ける。
 3. 全項目を一度に `(inputs.purposes.lib.forSystem executionSystem).compile { from; selections; }` へ渡す。purposes が要求を具体的なパスに変換してから統合し、重複の除去と矛盾の検出を行う。`executionSystem` はコンパイラを実行する機械の system で、構成対象の system とは別に決まる。
-4. 得られたモジュールを、[hosts/common.nix](../../hosts/common.nix)、ホストの宣言の `modules` と一緒に読み込む。
+4. 得られたモジュールを、`lib/configurations.nix` の組み立ての設定、ホストの宣言の `modules` と一緒に読み込む。
 
 | 接頭辞 | 適用先 | 使える選択 |
 |---|---|---|
@@ -65,9 +67,17 @@ nix eval --raw .#lib.configurationsFor --apply 'f: (f "x86_64-linux").nixosConfi
 
 ## 利用目的とホストのモジュールの分担
 
-利用目的を外しても残すもの、つまり生成済みのハードウェア設定、その機械のカーネルやスワップの調整、会社 PC の[隔離の検査](../../hosts/nixos-work-wsl/isolation.nix)は、ホストの `modules` に置く。全 NixOS ホストに必要な設定（アカウント、locale、Nix の基本設定など）は [hosts/common.nix](../../hosts/common.nix) に置き、条件なしで読み込む。アカウントの有無は、誰かが利用目的を選んだかどうかに左右されない。
+設定は、次の三か所のどれかに置く。
 
-使うかどうかを選べるものは規則にする。機械全体のもの（個人用 PC の土台 `personal_pc`、古い世代の自動削除 `automatic_gc`、内蔵キーボードの配列など）はホストの `purposes` に、特定の人のアカウントかホームに関わるもの（個人フォルダ、常設のリモートビルドなど）はその人の `purposes` に書く。
+| 置き場所 | 置くもの |
+|---|---|
+| `hosts/<ホスト>/default.nix` の値 | 宣言の値（`system`、`state_version`、`users`、パスワードハッシュ、`home_manager` など）と、`purposes` の選択 |
+| `hosts/<ホスト>/hardware.nix` | 機械と platform に固有の設定。生成済みのハードウェア設定、ブートローダー、カーネルやスワップの調整、NixOS-WSL や OCI のモジュール |
+| `lib/configurations.nix` | 構成を組み立てるのに要る設定。ホスト名、アカウントの作成、Home Manager の統合、flake の有効化、起動順序の検査 |
+
+ホストの `modules` は `[ ./hardware.nix ]` とし、会社 PC だけは[隔離の検査](../../hosts/nixos-work-wsl/isolation.nix)も挙げる。この検査は、利用目的を足した結果を調べるものなので、選択で外せる場所に置かない。アカウントの有無は、誰かが利用目的を選んだかどうかに左右されない。
+
+残りの運用と権限は、全ホストで選ぶものでも規則にする。どのホストに何が入り、誰が管理者なのかが、宣言の `purposes` だけで読める。機械全体のもの（`personal_pc`、`japanese_environment`、`maintain_nix_store` など）はホストの `purposes` に、特定の人のアカウントかホームに関わるもの（`system_administration`、個人フォルダ、常設のリモートビルドなど）はその人の `purposes` に書く。代償として、新しいホストでは必要な規則を自分で挙げる。`system_administration` などを選び忘れても、評価は止まらない。
 
 ホストの `modules` は、規則が選ばれたときだけ宣言される option（`local.keyd` など）に値を入れない。入れると、その利用目的を外しただけで評価が止まる。
 

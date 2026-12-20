@@ -10,10 +10,15 @@
 
 ```nix
 users.alice = {
-  purposes = [ "web_procedures" ];
-  admin = true;
+  purposes = [
+    "network_manager_access"
+    "web_procedures"
+  ];
+  initial_hashed_password = "$6$...";
 };
 ```
+
+管理者にする場合は、[権限の規則](#管理者権限)も選びます。
 
 ### ホームを誰が管理するか
 
@@ -25,11 +30,14 @@ users.alice = {
 
 後の2つは、このリポジトリから見ると同じ宣言です。OS アカウントと、`purposes` で選んだシステム側の設定だけが入ります。Niri やランチャーのようにシステム全体の既定値がある機能は、どの場合も使えます。
 
-`nixos-desktop` の `mase` は `home_manager = false` で `personal_folders` を選んでいます。`personal_folders` は、データ用ディスクのフォルダをホームにマウントするシステム側の設定なので、Home Manager がなくても働きます。
+`nixos-desktop` の `mase` は `home_manager = false` で `personal_folders` と `network_manager_access` を選んでいます。`personal_folders` は、データ用ディスクのフォルダをホームにマウントするシステム側の設定なので、Home Manager がなくても働きます。
 
 ```nix
 users.mase = {
-  purposes = [ "personal_folders" ];
+  purposes = [
+    "network_manager_access"
+    "personal_folders"
+  ];
   home_manager = false;
   initial_hashed_password = "$6$...";
 };
@@ -44,13 +52,12 @@ users.mase = {
 | キー | 必須/既定値 | 説明 |
 |---|---|---|
 | `purposes` | 必須 | 利用目的のリスト。何も選ばない場合は `[ ]` |
-| `admin` | `false` | `wheel` グループへの追加および `nixos-rebuild` の NOPASSWD 許可 |
 | `home_manager` | `true` | Home Manager の管理対象とするか |
 | `description` | ユーザー名 | 表示名 |
-| `shell` | `"bash"` | nixpkgs 内のシェルパッケージ名 |
-| `extra_groups` | `[ ]` | 追加するグループのリスト |
 | `initial_hashed_password` | 未指定 | 初回ログイン用パスワードハッシュ |
 | `hashed_password` | 未指定 | rebuild ごとに強制適用されるパスワードハッシュ |
+
+グループと権限の項目はありません。グループに入れるには、`account.extraGroups` を要求する規則を選びます（[書き方](purpose-config.md#十分条件を編集する)）。
 
 パスワードハッシュは `mkpasswd -m sha-512` コマンドで生成できます。`initial_hashed_password` を使用した場合、初回ログイン後に `passwd` コマンドで変更可能です。
 
@@ -90,11 +97,11 @@ home-manager.users.alice.programs.git.settings.user = {
 
 ### 1. 管理者がホストの設定を用意する
 
-ホストの `purposes` に `nix_ld` を加え、NixOS を適用します。すでにほかの選択から `nix_ld` が入っているホストでは不要です。
+ホストの `purposes` に `nix_ld` を加え、NixOS を適用します。すでにほかの選択から `nix_ld` が入っているホストでは不要です。`home-manager` コマンドのために、`home_manager_cli` も選んでおきます。
 
 ```nix
 # hosts/<ホスト>/default.nix の、users の外にある purposes
-purposes = [ "personal_pc" "nix_ld" ];
+purposes = [ "personal_pc" "nix_ld" ]; # ほかの選択は省略
 ```
 
 約束している設定は、ホストの誰でも読めます。
@@ -106,7 +113,7 @@ cat /run/current-system/etc/purposes/requirements.json
 
 ### 2. 自分のリポジトリを作る
 
-`home-manager` コマンドと flake の有効化は、全 NixOS ホスト共通の [hosts/common.nix](../../hosts/common.nix) に含まれます。`~/home-config` に次の3つのファイルを置きます。
+flake は全 NixOS ホストで有効です。`~/home-config` に次の3つのファイルを置きます。
 
 `flake.nix`:
 
@@ -190,10 +197,20 @@ home-manager switch -n --flake . && home-manager switch --flake .
 - NixOS の世代を変えても、適用済みのホームは確かめ直しません。管理者が `nix_ld` を外せば、ホームはそのままで、uv の Python だけが動かなくなることがあります。NixOS を変えた後は `home-manager switch -n --flake .` で確かめます。
 - 比べる相手は `/run/current-system` です。`nixos-rebuild boot` で用意しただけの世代は、再起動するまで対象になりません。
 
-## 管理者権限（admin）
+## 管理者権限
 
-`admin = true` を設定すると、該当ユーザーに `wheel` グループ権限が付与され、`/run/current-system/sw/bin/nixos-rebuild` の実行時にパスワード入力が不要（NOPASSWD）になります。セキュリティ上の理由から、管理者として信頼できるユーザーにのみ付与してください。
+管理者の権限は、その人の `purposes` で選びます。何も選ばなければ、一般のアカウントになります。
 
-```sh
-sudo nixos-rebuild switch --flake .#hostname
-```
+| 規則 | 権限 |
+|---|---|
+| `system_administration` | `wheel` グループに入り、`sudo` を使える |
+| `passwordless_rebuild` | `/run/current-system/sw/bin/nixos-rebuild` をパスワードなしの `sudo` で実行できる。`system_administration` を含む |
+
+`passwordless_rebuild` は、実質的に root 権限を渡します（[理由](../architecture/users.md#nixos-rebuild-の-nopasswd)）。管理者として信頼できる人にだけ選びます。
+
+選べるのは、ホストの宣言を編集して NixOS を適用できる管理者です。`home_manager = false` の人が自分の flake で選んでも、権限は増えません。
+
+`purposes` からこれらの規則を外すか、`purposes` を空にすると、次の switch でその権限はなくなります。管理者が一人もいなくなっても、評価は止まりません。外す前に、次のどちらかで戻せることを確かめてください。
+
+- `system_administration` を選んだ別のアカウントでログインし、`sudo` を使える。
+- 起動メニューから前の世代を起動できる。WSL では、Windows から `wsl -u root` で root になれる。

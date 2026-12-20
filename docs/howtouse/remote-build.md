@@ -115,7 +115,7 @@ nixos-rebuild switch --flake .#<ホスト> --build-host desktop-ts --use-substit
 
 ### パスワードを聞かれずに切り替える
 
-ビルドと切り替えの手順を分ければ、パスワードを入力せずに適用できます（`sudo nixos-rebuild` には NOPASSWD が設定されているため）。
+ビルドと切り替えの手順を分ければ、パスワードを入力せずに適用できます（`passwordless_rebuild` を選んだユーザーの `sudo nixos-rebuild` は NOPASSWD のため）。
 ただし、flake の評価が計 2 回実行されます。
 
 ```sh
@@ -142,7 +142,7 @@ nixos-rebuild switch --flake .#nixos-spin713 --target-host pomu@nixos-spin713.lo
 ```
 
 実行すると最初に spin713 の `pomu` の sudo パスワードを聞かれます。
-spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（[hosts/common.nix](../../hosts/common.nix) の `nixos-rebuild` だけ）に入らないためです。
+spin713 で実行されるアクティベートのコマンドは、NOPASSWD の対象（`passwordless_rebuild` が許す `nixos-rebuild` だけ）に入らないためです。
 
 `nixos-spin713.local` は Avahi（mDNS）で解決するので、両方のマシンが同じ LAN にいるときだけ使えます。
 
@@ -163,6 +163,6 @@ spin713 で実行されるアクティベートのコマンドは、NOPASSWD の
 任せる側は、引き受ける側で `serve_builds` が有効なユーザーとして接続します。
 
 同時に実行するジョブの数は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は CPU のスレッド数）で決まります。任せる側の `maxJobs`（32）は割り振りの目安で、上限は引き受ける側がかけます。
-[hosts/common.nix](../../hosts/common.nix) が `nix.daemonCPUSchedPolicy = "idle"` を設定しているので、引き受けたビルドは、作業中は CPU を作業に譲り、作業していないときだけ全スレッドを使います。
+ホストの利用目的 `low_priority_nix` が `nix.daemonCPUSchedPolicy = "idle"` を設定するので、引き受けたビルドは、作業中は CPU を作業に譲り、作業していないときだけ全スレッドを使います。
 
 任せる側が送るビルドの種類（`supportedFeatures`）のうち、`kvm` と `nixos-test` は引き受ける側が `serve_kvm_builds` も持つときだけ含まれます。KVM の有無は評価では確かめないので、`serve_kvm_builds` は `/dev/kvm` のあるホストでだけ選んでください。

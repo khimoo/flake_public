@@ -15,13 +15,8 @@
   oci.efi = true;
   boot.loader.grub.configurationLimit = lib.mkForce 5;
 
-  # パスワードを持たない管理者が id_lan でログインして sudo や --target-host switch を行えるようにする
-  # （nixos-gce と同じ。nixpkgs のモジュールだけでは sudo がパスワードを求め、信頼されるのは root だけ）。
-  security.sudo.wheelNeedsPassword = false;
-  nix.settings.trusted-users = [ "@wheel" ];
+  # 公開 IP を持つので、利用目的の選び方によらずファイアウォールを有効に保つ。公開 IP の ssh は OCI のセキュリティリストで閉じる。
   networking.firewall.enable = true;
-  # 公開 IP の ssh は OCI のセキュリティリストで閉じる。tailnet の直接接続のために UDP 41641 は開ける。
-  networking.firewall.allowedUDPPorts = [ 41641 ];
 
   # nixos-anywhere --flake .#nixos-oci が kexec 後に実行するディスク初期化スクリプト。
   # A1 のブートボリュームは準仮想化（virtio-scsi）の /dev/sda に出る。

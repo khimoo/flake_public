@@ -190,6 +190,28 @@ let
       );
     };
 
+  # What a host declaration means without any purpose: its name, its accounts and a Nix that reads this flake.
+  hostModule = host: {
+    networking.hostName = host.hostname;
+    system.stateVersion = host.state_version;
+    nix.settings.experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    users.users = lib.listToAttrs (
+      map (
+        account:
+        lib.nameValuePair account.name {
+          isNormalUser = true;
+          description = account.description or account.name;
+          initialPassword = account.initial_password or null;
+          initialHashedPassword = account.initial_hashed_password or null;
+          hashedPassword = account.hashed_password or null;
+        }
+      ) host.users
+    );
+  };
+
   standaloneHome =
     {
       system,
@@ -280,10 +302,14 @@ rec {
           system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
           environment.etc.${publicFile}.text = builtins.toJSON plan.public;
         }
+        (hostModule machines.${hostname})
+        ./systemd-ordering.nix
         home-manager.nixosModules.home-manager
-        ../hosts/common.nix
         {
           home-manager = {
+            backupFileExtension = "bak";
+            useGlobalPkgs = true;
+            useUserPackages = true;
             extraSpecialArgs = plan.args;
             users = plan.homes;
           };

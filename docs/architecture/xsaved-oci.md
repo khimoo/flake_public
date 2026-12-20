@@ -110,7 +110,7 @@ aarch64 の評価とビルド:
 desktop から `--target-host oci-ts` で送る方法は、初回と急ぐときに使う。送るだけの運用は、desktop を起動しない間は更新が止まるので採らない。
 再起動は自動にしない。カーネルの更新後は、月に 1 回を目安に手で再起動する。
 
-`hosts/nixos-oci/hardware.nix` は nixpkgs の `virtualisation/oci-common.nix` と `oci-options.nix` を読み込み、`oci.efi = true` にする。nixos-gce と同じく `security.sudo.wheelNeedsPassword = false` と `nix.settings.trusted-users = ["@wheel"]` も書く。nixpkgs のモジュールだけでは sudo がパスワードを求め、信頼されるのは root だけなので（レビューで実測）、`sudo tailscale up` と `--target-host` が通らない。ディスクの初期化スクリプトは nixos-gce の `diskoScript` を共通のファイルに切り出し、候補のデバイスだけをホストごとに渡す。
+`hosts/nixos-oci/hardware.nix` は nixpkgs の `virtualisation/oci-common.nix` と `oci-options.nix` を読み込み、`oci.efi = true` にする。パスワード不要の `sudo`（`security.sudo.wheelNeedsPassword = false`）と `nix.settings.trusted-users = ["@wheel"]` は、権限の選択として [passwordless_administration](../../props/network/administration.dsl) に分離し、`hosts/nixos-oci/default.nix` から選ぶ。nixpkgs のモジュールだけでは sudo がパスワードを求め、信頼されるのは root だけなので（レビューで実測）、`sudo tailscale up` と `--target-host` が通らない。ディスクの初期化スクリプトは nixos-gce の `diskoScript` を共通のファイルに切り出し、候補のデバイスだけをホストごとに渡す。
 
 ブートボリュームは 200 GB を 1 本にする。データ用を分けると、インスタンスを作り直すときに付け替えられるが、`tweets/` は desktop に、DB は Drive にもあるので、ボリュームを 2 本管理する手間に見合わない。
 

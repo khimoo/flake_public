@@ -16,7 +16,7 @@
 {
   programs.niri.package = inputs.niri.packages.${pkgs.stdenv.hostPlatform.system}.default;
   # 起動直後のエージェントは空なので、ssh が鍵を初めて使ったときにエージェントへ入れる。
-  # sudo は SSH_AUTH_SOCK を引き継ぐ（hosts/common.nix）ので、root の ssh もこの鍵を使える。
+  # sudo_ssh_agent を選ぶと sudo が SSH_AUTH_SOCK を引き継ぐので、root の ssh もこの鍵を使える。
   # ほかのモジュールの Host ブロックの後ろに連結されても全ホストに効くよう、Host * に書く。
   programs.ssh.extraConfig = ''
     Host *

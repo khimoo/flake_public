@@ -1,11 +1,10 @@
 {
   from = [ ../../props ];
-  modules = [ ./configuration.nix ];
+  modules = [ ./hardware.nix ];
   hostname = "nixos-desktop";
   system = "x86_64-linux";
   kind = "nixos";
   state_version = "25.05";
-  timezone = "Asia/Tokyo";
   # データ用ディスクの @backup をマウントする場所。minecraft_repo と quaderno_archive は、この下の相対パス。
   backup_dir = "/mnt/backup";
   data_device = "/dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18";
@@ -40,7 +39,13 @@
   };
   purposes = [
     "personal_pc"
-    "automatic_gc"
+    "japanese_environment"
+    "maintain_nix_store"
+    "low_priority_nix"
+    "sudo_ssh_agent"
+    "home_manager_cli"
+    "allow_unfree"
+    "clean_tmp_on_boot"
     "cpu_boost"
     "mouse_turbo"
     "emulate_aarch64"
@@ -48,6 +53,10 @@
   users = {
     pomu = {
       purposes = [
+        # 権限
+        "system_administration"
+        "passwordless_rebuild"
+        "network_manager_access"
         # このマシンの土台
         "personal_desktop"
         "personal_folders"
@@ -100,7 +109,6 @@
         # ユーザーの個人のファイルと秘密
         "personal_files"
       ];
-      admin = true;
       # pomu が動かす xsaved の取得と計算（collect_xsaved）の値。DB は serve_xsaved のホストにある。
       xsaved = {
         # X にログインしているのは Zen ブラウザのプロファイル（Firefox 系なので gallery-dl の firefox で読める）。
@@ -111,8 +119,10 @@
       };
     };
     mase = {
-      purposes = [ "personal_folders" ];
-      admin = false;
+      purposes = [
+        "network_manager_access"
+        "personal_folders"
+      ];
       home_manager = false;
       initial_hashed_password = "$6$jQHubQo9MXPX15.x$LSWMJBiOQT75T/HOeMyKlFmWZjl.wTi7CA.m02uFPPJqssvKCMq1..6fGYdjm7HMJhhBAIl1Vbpkuq92gaVbH/";
     };

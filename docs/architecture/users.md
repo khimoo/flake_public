@@ -1,17 +1,17 @@
 # ユーザー管理の設計
 
 使い方: [ユーザー管理](../howtouse/users.md)
-実装: [hosts/common.nix](../../hosts/common.nix) / [factory](../../lib/configurations.nix)
+実装: [factory](../../lib/configurations.nix)
 
 ## ユーザーと権限の導出
 
-`hosts/<ホスト>/default.nix` の `users` から、[hosts/common.nix](../../hosts/common.nix) が OS アカウントと sudo を、factory が Home Manager の管理対象を作る。同じ人の一覧を手で合わせずに済む。common.nix は利用目的によらず全 NixOS ホストに入るので、誰の `purposes` を変えても、ほかの人のアカウントは消えない。
+`hosts/<ホスト>/default.nix` の `users` から、factory が OS アカウントと Home Manager の管理対象を作る。同じ人の一覧を手で合わせずに済む。アカウントは利用目的によらず作るので、誰の `purposes` を変えても、アカウントは消えない。
 
-全ユーザーに networkmanager グループを付与する。`admin = true` は wheel と nixos-rebuild の NOPASSWD を設定する。audio は `music_production` が利用目的 `make_music` を選んだユーザーに、libvirtd は `windows_vm` が有効なユーザーに付与する。
+権限はアカウントの項目ではなく、その人の `purposes` で選ぶ。`system_administration` が wheel を、`passwordless_rebuild` が nixos-rebuild の NOPASSWD を、`network_manager_access` が networkmanager グループを付与する。今は全アカウントが `network_manager_access` を選んでいる。audio は `music_production` が利用目的 `make_music` を選んだユーザーに、libvirtd は `windows_vm` が有効なユーザーに付与する。
 
 ## nixos-rebuild の NOPASSWD
 
-更新中に sudo の認証期限が切れても適用を続けられるよう、管理者は `/run/current-system/sw/bin/nixos-rebuild` をパスワードなしで実行できる。
+更新中に sudo の認証期限が切れても適用を続けられるよう、`passwordless_rebuild` を選んだ管理者は `/run/current-system/sw/bin/nixos-rebuild` をパスワードなしで実行できる。
 
 ユーザーが指定する flake には root で動く activation を含められるため、この権限は実質的に root 権限を委ねる。コマンド名の限定を安全境界とみなさず、既に管理者として信頼するユーザーだけに付与する。
 
@@ -27,4 +27,4 @@
 
 一つのホームを二つの Home Manager が管理すると、互いのリンクを消し合う。本人の flake の activation は、今の NixOS に同じユーザーの `home-manager-<ユーザー名>.service` があれば、ホームを変える前に止まる。逆に、本人が管理しているホームを後から NixOS 側の管理に加えたことは検出しない。管理者が本人と決める。
 
-本人の要求が管理者の構成に入る経路は作らない。ホームの側は、ホストが公開した約束を読んで比べるだけで、足りない設定を要求として送らない。システムの設定を増やせるのは、このリポジトリを適用できる管理者だけである。約束の範囲は[利用目的から設定を決める仕組み](purpose-config.md#ホームだけの構成と-nixos-の約束)を参照。
+本人の要求が管理者の構成に入る経路は作らない。ホームの側は、ホストが公開した約束を読んで比べるだけで、足りない設定を要求として送らない。システムの設定を増やせるのは、このリポジトリを適用できる管理者だけである。権限の規則も同じで、働くのは管理者がホストの宣言でその人に選んだときだけである。本人が自分の flake で `system_administration` を選んでも、OS アカウントには何も入らず、ホームの適用が止まる。約束の範囲は[利用目的から設定を決める仕組み](purpose-config.md#ホームだけの構成と-nixos-の約束)を参照。

@@ -1,3 +1,6 @@
+alsa_tools <= {
+  pkgs.alsa-utils in system.environment.systemPackages
+}
 call_audio <= {
   system.unsafe ```nix
     import ./call_audio.nixos.nix

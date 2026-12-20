@@ -84,10 +84,10 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 | 配置 | 責務 |
 |---|---|
 | `flake.nix` | 構成・パッケージ・検証の入口 |
-| [hosts/](hosts/) | ホストごとの `default.nix`（ホストとユーザーの利用目的、ホスト固有の値）と、利用目的によらず入る NixOS 設定。全 NixOS ホストに共通の設定は [common.nix](hosts/common.nix) |
+| [hosts/](hosts/) | ホストごとの `default.nix`（ホストとユーザーの利用目的、ホスト固有の値）と、機械と platform の設定 `hardware.nix` |
 | [hosts/owner.nix](hosts/owner.nix) | Git identity、エージェント設定、秘密の配置先など、リポジトリの持ち主の値 |
 | [props/](props/) | 機能ごとのディレクトリ。十分条件を書く DSL ファイル、規則が import する入口の Nix ファイル、入口が読むスクリプト・設定ファイル・パッケージ定義、その機能だけのテスト（`tests/`） |
-| [lib/](lib/) | ホストの宣言を purposes の `selections` に変換する処理、ホストとホームの組み立て、ほかの flake から使う `homeConfiguration` |
+| [lib/](lib/) | ホストの宣言を purposes の `selections` に変換する処理、ホストとホームの組み立て、アカウントの作成、ほかの flake から使う `homeConfiguration` |
 | [projects/](projects/) | 単独で使える自作ソフトウェア。プロジェクトごとのディレクトリに実装、使い方、テストを置く |
 | [overlays/](overlays/) | nixpkgs のパッケージの差し替えと互換性パッチ |
 | [tests/](tests/) | 一つの機能に属さない検査（ユーザーの分離、DSL とモジュールの境界、文書、プロジェクトの組み合わせ）と、テストの共通部分 |
@@ -124,7 +124,7 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
 
 ## 新しいホストを追加する
 
-1. `hosts/my-new-host/hardware.nix` に対象機の生成済みハードウェア設定を置く。
+1. `hosts/my-new-host/hardware.nix` に、対象機の生成済みハードウェア設定とブートローダーの設定を置く。
 2. `hosts/my-new-host/default.nix` に構成の値、ホストの Nix モジュール、ホストとユーザーの利用目的を、通常の attribute set で書く:
 
    ```nix
@@ -135,20 +135,28 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
      system = "x86_64-linux";
      kind = "nixos";
      state_version = "26.05";
-     timezone = "Asia/Tokyo";
      purposes = [
-       "systemd_boot"
+       "japanese_environment"
+       "maintain_nix_store"
+       "low_priority_nix"
+       "home_manager_cli"
+       "allow_unfree"
        "network_manager"
-       "automatic_gc"
      ];
      users.alice = {
-       purposes = [ "web_procedures" ];
-       admin = true;
+       purposes = [
+         "system_administration"
+         "passwordless_rebuild"
+         "network_manager_access"
+         "web_procedures"
+       ];
+       # mkpasswd -m sha-512 で作る。パスワードも鍵もないと、誰もログインできない。
+       initial_hashed_password = "$6$...";
      };
    }
    ```
 
-`modules` には、利用目的によらず入る設定を通常の NixOS モジュールで書きます。アカウント、locale、Nix の基本設定は [hosts/common.nix](hosts/common.nix) が全 NixOS ホストに入れるので、選ぶ必要はありません。古い世代の自動削除は `automatic_gc` で選びます。個人用 PC では、ホストの `purposes` の `systemd_boot` と `network_manager` の代わりに `personal_pc` を選ぶと、音声や印刷などシステム側の土台が入ります。ホームに入るデスクトップや日本語入力の設定は、使う人の `purposes` で選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
+`modules` には `hardware.nix` だけを挙げます（会社 PC は `isolation.nix` も）。ホスト名、アカウント、flake の有効化は [lib/configurations.nix](lib/configurations.nix) が全 NixOS ホストに入れます。時刻帯と言語、Nix store の手入れ、管理者の権限は自動では入らないので、上の例のように選びます（[共通の規則](docs/howtouse/purpose-config.md#運用と権限の規則)）。個人用 PC では、ホストの `purposes` の `network_manager` の代わりに `personal_pc` を選ぶと、音声や印刷などシステム側の土台が入ります。ホームに入るデスクトップや日本語入力の設定は、使う人の `purposes` で選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
 Home Manager だけで管理するホストは `kind = "home"` にします。ユーザーは一人だけ書き、`modules` は Home Manager のモジュールになります。`home-manager switch --flake .#<構成名>` で適用します。`system.` と `account.` の要求は入らず、[ホストが公開した約束](docs/architecture/purpose-config.md#ホームだけの構成と-nixos-の約束)に含まれるかを適用時に確かめます。`system.unsafe` か `account.unsafe` を必要とする規則を選ぶと評価が止まります。
 
