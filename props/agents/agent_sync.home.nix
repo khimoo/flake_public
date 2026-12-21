@@ -3,17 +3,16 @@
   lib,
   pkgs,
   owner,
-  user,
   ...
 }:
 let
-  agent_links = import ./agent_links.nix { inherit lib owner user; };
+  agent_links = import ./agent_links.nix { inherit lib owner; home = config.home.homeDirectory; };
   agent_sync = import ./agent_sync.nix { };
 in
 let
   inherit (agent_links) root;
-  claude_skills = "${user.home}/${agent_sync.claude_skills}";
-  launcher_dir = "${user.home}/.local/share/agent-launchers/bin";
+  claude_skills = "${config.home.homeDirectory}/${agent_sync.claude_skills}";
+  launcher_dir = "${config.home.homeDirectory}/.local/share/agent-launchers/bin";
   sync = pkgs.writeShellApplication {
     name = "agent-sync";
     runtimeInputs = [
@@ -23,10 +22,10 @@ let
     ];
     runtimeEnv = {
       inherit root launcher_dir;
-      state_dir = "${user.home}/.local/state/agent-sync";
-      codex_dir = "${user.home}/.codex";
-      settings_file = "${user.home}/.claude/settings.json";
-      home_dir = user.home;
+      state_dir = "${config.home.homeDirectory}/.local/state/agent-sync";
+      codex_dir = "${config.home.homeDirectory}/.codex";
+      settings_file = "${config.home.homeDirectory}/.claude/settings.json";
+      home_dir = config.home.homeDirectory;
       claude_skills_dir = claude_skills;
       claude_bin = lib.getExe' pkgs.claude-code "claude";
       codex_bin = lib.getExe' pkgs.codex "codex";

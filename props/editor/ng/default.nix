@@ -48,15 +48,19 @@ stdenv.mkDerivation (finalAttrs: {
 
   # ELF の直接依存だけをパッチし、SDL3 の .note.dlopen を必須依存として扱わない。
   # 表示サーバ用ライブラリはラッパーから実行時に渡す。
+  # SDL3 は既定で org.freedesktop.ScreenSaver.Inhibit を呼び出して画面消灯とロックを抑止するため、
+  # 既定でスクリーンセーバーを許可する（オーバーレイ常駐の draft でも自動消灯を妨げない）。
   postFixup = ''
     patchelf \
       --set-interpreter "$(cat "$NIX_CC/nix-support/dynamic-linker")" \
       --set-rpath "${lib.makeLibraryPath [ freetype fontconfig ]}" \
       "$out/bin/ng"
-    wrapProgram "$out/bin/ng" --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [
-      libX11 libXext libXrandr libXcursor libXfixes libXi libXScrnSaver libXtst
-      libxkbcommon wayland libdecor libGL dbus udev
-    ]}"
+    wrapProgram "$out/bin/ng" \
+      --set-default SDL_VIDEO_ALLOW_SCREENSAVER 1 \
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [
+        libX11 libXext libXrandr libXcursor libXfixes libXi libXScrnSaver libXtst
+        libxkbcommon wayland libdecor libGL dbus udev
+      ]}"
   '';
 
   meta = {

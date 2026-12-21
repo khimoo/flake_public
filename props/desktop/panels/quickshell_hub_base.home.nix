@@ -6,7 +6,6 @@
 {
   config,
   lib,
-  user,
   ...
 }:
 let
@@ -16,7 +15,7 @@ in
 {
   # 既定は Nix store、Dev モード ON 時だけ checkout を指す（docs/howtouse/dotfiles-mode.md）。
   xdg.configFile."quickshell/hub".source =
-    config.lib.file.mkOutOfStoreSymlink "${user.home}/${dotfiles_mode.links_rel}/quickshell";
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/${dotfiles_mode.links_rel}/quickshell";
   # 画面共有（Zoom / Discord / OBS）中に通知ポップアップが映り込むのを防ぐ。
   local.niri_config.quickshell_hub_base = [
     {

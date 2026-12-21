@@ -1,15 +1,16 @@
 # 目的: 自分用サーバとして xsaved の DB と検索を公開する。PostgreSQL を動かし、tailnet の門番の後ろに検索の Web UI を置く
 # （サーバの側。docs/howtouse/xsaved.md）。取得と計算は collect_xsaved を選んだホストが ssh 越しに行い、
 # このホストの xsaved は DB を読むサブコマンドだけを実行する。
+database: web_port: ml_extra:
 {
+  config,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
-  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
-  serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs user; };
+  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs database web_port ml_extra; home = config.home.homeDirectory; };
+  serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs database web_port ml_extra; home = config.home.homeDirectory; };
 in
 {
   imports = [ ./nixos-only.nix ];

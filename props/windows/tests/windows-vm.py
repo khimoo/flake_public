@@ -209,7 +209,7 @@ class WindowsVm(unittest.TestCase):
         self.assertIn("Windows を起動しています", self.log("notify.log"))
         args = self.log("freerdp.args").split("\n")
         self.assertEqual(args[0], "/v:127.0.0.1")
-        for flag in ["/sec:tls", "/dynamic-resolution", "/network:lan", "+clipboard", "/cert:tofu"]:
+        for flag in ["/sec:tls", "/dynamic-resolution", "/network:lan", "+clipboard", "+sdl-allow-screensaver", "/cert:tofu"]:
             self.assertIn(flag, args)
         # Windows ごと止まったので、止め忘れの通知は出さない。
         self.assertNotIn("--action=", self.log("notify.log"))

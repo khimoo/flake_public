@@ -1,12 +1,13 @@
 # 目的: xsaved の検索の Web UI を常駐させ、初回の起動待ちをなくす（専用サーバ向け）。
+database: web_port: ml_extra:
 {
+  config,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
-  serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs user; };
+  serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs database web_port ml_extra; home = config.home.homeDirectory; };
   failure_notify = import ../system/failure_notify.nix { };
   port = serve_xsaved.web_port;
   cli_exe = "${serve_xsaved.cli}/bin/xsaved";

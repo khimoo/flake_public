@@ -5,12 +5,11 @@
   config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
-  checkout = import ./checkout.nix { inherit user; };
-  state_dir = "${user.home}/.local/state/dotfiles-mode";
+  checkout = import ./checkout.nix { home = config.home.homeDirectory; };
+  state_dir = "${config.home.homeDirectory}/.local/state/dotfiles-mode";
   isRelative = path: !lib.hasPrefix "/" path && !builtins.elem ".." (lib.splitString "/" path);
   isAbsolute = path: lib.hasPrefix "/" path && !builtins.elem ".." (lib.splitString "/" path);
   targets = lib.concatLists (builtins.attrValues config.local.dotfiles_mode);

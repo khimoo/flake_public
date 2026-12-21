@@ -2,13 +2,12 @@
   config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
-  checkout = import ../editor/checkout.nix { inherit user; };
+  checkout = import ../editor/checkout.nix { home = config.home.homeDirectory; };
   declared = lib.concatLists (builtins.attrValues config.local.private_repos);
-  inHome = path: lib.hasPrefix "${user.home}/" path && !builtins.elem ".." (lib.splitString "/" path);
+  inHome = path: lib.hasPrefix "${config.home.homeDirectory}/" path && !builtins.elem ".." (lib.splitString "/" path);
   repos =
     if !builtins.all (repo: inHome repo.dest) declared then
       throw "private_repos: mutable checkouts must belong to this user's home directory"
@@ -16,7 +15,7 @@ let
       throw "private_repos: duplicate clone destination"
     else
       declared;
-  key = "${user.home}/.ssh/id_github";
+  key = "${config.home.homeDirectory}/.ssh/id_github";
   ssh = "${lib.getExe' pkgs.openssh "ssh"} -i ${key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new";
   clone = pkgs.writeShellApplication {
     name = "clone-repos";

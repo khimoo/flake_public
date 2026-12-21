@@ -7,7 +7,6 @@
 {
   config,
   lib,
-  user,
   ...
 }:
 let
@@ -61,7 +60,7 @@ in
       programs.neovim.extraLuaPackages =
         ps: map (name: ps.${name}) (lib.unique (lib.concatMap (v: v.lua_packages or [ ]) values));
       # 既定は Nix store、Dev モード ON 時だけ checkout を指す（docs/howtouse/dotfiles-mode.md）。
-      xdg.configFile.nvim.source = config.lib.file.mkOutOfStoreSymlink "${user.home}/${dotfiles_mode.links_rel}/nvim";
+      xdg.configFile.nvim.source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/${dotfiles_mode.links_rel}/nvim";
       xdg.dataFile."nvim/nix/features.lua".text = "return ${
         lib.generators.toLua { } {
           features = lib.sort lib.lessThan features;

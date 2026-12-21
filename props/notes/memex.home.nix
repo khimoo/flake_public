@@ -6,19 +6,18 @@
   lib,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
-  private_repos = import ../personal/private_repos.nix { inherit user; };
+  private_repos = import ../personal/private_repos.nix { home = config.home.homeDirectory; };
   _VAULT_URL = "git@github.com:khimoo/memex.git";
   _SKELETON_URL = "git@github.com:khimoo/memex-nix.git";
   _skeleton_checkout =
-    { user }:
-    user.home + "/sagyo/memex-nix";
+    { home }:
+    home + "/sagyo/memex-nix";
   dotfiles_mode = import ../editor/dotfiles_mode.nix { };
   inherit (config.local.memex) sync obsidian;
-  root = user.home + "/sagyo/memex";
+  root = config.home.homeDirectory + "/sagyo/memex";
 in
 {
   # 同期（memex_sync）と Obsidian（obsidian）は、それぞれの機能が true にする。
@@ -35,7 +34,7 @@ in
   imports = [ inputs.memex-nix.homeModules.memex ];
   config = {
     services.memex.vaultDir = root;
-    services.memex.skeletonLinkSource = ((user.home + "/") + dotfiles_mode.links_rel) + "/memex";
+    services.memex.skeletonLinkSource = ((config.home.homeDirectory + "/") + dotfiles_mode.links_rel) + "/memex";
     services.memex.sync.enable = sync;
     services.memex.sync.autoSync = sync;
     services.memex.obsidian.enable = obsidian;
@@ -44,18 +43,18 @@ in
         name = "memex";
         label = "Memex";
         store = pkgs.memex-vault-skeleton;
-        checkout_root = _skeleton_checkout { user = user; };
+        checkout_root = _skeleton_checkout { home = config.home.homeDirectory; };
         checkout_rel = "skeleton";
       }
     ];
     local.private_repos.memex = [
       {
         url = _VAULT_URL;
-        dest = user.home + "/sagyo/memex";
+        dest = config.home.homeDirectory + "/sagyo/memex";
       }
       {
         url = _SKELETON_URL;
-        dest = _skeleton_checkout { user = user; };
+        dest = _skeleton_checkout { home = config.home.homeDirectory; };
       }
     ];
     local.secrets.memex = [

@@ -1,11 +1,10 @@
 {
   config,
   lib,
-  user,
   ...
 }:
 let
-  checkout = import ../editor/checkout.nix { inherit user; };
+  checkout = import ../editor/checkout.nix { home = config.home.homeDirectory; };
 in
 {
   # 新規文書の既定テンプレート。checkout への symlink なので、GUI の「デフォルトテンプレートとして

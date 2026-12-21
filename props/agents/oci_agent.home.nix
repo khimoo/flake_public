@@ -4,18 +4,15 @@
 {
   config,
   pkgs,
-  user,
   ...
 }:
 let
-  _dir =
-    { user }:
-    user.home + "/.config/oci-agent";
+  dir = config.home.homeDirectory + "/.config/oci-agent";
   app = pkgs.writeShellApplication {
     name = "oci-agent";
     runtimeInputs = [ pkgs.oci-cli ];
     runtimeEnv = {
-      OCI_CLI_CONFIG_FILE = _dir { user = user; } + "/config";
+      OCI_CLI_CONFIG_FILE = dir + "/config";
       OCI_CLI_PROFILE = "DEFAULT";
       SUPPRESS_LABEL_WARNING = "True";
     };
@@ -29,12 +26,12 @@ in
   local.secrets.oci_agent = [
     {
       secret = "oci_hermes_agent_api_key";
-      path = _dir { user = user; } + "/key.pem";
+      path = dir + "/key.pem";
       mode = "600";
     }
     {
       secret = "oci_hermes_agent_config";
-      path = _dir { user = user; } + "/config";
+      path = dir + "/config";
       mode = "600";
     }
   ];

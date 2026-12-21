@@ -4,7 +4,10 @@
 {
   inputs,
   pkgs,
-  user,
+  home,
+  database ? null,
+  web_port ? null,
+  ml_extra ? "ml",
 }:
 let
   databaseName =
@@ -13,20 +16,17 @@ let
       throw "xsaved: invalid database identifier"
     else
       value;
-  defaultPort = 8765;
-  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
-in
-let
-  inherit (xsaved_base) values;
-  port = values.web_port or defaultPort;
-  database = databaseName (values.database or xsaved_base.default_database);
-  env = pkgs.callPackage ./xsaved-env (xsaved_base.env_args // { inherit database; });
+  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs home database web_port ml_extra; };
+  port = xsaved_base.web_port;
+  validatedDatabase = databaseName xsaved_base.database;
+  env = pkgs.callPackage ./xsaved-env (xsaved_base.env_args // { database = validatedDatabase; });
 in
 if !builtins.isInt port || port < 1 || port > 65535 then
   throw "xsaved: invalid web port"
 else
   {
-    inherit database env;
+    database = validatedDatabase;
+    inherit env;
     web_port = port;
     cli = pkgs.writeShellApplication {
       name = "xsaved";

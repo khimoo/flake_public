@@ -8,5 +8,5 @@ in
   inherit identity_file short;
   lan = host: short host;
   tailnet = host: "${short host}-ts";
-  key_path = user: "${user.home}/${identity_file}";
+  key_path = home: "${home}/${identity_file}";
 }

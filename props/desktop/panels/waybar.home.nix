@@ -2,11 +2,10 @@
 {
   config,
   lib,
-  user,
   ...
 }:
 let
-  checkout = import ../../editor/checkout.nix { inherit user; };
+  checkout = import ../../editor/checkout.nix { home = config.home.homeDirectory; };
 in
 {
   xdg.configFile."waybar/config.jsonc".source = config.lib.file.mkOutOfStoreSymlink (

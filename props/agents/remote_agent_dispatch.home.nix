@@ -1,15 +1,15 @@
 # 手段: 外部の作業環境（Web 版 Gemini の Tasks VM 等）から、Tailscale Funnel（HTTPS）＋1 時間失効 HMAC トークン経由で、
 # コマンド実行（--detach 含む）とファイル読み書きを行う薄い HTTP 窓口（127.0.0.1:8785）と、課金枠確認コマンド agent-quota を導入する。
 {
+  config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
   env = {
-    REMOTE_AGENT_REPO_ROOT = user.home + "/sagyo";
-    REMOTE_AGENT_STATE_DIR = user.home + "/.local/state/remote-agent-dispatch";
+    REMOTE_AGENT_REPO_ROOT = config.home.homeDirectory + "/sagyo";
+    REMOTE_AGENT_STATE_DIR = config.home.homeDirectory + "/.local/state/remote-agent-dispatch";
     REMOTE_AGENT_TAILSCALE_BIN = lib.getExe' pkgs.tailscale "tailscale";
     REMOTE_AGENT_LISTEN = "127.0.0.1:8785";
   };

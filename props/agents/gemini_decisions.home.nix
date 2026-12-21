@@ -4,7 +4,6 @@
   config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
@@ -12,7 +11,7 @@ let
     name = "gemini-decide";
     runtimeInputs = [ pkgs.python3 ];
     runtimeEnv = {
-      GEMINI_DECISIONS_DEFAULT_KEY_FILE = user.home + "/.config/gemini/api-key";
+      GEMINI_DECISIONS_DEFAULT_KEY_FILE = config.home.homeDirectory + "/.config/gemini/api-key";
     };
     text = (
       lib.concatStrings [

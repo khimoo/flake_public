@@ -1,15 +1,15 @@
 {
   lib,
   pkgs,
+  config,
   host,
-  user,
   ...
 }:
 let
   failure_notify = import ../system/failure_notify.nix { };
   backup_storage = import ../system/backup_storage.nix { inherit lib host; };
   env = {
-    MC_INSTANCES = user.home + "/.local/share/PrismLauncher/instances";
+    MC_INSTANCES = config.home.homeDirectory + "/.local/share/PrismLauncher/instances";
     MC_REPO = backup_storage.path host.minecraft_repo;
     MC_STORAGE_DIR = backup_storage.root;
     MC_STORAGE_DEVICE = host.data_device;
@@ -51,7 +51,7 @@ let
       pkgs.gawk
     ];
     runtimeEnv = {
-      MC_PRISM_CFG = user.home + "/.local/share/PrismLauncher/prismlauncher.cfg";
+      MC_PRISM_CFG = config.home.homeDirectory + "/.local/share/PrismLauncher/prismlauncher.cfg";
     };
     text = builtins.readFile ./minecraft-setup-hooks.sh;
   };

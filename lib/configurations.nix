@@ -178,10 +178,13 @@ let
       homes = lib.listToAttrs (
         map (
           user:
-          lib.nameValuePair user.name {
-            _module.args.user = user;
-            home.stateVersion = lib.mkDefault hosts.${name}.state_version;
-          }
+          lib.nameValuePair user.name (
+            {
+              _module.args.user = user;
+              home.stateVersion = lib.mkDefault hosts.${name}.state_version;
+            }
+            // lib.optionalAttrs (user ? ssh_keys) { local.personalFiles.sshKeys = user.ssh_keys; }
+          )
         ) (builtins.filter managed users)
       );
     };
@@ -249,6 +252,7 @@ let
           '';
         })
       ]
+      ++ lib.optional (user ? ssh_keys) { local.personalFiles.sshKeys = user.ssh_keys; }
       ++ modules;
     };
 in

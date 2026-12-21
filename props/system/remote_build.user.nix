@@ -2,12 +2,13 @@
 # 同時に何ジョブ送るか。上限は任せる先のホストが自分の max-jobs でかけるので、ここでは多めに送る。
 name: server: system: features:
 {
+  config,
   lib,
   host,
   ...
 }:
 let
-  user = builtins.head (builtins.filter (u: u.name == name) host.users);
+  home = config.users.users.${name}.home;
   ssh = import ../network/ssh.nix { inherit lib; };
   maxJobs = 32;
 in
@@ -20,7 +21,7 @@ in
       inherit maxJobs;
       supportedFeatures = features;
       # nix-daemon は root で動き、root の ~/.ssh には共有鍵がないので、このユーザーの鍵を絶対パスで渡す。
-      sshKey = ssh.key_path user;
+      sshKey = ssh.key_path home;
     }
   ];
   # --build-host で取り戻す成果物も、自分用サーバから --target-host で送られてくるシステムも、署名がない。

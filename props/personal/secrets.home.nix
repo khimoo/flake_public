@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
@@ -26,7 +25,7 @@ let
     in
     if !lib.hasPrefix "secrets/" item.file || hasParentSegment item.file then
       throw "secrets: encrypted files must live below secrets/"
-    else if !lib.hasPrefix "${user.home}/" item.path || hasParentSegment item.path then
+    else if !lib.hasPrefix "${config.home.homeDirectory}/" item.path || hasParentSegment item.path then
       throw "secrets: secret destinations must live below the user's home"
     else if builtins.length sharing > 1 && builtins.any (other: other.ssh_key) sharing then
       throw "secrets: duplicate SSH key filename"
@@ -72,7 +71,7 @@ let
       fi
     '';
   requireKey = lib.optionalString (items != [ ]) ''
-    age_key=${lib.escapeShellArg "${user.home}/.config/sops/age/keys.txt"}
+    age_key=${lib.escapeShellArg "${config.home.homeDirectory}/.config/sops/age/keys.txt"}
     if [ -z "$dry_run" ] && [ ! -f "$age_key" ]; then
       echo "secrets: age 復号鍵 $age_key が無い。" >&2
       echo "  既存マシンから送る: ( umask 077; ssh <既存機> 'cat ~/.config/sops/age/keys.txt' > $age_key )" >&2
@@ -89,7 +88,7 @@ in
   };
   config.home.activation.secrets = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     (
-      state_file=${lib.escapeShellArg "${user.home}/.local/state/flake-secrets/placed"}
+      state_file=${lib.escapeShellArg "${config.home.homeDirectory}/.local/state/flake-secrets/placed"}
       declared=(${lib.escapeShellArgs (map (item: item.path) items)})
       dry_run=''${DRY_RUN_CMD:-}
       ${requireKey}

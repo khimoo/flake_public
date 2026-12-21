@@ -5,7 +5,6 @@
   config,
   lib,
   host,
-  user,
   ...
 }:
 let
@@ -130,7 +129,7 @@ in
   config = {
     # 既定は Nix store、Dev モード ON 時だけ checkout を指す（docs/howtouse/dotfiles-mode.md）。
     xdg.configFile."niri/config.kdl".source = config.lib.file.mkOutOfStoreSymlink (
-      ((user.home + "/") + dotfiles_mode.links_rel) + "/niri"
+      ((config.home.homeDirectory + "/") + dotfiles_mode.links_rel) + "/niri"
     );
     xdg.configFile."niri/generated.kdl".text = generated {
       inherit xkb;

@@ -5,11 +5,10 @@
   lib,
   pkgs,
   owner,
-  user,
   ...
 }:
 let
-  agent_links = import ./agent_links.nix { inherit lib owner user; };
+  agent_links = import ./agent_links.nix { inherit lib owner; home = config.home.homeDirectory; };
 in
 {
   imports = [ ./pstack-t3-catalog.nix ];

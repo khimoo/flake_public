@@ -5,7 +5,6 @@
   config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
@@ -23,7 +22,7 @@ in
   # ファイル単位の symlink なので、同じ ~/.config/kitty/ に font.conf と kitten を置ける。
   # 既定は Nix store、Dev モード ON 時だけ checkout を指す（docs/howtouse/dotfiles-mode.md）。
   xdg.configFile."kitty/kitty.conf".source = config.lib.file.mkOutOfStoreSymlink (
-    ((user.home + "/") + dotfiles_mode.links_rel) + "/kitty"
+    ((config.home.homeDirectory + "/") + dotfiles_mode.links_rel) + "/kitty"
   );
   # kitty.conf の include が読む。
   xdg.configFile."kitty/font.conf".text = "font_family ${fonts.terminal_font.name}\n";

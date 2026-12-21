@@ -8,7 +8,6 @@
 {
   config,
   lib,
-  user,
   ...
 }:
 let
@@ -18,7 +17,7 @@ in
 {
   # ディレクトリ単位の symlink。既定は Nix store、Dev モード ON 時だけ checkout を指す（wdisplays は一時ファイル→rename で保存する）。
   xdg.configFile.kanshi.source = config.lib.file.mkOutOfStoreSymlink (
-    ((user.home + "/") + dotfiles_mode.links_rel) + "/kanshi"
+    ((config.home.homeDirectory + "/") + dotfiles_mode.links_rel) + "/kanshi"
   );
   dconf.settings = {
     "network/cycles/wdisplays" = {

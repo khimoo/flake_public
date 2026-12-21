@@ -31,6 +31,14 @@ architecture(nixos-oci) = "aarch64-linux"
 architecture(nixos-work-wsl) = "x86_64-linux"
 
 xsaved_database(nixos-oci, pomu) = "xsaved"
+xsaved_web_port(nixos-oci, pomu) = 8765
+xsaved_ml_extra(nixos-oci, pomu) = "ml-cpu"
+xsaved_backup_repository(nixos-oci, pomu) = "rclone:gdrive-xsaved:xsaved-oci-backup"
+xsaved_cookies_from_browser(nixos-desktop, pomu) = "firefox:/home/pomu/.config/zen/default"
+xsaved_data_subvolume(nixos-desktop, pomu) = "@xsaved"
+xsaved_hsa_override(nixos-desktop, pomu) = "10.3.0"
+xsaved_ml_extra(nixos-desktop, pomu) = "ml"
+xsaved_check_mount(nixos-desktop, pomu) = true
 
 build_features(nixos-desktop) = ["benchmark", "big-parallel", "kvm", "nixos-test"]
 

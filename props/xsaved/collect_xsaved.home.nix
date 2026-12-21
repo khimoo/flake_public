@@ -1,12 +1,12 @@
 # 目的: X のいいねとブックマークを取得し、OCR、埋め込み、タグ付けを GPU で計算して、自分用サーバ（serve_xsaved）の DB に書く
 # （取得と計算の側。docs/howtouse/xsaved.md）。DB には ssh が転送した unix ソケットで接続し、DB に書く前に tweets/ を
 # サーバーへ rsync する（docs/architecture/xsaved-oci.md の「書き込む順番で整合を保ち、ホストをまたぐロックを使わない」）。
-serverHost: serverUser: database:
+serverHost: serverUser: database: cookies_from_browser: hsa_override: ml_extra: check_mount:
 {
+  config,
   lib,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
@@ -15,7 +15,7 @@ let
   # ssh -F の設定ファイルで使う接続名。
   server = "xsaved-server";
   gpu_queue = import ../system/gpu_queue.nix { inherit pkgs; };
-  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
+  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs database cookies_from_browser hsa_override ml_extra check_mount; home = config.home.homeDirectory; };
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
   # xsaved は FHS 環境の中で XSAVED_PUBLISH を実行し、そこには /etc/ssh がないので、connect_ssh の Host ブロックが読まれない。
@@ -23,7 +23,7 @@ let
     Host ${server}
       HostName ${serverHost}
       User ${serverUser}
-      IdentityFile ${ssh.key_path user}
+      IdentityFile ${ssh.key_path config.home.homeDirectory}
       IdentitiesOnly yes
       BatchMode yes
       StrictHostKeyChecking accept-new

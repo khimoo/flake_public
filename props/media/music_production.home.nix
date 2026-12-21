@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  user,
   ...
 }:
 let
@@ -43,6 +42,6 @@ in
     pkgs.pavucontrol
   ];
   home.file = lib.genAttrs [ ".lv2" ".vst3" ".clap" ".vst" ".lxvst" ] (link: {
-    source = config.lib.file.mkOutOfStoreSymlink "/etc/profiles/per-user/${user.name}/lib/${lib.removePrefix "." link}";
+    source = config.lib.file.mkOutOfStoreSymlink "/etc/profiles/per-user/${config.home.username}/lib/${lib.removePrefix "." link}";
   });
 }

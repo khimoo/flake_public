@@ -4,7 +4,6 @@
   lib,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
@@ -22,12 +21,12 @@ let
   # Sine のストアに無い mod（mods は「mod の ID: ソース」）を、プロファイルの sine-mods に置いて mods.json に登録する。
   storeLessMods =
     {
-      user,
+      home,
       profile,
       mods,
     }:
     let
-      modsDir = "${user.home}/.config/zen/${profile}/chrome/sine-mods";
+      modsDir = "${home}/.config/zen/${profile}/chrome/sine-mods";
       modsFile = "${modsDir}/mods.json";
       jq = lib.getExe' pkgs.jq "jq";
       register =
@@ -88,7 +87,7 @@ in
   }) browser_common.extensions;
 }
 // storeLessMods {
-  inherit user;
+  home = config.home.homeDirectory;
   profile = "default";
   mods = {
     # Pane（タブの分割と入れ替え）。flake の入力 zen-pane-manager で revision を固定する。

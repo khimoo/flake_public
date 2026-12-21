@@ -41,14 +41,7 @@
   };
   users = {
     pomu = {
-      # pomu が動かす xsaved の取得と計算（collect_xsaved）の値。DB は serve_xsaved のホストにある。
-      xsaved = {
-        # X にログインしているのは Zen ブラウザのプロファイル（Firefox 系なので gallery-dl の firefox で読める）。
-        cookies_from_browser = "firefox:/home/pomu/.config/zen/default";
-        data_subvolume = "@xsaved";
-        hsa_override = "10.3.0";
-        check_mount = true;
-      };
+      # xsaved の取得と計算（collect_xsaved）の値は hosts/purposes.dsl の事実。DB は serve_xsaved のホストにある。
     };
     mase = {
       home_manager = false;

@@ -4,11 +4,10 @@
   lib,
   pkgs,
   owner,
-  user,
   ...
 }:
 let
-  key_path = user.home + "/.config/gh-oneshot/app-key.pem";
+  key_path = config.home.homeDirectory + "/.config/gh-oneshot/app-key.pem";
   app = pkgs.writeShellApplication {
     name = "gh-oneshot-token";
     runtimeInputs = [
@@ -36,7 +35,7 @@ in
   local.secrets.gh_oneshot_token = [
     {
       secret = "gh_oneshot_app_key";
-      path = user.home + "/.config/gh-oneshot/app-key.pem";
+      path = config.home.homeDirectory + "/.config/gh-oneshot/app-key.pem";
       mode = "600";
     }
   ];

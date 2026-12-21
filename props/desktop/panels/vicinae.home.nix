@@ -4,7 +4,6 @@
   lib,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
@@ -73,7 +72,7 @@ let
       }
     ''
   ];
-  settings_path = user.home + "/.config/vicinae/settings.json";
+  settings_path = config.home.homeDirectory + "/.config/vicinae/settings.json";
   ensure_script = pkgs.writeText "ensure-vicinae-import.py" _ENSURE_IMPORT_PY;
 in
 {

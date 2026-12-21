@@ -1,13 +1,13 @@
 {
   pkgs,
+  config,
   host,
-  user,
   ...
 }:
 let
   gpu_queue = import ../system/gpu_queue.nix { inherit pkgs; };
   env = pkgs.callPackage ./mimikopi-env {
-    dataDir = "${user.home}/.local/share/mimikopi";
+    dataDir = "${config.home.homeDirectory}/.local/share/mimikopi";
     hsaOverrideGfxVersion = host.mimikopi_hsa_override or null;
   };
 in

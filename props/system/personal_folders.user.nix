@@ -2,9 +2,9 @@
 # btrfs の subvol= は subvol の根しか指せないので、subvol をホームへ直接マウントする形では、ユーザーを足すたびに
 # subvol を手で作ることになる。
 name:
-{ lib, host, ... }:
+{ config, lib, host, ... }:
 let
-  user = builtins.head (builtins.filter (u: u.name == name) host.users);
+  home = config.users.users.${name}.home;
   root = "/mnt/personal";
   # データ用ディスクの上の名前と、ホームの中のフォルダ。
   folders = [
@@ -59,7 +59,7 @@ in
   };
   fileSystems = builtins.listToAttrs (
     map (folder: {
-      name = "${user.home}/${folder.directory}";
+      name = "${home}/${folder.directory}";
       value = {
         device = "${base}/${folder.name}";
         fsType = "none";

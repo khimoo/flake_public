@@ -116,9 +116,11 @@ connect() {
   esac
   wait_for_rdp
   # NLA は切ってある（Entra ID のアカウントでは通らない）。TLS だけで接続し、資格情報があれば自動でサインインする。
+  # +sdl-allow-screensaver が無いと、SDL3 が org.freedesktop.ScreenSaver.Inhibit を握り続け、
+  # 別ワークスペースに置いていてもホストの画面消灯とロックが止まる。
   # パスワードをコマンドライン（ps から読める）に載せないよう、引数はすべて標準入力から渡す。
   {
-    printf '%s\n' "/v:$ip" /sec:tls /dynamic-resolution /network:lan +clipboard /cert:tofu
+    printf '%s\n' "/v:$ip" /sec:tls /dynamic-resolution /network:lan +clipboard +sdl-allow-screensaver /cert:tofu
     credentials
   } | sdl-freerdp /args-from:stdin || true
   flock -u 9

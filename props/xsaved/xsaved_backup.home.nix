@@ -2,29 +2,27 @@
 # 復元を確かめるコマンドを入れる。restic のパスワードと rclone の設定（秘密）も、このコンポーネントが置く。
 # 秘密は secrets/secrets.yaml と別の暗号文に置き、受信者をサーバーの鍵に絞る。secrets/secrets.yaml にはほかのホストへ
 # ログインする鍵があり、クラウドの VM がそれを読めるようにしないため（docs/architecture/xsaved-oci.md）。
+database: web_port: ml_extra: backup_repository:
 {
   config,
   lib,
   pkgs,
   inputs,
-  user,
   ...
 }:
 let
   _SECRETS_FILE = "secrets/xsaved-backup.yaml";
-  _password_file =
-    { user }:
-    user.home + "/.config/xsaved/restic-password";
-  _rclone_config =
-    { user }:
-    user.home + "/.config/xsaved/rclone.conf";
-  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
-  serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs user; };
+  _password_file = "${config.home.homeDirectory}/.config/xsaved/restic-password";
+  _rclone_config = "${config.home.homeDirectory}/.config/xsaved/rclone.conf";
+  xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs database web_port ml_extra backup_repository; home = config.home.homeDirectory; };
+  serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs database web_port ml_extra; home = config.home.homeDirectory; };
   failure_notify = import ../system/failure_notify.nix { };
   # user は config から決まる引数なので、モジュールの形を user で変えず、値の側で確かめる。
   repository =
-    xsaved_base.values.backup_repository
-      or (throw "xsaved_backup: user selects xsaved_backup but has no backup_repository in its xsaved attribute set");
+    if backup_repository == null then
+      throw "xsaved_backup: user selects xsaved_backup but has no backup_repository fact"
+    else
+      backup_repository;
   env = {
     XSAVED_DATA_DIR = xsaved_base.data_dir;
     XSAVED_REV = xsaved_base.project_rev;
@@ -32,8 +30,8 @@ let
     XSAVED_CHECK_MOUNT = lib.boolToString xsaved_base.check_mount;
     XSAVED_LOCK = (xsaved_base.data_dir + "/") + xsaved_base.server_lock;
     RESTIC_REPOSITORY = repository;
-    RESTIC_PASSWORD_FILE = _password_file { user = user; };
-    RCLONE_CONFIG = _rclone_config { user = user; };
+    RESTIC_PASSWORD_FILE = _password_file;
+    RCLONE_CONFIG = _rclone_config;
     FLAKE_REV = inputs.self.rev or inputs.self.dirtyRev or "unknown";
   };
   backup = pkgs.writeShellApplication {
@@ -95,13 +93,13 @@ in
   local.secrets.xsaved_backup = [
     {
       secret = "xsaved_restic_password";
-      path = _password_file { user = user; };
+      path = _password_file;
       mode = "600";
       file = _SECRETS_FILE;
     }
     {
       secret = "xsaved_rclone_config";
-      path = _rclone_config { user = user; };
+      path = _rclone_config;
       mode = "600";
       file = _SECRETS_FILE;
     }

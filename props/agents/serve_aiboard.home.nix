@@ -2,7 +2,7 @@
 # http://aiboard.home.arpa/ で開く。門番は use_aiboard を選んだホストだけを通す（docs/howtouse/aiboard.md）。
 {
   lib,
-  user,
+  config,
   ...
 }:
 let
@@ -16,12 +16,12 @@ in
   local.secrets.serve_aiboard = [
     {
       secret = "aiboard_gemini_api_key";
-      path = "${user.home}/.config/aiboard/gemini-api-key";
+      path = "${config.home.homeDirectory}/.config/aiboard/gemini-api-key";
       mode = "600";
     }
     {
       secret = "vertex_provider";
-      path = "${user.home}/.config/aiboard/vertex-provider.yaml";
+      path = "${config.home.homeDirectory}/.config/aiboard/vertex-provider.yaml";
       mode = "600";
     }
   ];
