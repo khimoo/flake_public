@@ -3,7 +3,6 @@
   config,
   lib,
   pkgs,
-  owner,
   ...
 }:
 let
@@ -15,8 +14,8 @@ let
       pkgs.openssl
     ];
     runtimeEnv = {
-      GH_ONESHOT_APP_ID = toString owner.gh_oneshot_app_id;
-      GH_ONESHOT_INSTALLATION_ID = toString owner.gh_oneshot_installation_id;
+      GH_ONESHOT_APP_ID = toString config.local.owner.gh_oneshot_app_id;
+      GH_ONESHOT_INSTALLATION_ID = toString config.local.owner.gh_oneshot_installation_id;
       GH_ONESHOT_PRIVATE_KEY = key_path;
     };
     text = (

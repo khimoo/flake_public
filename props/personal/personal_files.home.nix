@@ -4,7 +4,6 @@
   config,
   lib,
   host,
-  owner,
   ...
 }:
 let
@@ -24,7 +23,7 @@ let
       inherit (item) secret;
       path = homePath item.path;
       mode = item.mode or "600";
-    }) ((owner.secrets or [ ]) ++ (host.secrets or [ ]))
+    }) ((config.local.owner.secrets or [ ]) ++ (host.secrets or [ ]))
   );
   keys = uniquePaths "personal_files: duplicate SSH key filename" (
     map (

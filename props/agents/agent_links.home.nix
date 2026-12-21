@@ -2,14 +2,17 @@
   config,
   lib,
   pkgs,
-  owner,
   ...
 }:
 let
-  agent_links = import ./agent_links.nix { inherit lib owner; home = config.home.homeDirectory; };
+  agent_links = import ./agent_links.nix {
+    inherit lib;
+    root = config.local.owner.agent_config_root;
+    home = config.home.homeDirectory;
+  };
   private_repos = import ../personal/private_repos.nix { home = config.home.homeDirectory; };
   # 社用の deploy key で手で clone するときは、agent_config_repo を書かず、自動の clone をさせない（docs/architecture/wsl.md）。
-  url = owner.agent_config_repo or null;
+  url = config.local.owner.agent_config_repo or null;
   # 設定と履歴を CLI が書き込むため、~/.claude や ~/.codex 全体はリンクにしない。
   links = {
     ".claude/CLAUDE.md" = "claude/CLAUDE.md";

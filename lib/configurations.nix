@@ -138,7 +138,7 @@ let
       sharedPlans.${executionSystem} or (compilePlan executionSystem from { });
 
   argsOf = name: {
-    inherit inputs machines owner;
+    inherit inputs machines;
     host = platform hosts.${name}.system // machines.${name};
   };
 
@@ -172,6 +172,8 @@ let
       nixos = {
         imports = [
           (plan.nixos name)
+          ../hosts/owner-options.nix
+          { local.owner = owner; }
           (unmanagedGuard name machines.${name})
         ];
       };
@@ -241,6 +243,8 @@ let
       };
       modules = [
         (plan.standalone machine user.name)
+        ../hosts/owner-options.nix
+        { local.owner = owner; }
         ({ lib, ... }: {
           home.username = user.name;
           home.homeDirectory = user.home;
@@ -295,6 +299,12 @@ rec {
             useGlobalPkgs = true;
             useUserPackages = true;
             extraSpecialArgs = plan.args;
+            # The owner option reaches every managed account's home, where the selected
+            # home modules read it (hosts/owner-options.nix declares it, this sets its value).
+            sharedModules = [
+              ../hosts/owner-options.nix
+              { local.owner = owner; }
+            ];
             users = plan.homes;
           };
         }

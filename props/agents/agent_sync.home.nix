@@ -2,11 +2,14 @@
   config,
   lib,
   pkgs,
-  owner,
   ...
 }:
 let
-  agent_links = import ./agent_links.nix { inherit lib owner; home = config.home.homeDirectory; };
+  agent_links = import ./agent_links.nix {
+    inherit lib;
+    root = config.local.owner.agent_config_root;
+    home = config.home.homeDirectory;
+  };
   agent_sync = import ./agent_sync.nix { };
 in
 let
