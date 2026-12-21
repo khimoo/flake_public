@@ -1,7 +1,7 @@
 collect_xsaved(m, u) <= {
   serve_xsaved(service_host(xsaved), service_user(xsaved)),
   ssh_route(m, u, service_host(xsaved), service_user(xsaved)),
-  home.unsafe(m, u, service_host(xsaved), service_user(xsaved)) ```nix
+  home.unsafe(m, u, service_host(xsaved), service_user(xsaved), xsaved_database(service_host(xsaved), service_user(xsaved))) ```nix
     import ./collect_xsaved.home.nix
   ```,
   failure_notify(m, u),

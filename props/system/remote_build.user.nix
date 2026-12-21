@@ -1,10 +1,9 @@
 # 手段: このホストの Nix のビルドを、自分用サーバ（serve_builds）に任せる（クライアントの側）。
 # 同時に何ジョブ送るか。上限は任せる先のホストが自分の max-jobs でかけるので、ここでは多めに送る。
-name: server: features:
+name: server: system: features:
 {
   lib,
   host,
-  machines,
   ...
 }:
 let
@@ -17,7 +16,7 @@ in
     {
       hostName = ssh.tailnet server;
       protocol = "ssh-ng";
-      inherit (machines.${server}) system;
+      inherit system;
       inherit maxJobs;
       supportedFeatures = features;
       # nix-daemon は root で動き、root の ~/.ssh には共有鍵がないので、このユーザーの鍵を絶対パスで渡す。

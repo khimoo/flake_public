@@ -25,6 +25,13 @@ service_user(xsaved) = pomu
 service_host(outbound_proxy) = nixos-oci
 service_user(outbound_proxy) = pomu
 
+architecture(nixos-desktop) = "x86_64-linux"
+architecture(nixos-spin713) = "x86_64-linux"
+architecture(nixos-oci) = "aarch64-linux"
+architecture(nixos-work-wsl) = "x86_64-linux"
+
+xsaved_database(nixos-oci, pomu) = "xsaved"
+
 build_features(nixos-desktop) = ["benchmark", "big-parallel", "kvm", "nixos-test"]
 
 # 複数ホストで共有する上位の目的。

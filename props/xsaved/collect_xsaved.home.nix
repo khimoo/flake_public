@@ -1,12 +1,11 @@
 # 目的: X のいいねとブックマークを取得し、OCR、埋め込み、タグ付けを GPU で計算して、自分用サーバ（serve_xsaved）の DB に書く
 # （取得と計算の側。docs/howtouse/xsaved.md）。DB には ssh が転送した unix ソケットで接続し、DB に書く前に tweets/ を
 # サーバーへ rsync する（docs/architecture/xsaved-oci.md の「書き込む順番で整合を保ち、ホストをまたぐロックを使わない」）。
-serverHost: serverUser:
+serverHost: serverUser: database:
 {
   lib,
   pkgs,
   inputs,
-  machines,
   user,
   ...
 }:
@@ -19,8 +18,6 @@ let
   xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
-  account = lib.findFirst (u: u.name == serverUser) { } machines.${serverHost}.users;
-  database = (account.xsaved or { }).database or xsaved_base.default_database;
   # xsaved は FHS 環境の中で XSAVED_PUBLISH を実行し、そこには /etc/ssh がないので、connect_ssh の Host ブロックが読まれない。
   sshConfig = pkgs.writeText "xsaved-ssh-config" ''
     Host ${server}

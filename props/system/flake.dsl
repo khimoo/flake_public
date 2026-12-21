@@ -20,7 +20,7 @@ remote_build(m, u) <= {
   nixos.unsafe(m, service_host(builds)) ```nix
     import ./remote_build.nixos.nix
   ```,
-  nixos.unsafe(m, u, service_host(builds), build_features(service_host(builds))) ```nix
+  nixos.unsafe(m, u, service_host(builds), architecture(service_host(builds)), build_features(service_host(builds))) ```nix
     import ./remote_build.user.nix
   ```,
   tailscale(m)
