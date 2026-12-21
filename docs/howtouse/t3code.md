@@ -25,6 +25,8 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 スキルは、プロバイダがセッションを始めるときに読み込まれる。switch の後は新しいスレッドを開く。
 
+同じマシンで動かす Muse Glimmer 1.5 は、OpenCode のプロバイダとして使う（[ローカル LLM](./local-llm.md#opencode-と-t3-code-から使う)）。
+
 ## Hermes から使う
 
 Hermes の `t3-pstack` スキルは、`t3 project add` でプロジェクトを登録し、`t3 thread start <repo> '$poteto-mode <タスク>' --provider <instanceId> --model <slug> --wait --json` でスレッドを立てる。スキルはユーザー単位で入っているので、リポジトリへの導入は要らない。Hermes が立てたスレッドは画面の同じプロジェクトに出るので、利用者はそこから直接続けられる。

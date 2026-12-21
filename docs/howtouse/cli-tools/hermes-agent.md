@@ -13,6 +13,7 @@ hermes setup
 ```
 
 「ChatGPT or Codex Subscription」を選ぶと、ChatGPT か Codex のサブスクリプションで使える。後から選び直すときは `hermes model` を使う。
+同じマシンで動かす Muse Glimmer 1.5 を使うときは、[ローカル LLM](../local-llm.md#hermes-から使う) の設定にする。
 設定、認証情報、記憶は `~/.hermes/` に保存される（Nix store や Git には入れない）。スキル（`~/.hermes/skills/`）は [agent_links.nix](../../../props/agents/agent_links.nix) により設定リポジトリ（`agents-private`）配下の `hermes-skills/` へシンボリックリンクされる。
 
 ## 使う

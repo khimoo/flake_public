@@ -25,6 +25,9 @@
   quaderno_archive = "quaderno";
   mimikopi_data_subvolume = "@mimikopi";
   mimikopi_hsa_override = "10.3.0";
+  # local_llm が GPU に載せる層の数。RX 6600（VRAM 8GB）では 11 層で計算用の作業領域が VRAM からあふれ、
+  # プロンプトの処理が 5 分の 1 に落ちた（docs/howtouse/local-llm.md の「GPU に載せる層の数」）。
+  local_llm_gpu_layers = 8;
   windows_vm_domain = "win11";
   # VM の永続定義。windows_vm が選ばれたときだけ読み込まれる NixOS モジュール。
   windows_vm_module = ./win11.nix;
@@ -51,6 +54,7 @@
     "emulate_aarch64"
     "tcp_bbr"
     "dns_over_tls"
+    "local_llm"
   ];
   users = {
     pomu = {

@@ -47,6 +47,7 @@
 | エージェント設定（Claude Code / Codex） | エージェントの設定の管理と変更 | [agent-config.md](./agent-config.md) |
 | T3 Code と pstack-t3 | 重いコーディング作業をエージェントに分担させる常駐サーバと手順スキル | [t3code.md](./t3code.md) |
 | aiboard（AI 住人掲示板） | ローカル AI 掲示板のサーバ常駐、クライアント接続、プロファイル同期 | [aiboard.md](./aiboard.md) |
+| ローカル LLM（Muse Glimmer 1.5） | 同じマシンで動かす LLM の API と、エージェントからの接続 | [local-llm.md](./local-llm.md) |
 | Codex のサブエージェント設定 | サブエージェントの無効化の確認と復帰 | [codex-subagents.md](./codex-subagents.md) |
 | LLM Wiki | LLM Wiki の運用 | [llm-wikis.md](./llm-wikis.md) |
 | memex の Drive 同期 | git-annex による資料の同期の運用 | [memex-drive-sync.md](./memex-drive-sync.md) |

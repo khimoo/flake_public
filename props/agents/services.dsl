@@ -9,6 +9,13 @@ gh_oneshot_token <= {
   ```,
   secrets
 }
+local_llm <= {
+  @system.unsafe ```nix
+    import ./local_llm.nixos.nix
+  ```,
+  @system.hardware.graphics.enable = true,
+  @system.services.llama-cpp.enable = true
+}
 oci_agent <= {
   @hm.unsafe ```nix
     import ./oci_agent.home.nix
