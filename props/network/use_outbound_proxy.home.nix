@@ -1,17 +1,10 @@
 # 手段: 自分用サーバを経由して外へ出る（クライアントの側。docs/howtouse/home-network.md）。
 # サーバまでの ssh の転送を常駐させ、このユーザーのセッションと Firefox / Zen をそこへ向け、直結で動かす without-proxy を入れる。
-{
-  lib,
-  pkgs,
-  selections,
-  ...
-}:
+server:
+{ lib, pkgs, ... }:
 let
-  find_home_server = import ./find_home_server.nix { inherit lib selections; };
+  ssh = import ./ssh.nix { inherit lib; };
   outbound_proxy = import ./outbound_proxy.nix { inherit lib; };
-  server =
-    find_home_server.services.serve_outbound_proxy
-      or (throw "use_outbound_proxy: no server runs serve_outbound_proxy");
   settings = {
     "network.proxy.type" = 2;
     "network.proxy.autoconfig_url" = "file://${pkgs.writeText "outbound-proxy.pac" outbound_proxy.pac}";
@@ -41,7 +34,7 @@ in
         "-o ServerAliveInterval=15"
         "-o ServerAliveCountMax=3"
         "-o BatchMode=yes"
-        server.tailnet
+        (ssh.tailnet server)
       ];
       Restart = "always";
       RestartSec = 10;

@@ -1,17 +1,17 @@
-personal_files <= {
-  @hm.unsafe ```nix
+personal_files(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./personal_files.home.nix
   ```,
-  private_repos, git_identity, github_ssh, authorize_lan_key
+  private_repos(m, u), git_identity(m, u), github_ssh(m), authorize_lan_key(m, u)
 }
-private_repos <= {
-  @hm.unsafe ```nix
+private_repos(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./private_repos.home.nix
   ```,
-  secrets
+  secrets(m, u)
 }
-secrets <= {
-  @hm.unsafe ```nix
+secrets(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./secrets.home.nix
   ```
 }

@@ -12,24 +12,24 @@
 
 ## 接続先は tailnet の接続名（`desktop-ts`）にする
 
-`hostName` は `connect_ssh` が生成する `<短縮名>-ts` にした。
+`hostName` は [ssh.nix](../../props/network/ssh.nix) が組み立てる `<短縮名>-ts` にした。
 自宅 LAN の内外で同じ経路で接続でき、ビルダー 1 台につきエントリが 1 つで済む。
 
 退けた案と理由:
 
 - `.local` の接続名: LAN の外で名前が引けない
 - `.local` と `-ts` の両方をエントリにする: Nix が二つを別のマシンとして数え、同じデスクトップに `maxJobs` の 2 倍のビルドを送る。出先ではコマンドのたびに `.local` への接続失敗も表示される
-- MagicDNS 名の `nixos-desktop`: `connect_ssh` の `Host desktop nixos-desktop nixos-desktop.local` ブロックに一致し、`HostName nixos-desktop.local`（mDNS）に書き換わる
+- MagicDNS 名の `nixos-desktop`: [ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix) の `Host desktop nixos-desktop nixos-desktop.local` ブロックに一致し、`HostName nixos-desktop.local`（mDNS）に書き換わる
 
 代償として、自宅 LAN の中でも常設ビルダーは tailscaled に依存する。
 
-接続名は `connect_ssh` が組み立て、`remote_build` は [find_home_server.nix](../../props/network/find_home_server.nix) から同じ名前を受け取る。
-`tests/default.nix` の module contracts が両者の一致を確かめるので、片方の規則だけを変えると検査で失敗する。
+接続名は `ssh_host_tailnet.nixos.nix` と `remote_build.user.nix` の両方が [ssh.nix](../../props/network/ssh.nix) から同じ名前を受け取る。
+`tests/invariants.nix` の `config-consistency` が両者の一致を確かめるので、片方の規則だけを変えると検査で失敗する。
 
 ## 鍵はユーザーの `id_lan` を絶対パスで読む
 
 SSH するのは nix-daemon（root）で、root は `id_lan` を持たない。
-そこで `remote_build` が、ユーザーごとに、`lan_ssh_key` が公開する鍵のパス（`~/.ssh/id_lan` の絶対パス）を `sshKey` に渡す。`remote_build` は `find_home_server` を通して `lan_ssh_key` を入れるので、`remote_build` が有効なユーザーには必ず鍵がある。ユーザーが複数いると、同じ接続先の項目が鍵ごとに並ぶ。
+そこで `remote_build` が、ユーザーごとに [ssh.nix](../../props/network/ssh.nix) の鍵パス（`~/.ssh/id_lan` の絶対パス）を `sshKey` に渡す。`remote_build` は `ssh_route` を通して `lan_ssh_key` を入れるので、`remote_build` が有効なユーザーには必ず鍵がある。ユーザーが複数いると、同じ接続先の項目が鍵ごとに並ぶ。
 root 専用の鍵にする案は退けた。秘密を置く処理はユーザーの権限で動くので root の場所には置けず、ホストごとに鍵を手で作ることになる。
 [machine-ssh.md](./machine-ssh.md) の「他ユーザーの絶対パスを共有しない」の例外になる。
 
@@ -47,7 +47,7 @@ Nix 2.31.5（`cc38c0c5`）のソースと、2026-09-24 の spin713 での観測�
 - `preferLocalBuild` の derivation は、`max-jobs` が 0 でなければ手元でビルドし、0 ならビルダーでビルドされる。`max-jobs` の説明文は「常に手元でビルドする」としているが、ソース（`derivation-building-goal.cc` の `willBuildLocally(...) && maxBuildJobs != 0`）と観測はそうなっていない
 - Nix の `connect-timeout` は binary cache の HTTP 用の設定で、ssh には渡らない
 
-そのため、待ち時間の上限は ssh の `ConnectTimeout 10`（`connect_ssh`）で決めている。
+そのため、待ち時間の上限は ssh の `ConnectTimeout 10`（[ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix) / [ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)）で決めている。
 指定しないと、SYN が黙って捨てられる経路では TCP の再送が尽きるまで約 2 分待つ。
 この設定は人が打つ `ssh` にも適用される。
 
@@ -67,22 +67,16 @@ Nix 2.31.5（`cc38c0c5`）のソースと、2026-09-24 の spin713 での観測�
 
 `local_builds` の既定は true にした。非力なホストだけが選ぶ設定だからだ。
 
-## 任せる先は `find_home_server` が求め、ジョブ数と feature は `remote_build.user.nix` に置く
+## 任せる先と feature は DSL の事実で決め、ジョブ数は `remote_build.user.nix` に置く
 
-任せる先は、`expose_services` と `serve_builds` を選んだユーザーのいるホストで、`find_home_server` が `selections` から求める。ログインするのは、そのホストで `serve_builds` が有効なユーザーになる。
-任せる側のホストのファイルに `build_host` を書く案は退けた。ビルドを引き受けるかどうかは引き受ける側のユーザーの利用目的で決まるので、同じ事実を任せる側にも書くと、食い違っても 構成の評価が止められない。
+任せる先は [hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host(builds)` と `service_user(builds)` で 1 度だけ定義する。`remote_build(m, u)` が右辺で `serve_builds(service_host(builds), service_user(builds))` と `ssh_route` を呼ぶため、任せる先と引き受ける側が食い違うことはない。
 
 `maxJobs` は `remote_build.user.nix` に 32 と定数で書いた。
 NixOS の `nix.buildMachines` の `maxJobs` の説明（`nixos/modules/config/nix-remote-build.nix`）に「The build machine will enforce its own limits」とあり、同時に実行する数の上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` はスレッド数）がかける。
 任せる側の値は割り振りの目安なので、多めにした。既定値の 1 のままだと、1 つずつしか送らない。
 
-`supportedFeatures` のうち `benchmark` と `big-parallel` は定数にし、`kvm` と `nixos-test` は引き受ける側のホストが `serve_kvm_builds` も持つときだけ加える。
-`big-parallel` を載せないと、LLVM のようにそれを要求する derivation はビルダーでビルドされない。
-
-引き受ける側のホストのファイルに `builder` の値を置き、任せる側が読む案は退けた。
-引き受ける側のコンポーネントはその値を読まないので、引き受ける側からは使われていない値に見え、消すと任せる側が壊れる。ビルドを引き受けるかどうかはユーザーの利用目的で決まるのに、値だけがホストに残る。
-
-KVM のないホスト（GCE の E2 インスタンスなど）では `serve_builds` だけを選び、KVM を持つホスト（`nixos-desktop` など）では `serve_kvm_builds` も選ぶ。KVM の有無は評価では確かめないので、`serve_kvm_builds` は `/dev/kvm` のあるホストでだけ選ぶ。残りの 2 つ（`benchmark`、`big-parallel`）は、引き受ける側の設定と機械的には結ばれていない（[purpose-config.md](./purpose-config.md) の「今後の課題」）。
+`supportedFeatures` は事実 `build_features(service_host(builds))` から `remote_build.user.nix` へ直接渡す（`nixos-desktop` は `["benchmark", "big-parallel", "kvm", "nixos-test"]`）。
+`big-parallel` を載せないと、LLVM のようにそれを要求する derivation はビルダーでビルドされない。KVM の有無は評価では確かめないので、`kvm` と `nixos-test` は `/dev/kvm` のあるホストの事実にだけ書く。
 
 ## `builders-use-substitutes = true`
 
@@ -92,8 +86,8 @@ KVM のないホスト（GCE の E2 インスタンスなど）では `serve_bui
 ## `trusted-users` は、引き受ける側を `serve_builds`、任せる側を `remote_build` が設定する
 
 デスクトップの nix-daemon は、接続してきたユーザーが trusted でないと derivation のビルドを拒否する（`you are not privileged to build input-addressed derivations`）。
-引き受ける側では、[`serve_builds` の規則](../../props/system/flake.dsl)の `@user in @system.nix.settings.trusted-users` が、選んだユーザーを `trusted-users` に入れる。
-任せる側は、`serve_builds` が有効なユーザーとして接続する（`find_home_server.nix` の値）ので、接続するユーザーと trusted にするユーザーは、同じコンポーネントが入っているかどうかから決まる。
+引き受ける側では、[`serve_builds` の規則](../../props/system/flake.dsl)の `u in nixos.nix.settings.trusted-users(m)` が、選んだユーザーを `trusted-users` に入れる。
+任せる側は、同じ事実 `service_user(builds)` のユーザーとして接続するので、接続するユーザーと trusted にするユーザーは常に一致する。
 
 任せる側でも trusted が要る。
 デスクトップでビルドした成果物には署名がなく、`--build-host` で取り戻すときも、デスクトップから `--target-host` で送るときも、`nix-copy-closure` はユーザーのまま取り込む（nixos-rebuild-ng 26.11 の `nixos_rebuild/nix.py` の `copy_closure`）。

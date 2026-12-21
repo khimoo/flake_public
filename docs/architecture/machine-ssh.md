@@ -1,30 +1,26 @@
 # マシン間 SSH の設計
 
 使い方: [マシン間 SSH](../howtouse/machine-ssh.md)
-実装: [ssh_server.nixos.nix](../../props/network/ssh_server.nixos.nix)、[personal_files.home.nix](../../props/personal/personal_files.home.nix)、[authorize_lan_key.user.nix](../../props/network/authorize_lan_key.user.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)、[owner.nix](../../hosts/owner.nix)
+実装: [ssh.dsl](../../props/network/ssh.dsl)、[ssh.nix](../../props/network/ssh.nix)、[ssh_server.nixos.nix](../../props/network/ssh_server.nixos.nix)、[ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix)、[ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)、[authorize_lan_key.user.nix](../../props/network/authorize_lan_key.user.nix)、[lan_ssh_key.home.nix](../../props/network/lan_ssh_key.home.nix)、[owner.nix](../../hosts/owner.nix)
 
-ssh のログインを受け付けるユーザーがいる NixOS ホストへ、ほかのホストから `ssh <短縮名>` で接続できるようにする。
+ssh のログインを受け付けるユーザーがいる NixOS ホストへ、ほかのホストから `ssh <短縮名>` または `ssh <短縮名>-ts` で接続できるようにする。
 リモートビルド（[remote-build.md](./remote-build.md)）はこの上に乗る。
 
-## 接続を受ける側のコンポーネントが入るかどうかから、両方向を生成する
+## 2 点間の規則 `ssh_route` で接続元と接続先を同時に結ぶ
 
-接続を受ける側と接続する側を、別のコンポーネントにしている。
+SSH 接続に必要な設定を、接続元と接続先の両側へ 1 つの規則から導出する。
 
-- `ssh_server`: sshd を動かし、mDNS で名前を知らせる。`personal_pc` と、サービスを引き受ける利用目的（`expose_services` など）が右辺に挙げる。
-- `authorize_lan_key`: 持ち主の値 `lan_public_key` をそのアカウントの `authorized_keys` に入れる。自宅の PC では `personal_files` の右辺から、クラウドの VM では `expose_services` の右辺から入る。sshd のないホストでは鍵が入るだけで、ログインは受け付けない。
-- `connect_ssh`: `ssh_server` があり、`authorize_lan_key` が有効なユーザーのいるホストごとに、`Host` ブロック（短縮名、`IdentityFile`、`User`、`accept-new`）を作る。どのホストのどのユーザーに入っているかは、構成の評価が全ホストの `purposes` から求めて `selections` で渡す。`User` は、そのアカウントにする。
+- `ssh_server(m)`: sshd を動かし、mDNS で名前を知らせる。
+- `authorize_lan_key(m, u)`: 持ち主の値 `lan_public_key` をアカウント `u` の `authorized_keys` に入れる。
+- `lan_ssh_key(m, u)`: 共通秘密鍵 `~/.ssh/id_lan` をユーザー `u` のホームに置く。
+- `ssh_host(client, server, su)`: `server` の `ssh_server` と `authorize_lan_key` を要求し、`client` に LAN 用の `Host <短縮名> <server> <server>.local` ブロックを書く。
+- `ssh_host_tailnet(client, server, su)`: `ssh_host` と両側の `tailscale` を要求し、`client` に tailnet 用の `Host <短縮名>-ts` ブロックを書く。
+- `ssh_route(client, cu, server, su)`: `ssh_host_tailnet` と `lan_ssh_key(client, cu)` を合わせる。
 
-接続する側は、接続を受ける側のコンポーネントがどのユーザーに入っているかを、そのまま読む。
-ホストのファイルに `ssh_user` のような目印を書き、接続する側がそれを読む形は退けた。sshd を動かすホストと目印を別々に書くことになり、sshd のないホストへの `Host` ブロックや、公開鍵の入っていないアカウントへのログイン名を、構成の評価が止められない。
-
-ログイン名をホストごとに 1 つにするため、1 台で `authorize_lan_key` が有効なユーザーが 2 人いると `connect_ssh` が生成を止める。
-自分用サーバのサービスも、同じアカウント（`expose_services`）で動かす。
-ホストを管理するユーザー（`etc_nixos_link`）と、自分用サーバを動かすユーザーに分けてログインを受け付ける形は退けた。今のホストではどちらも持ち主のアカウントで、分けると、組み合わせ（sshd があるホストの管理者）を表すために、条件で入る仕組みが要る。
-
-各ホストに `authorizedKeys` を直接書くと、双方向にしたときマシンの数の 2 乗だけ書くことになる。
+単一母艦を持つ自分用サービスのクライアント規則（`use_xsaved`、`remote_build` など）は、事実 `service_host(<サービス>)` と `service_user(<サービス>)` を引いて `ssh_route` を呼ぶ。これにより、必要な接続先への `Host` ブロックだけが生成され、sshd のないホストへの接続設定や、公開鍵のないアカウントへのログイン名は構成上作られない。
 
 `ssh <短縮名>` で接続するには、認証、名前解決、ホスト鍵の受け入れが要る。
-名前解決は avahi の mDNS（LAN の外では tailnet の MagicDNS を引く `<短縮名>-ts`、[tailscale.md](./tailscale.md)）に任せ、認証とホスト鍵の扱いと短縮名を `connect_ssh` が作る。
+名前解決は avahi の mDNS（LAN の外では tailnet の MagicDNS を引く `<短縮名>-ts`、[tailscale.md](./tailscale.md)）に任せ、認証とホスト鍵の扱いと短縮名を `ssh_host` / `ssh_host_tailnet` が作る。
 
 ## 鍵は用途で名付ける
 
@@ -51,12 +47,9 @@ root は `id_lan` を持たないので、`sudo nixos-rebuild --build-host` の�
 
 ## 鍵は ssh で接続するコンポーネントが有効なユーザーにだけ配る
 
-ほかのホストへ ssh で接続するコンポーネント（`use_xsaved`、`remote_build` など）が、右辺の `find_home_server` を通して `lan_ssh_key` を入れ、そのコンポーネントが有効なユーザーだけが共通鍵を受け取る。OS が NixOS というだけでは配らない。
-共通鍵を持つユーザーは、接続先でログインを受け付けるユーザーとして認証できるため。
+ほかのホストへ ssh で接続するコンポーネント（`use_xsaved`、`remote_build` など）が右辺の `ssh_route` を通して `lan_ssh_key` を入れ、そのユーザーだけが共通鍵を受け取る。クラウド VM（`nixos-oci`）のように接続を受けるだけのホストには `lan_ssh_key` が入らない。
 
-ホストのファイルの `lan_ssh = true` で選ぶ案は退けた。鍵が要る理由（ssh で接続するコンポーネント）と鍵を配る指定が別の場所になり、コンポーネントを選んだのに鍵がない状態や、コンポーネントをやめたのに鍵だけ残る状態を 構成の評価が止められない。
-
-代償として、これらのコンポーネントが入らないユーザーは、`ssh desktop` のように人が打つ ssh にも使える鍵を持たない。
+ホストのファイルの `lan_ssh = true` で選ぶ案は退けた。鍵が要る理由（ssh で接続するコンポーネント）と鍵を配る指定が別の場所になり、コンポーネントを選んだのに鍵がない状態や、コンポーネントをやめたのに鍵だけ残る状態を構成の評価が止められない。
 
 ## ホスト鍵は accept-new で受け入れる
 

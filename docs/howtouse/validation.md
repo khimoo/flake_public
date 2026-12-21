@@ -113,7 +113,7 @@ check は、[恒久テストを残す条件](#恒久テストを残す条件) �
 
 | ファイル | 確かめること |
 |---|---|
-| [tests/adapter.nix](../../tests/adapter.nix) | [テスト用構成](../../tests/adapter/) でホストと各ユーザーへの振り分けを検証します（`adapter-wiring`）。本人の flake のホームが、ホストの約束がないときに何も書かずに止まることを、生成した activation の実行で検証します（`standalone-home`）。 |
+| [tests/adapter.nix](../../tests/adapter.nix) | [テスト用構成](../../tests/adapter/) でホストと各ユーザーへの振り分けを検証します（`adapter-wiring`）。本人の flake のホームが、NixOS 側がすでに同じホームを管理しているときに何も書かずに止まることを、生成した activation の実行で検証します（`standalone-home`）。 |
 | [tests/invariants.nix](../../tests/invariants.nix) | 利用目的の選び方によらない要件。ユーザーの分離と、会社 PC・クラウドの VM・画面共有へ私的なデータを出さないこと（`privacy`）、起動とファイルの安全（`boot-safety`、`home-safety`）、2つの生成ファイルの一致（`config-consistency`）。 |
 | [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`purposes-cli`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）、overlay のパッチ（`smart-splits-kitty`）。 |
 

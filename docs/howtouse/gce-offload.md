@@ -29,7 +29,7 @@ Google Cloud のウェルカムクレジット（無料トライアル）期間�
 
 ## 2. 役割の切り替え（`nixos-desktop` → `nixos-gce`）
 
-サービス（`serve_*`）の担当ホストは、[find_home_server.nix](../../props/network/find_home_server.nix) が `expose_services` を持つアカウントの `purposes` からサービスごとに解決します。同じ `serve_*` を 2 台同時に有効にすると評価が止まるため、移すサービスは `nixos-desktop` から外して `nixos-gce` に追加します。
+サービス（`serve_*`）の担当ホストは、当時は `find_home_server.nix`（現在は [hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host` / `service_user`）で解決していました。以下は当時の切り替え手順の記録です。
 
 ### ステップ A: Nix / Rust ビルドを GCE に移す場合
 

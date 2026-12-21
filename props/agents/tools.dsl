@@ -1,49 +1,49 @@
-antigravity_cli <= {
-  llm_agents,
-  pkgs.antigravity-cli in @hm.home.packages
+antigravity_cli(m, u) <= {
+  llm_agents(m, u),
+  pkgs.antigravity-cli in home.home.packages(m, u)
 }
-claude_code <= {
-  llm_agents, claude_history, graphify, skill_pdf, plugin_claude_video, antigravity_cli,
-  pkgs.claude-code in @hm.home.packages
+claude_code(m, u) <= {
+  llm_agents(m, u), claude_history(m, u), graphify(m, u), skill_pdf(m, u), plugin_claude_video(m, u), antigravity_cli(m, u),
+  pkgs.claude-code in home.home.packages(m, u)
 }
-claude_history <= {
-  @hm.unsafe ```nix
+claude_history(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./claude_history.home.nix
   ```
 }
-codex <= {
-  llm_agents, codex_policy, graphify, happy,
-  pkgs.codex in @hm.home.packages
+codex(m, u) <= {
+  llm_agents(m, u), codex_policy(m), graphify(m, u), happy(m, u),
+  pkgs.codex in home.home.packages(m, u)
 }
-graphify <= {
-  pkgs.graphify in @hm.home.packages
+graphify(m, u) <= {
+  pkgs.graphify in home.home.packages(m, u)
 }
-happy <= {
-  @hm.unsafe ```nix
+happy(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./happy.home.nix
   ```
 }
-hermes_agent <= {
-  llm_agents,
-  pkgs.hermes-agent in @hm.home.packages
+hermes_agent(m, u) <= {
+  llm_agents(m, u),
+  pkgs.hermes-agent in home.home.packages(m, u)
 }
-hermes_desktop <= {
-  @hm.unsafe ```nix
+hermes_desktop(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./hermes_desktop.home.nix
   ```,
-  gui_apps, llm_agents
+  gui_apps(m, u), llm_agents(m, u)
 }
-plugin_claude_video <= {
-  pkgs.yt-dlp in @hm.home.packages,
-  pkgs.ffmpeg in @hm.home.packages
+plugin_claude_video(m, u) <= {
+  pkgs.yt-dlp in home.home.packages(m, u),
+  pkgs.ffmpeg in home.home.packages(m, u)
 }
-skill_pdf <= {
-  pkgs.poppler-utils in @hm.home.packages
+skill_pdf(m, u) <= {
+  pkgs.poppler-utils in home.home.packages(m, u)
 }
-t3code <= {
-  @hm.unsafe ```nix
+t3code(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./t3code.home.nix
   ```,
-  claude_code, codex, agent_links, agent_sync,
-  pkgs.t3code in @hm.home.packages
+  claude_code(m, u), codex(m, u), agent_links(m, u), agent_sync(m, u),
+  pkgs.t3code in home.home.packages(m, u)
 }

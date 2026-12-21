@@ -1,33 +1,35 @@
-agent_config <= { agent_links, agent_sync }
-agent_links <= {
-  @hm.unsafe ```nix
+agent_config(m, u) <= { agent_links(m, u), agent_sync(m, u) }
+agent_links(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./agent_links.home.nix
   ```,
-  private_repos, github_ssh
+  private_repos(m, u), github_ssh(m)
 }
-agent_offload_notes <= {
-  @system.unsafe ```nix
+agent_offload_notes(m, u) <= {
+  serve_workspace(service_host(workspace), service_user(workspace)),
+  ssh_route(m, u, service_host(workspace), service_user(workspace)),
+  nixos.unsafe(m, service_host(workspace)) ```nix
     import ./agent_offload_notes.nixos.nix
   ```,
-  codex_policy, find_home_server
+  codex_policy(m)
 }
-agent_sync <= {
-  @hm.unsafe ```nix
+agent_sync(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./agent_sync.home.nix
   ```,
-  agent_links
+  agent_links(m, u)
 }
-codex_policy <= {
-  @system.unsafe ```nix
+codex_policy(m) <= {
+  nixos.unsafe(m) ```nix
     import ./codex_policy.nixos.nix
   ```
 }
-llm_agents <= {
-  @hm.unsafe ```nix
+llm_agents(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./llm_agents.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./llm_agents.nixos.nix
   ```
 }
-use_ai_agents <= { claude_code, codex, hermes_agent, hermes_desktop, agent_config, use_alook, t3code }
+use_ai_agents(m, u) <= { claude_code(m, u), codex(m, u), hermes_agent(m, u), hermes_desktop(m, u), agent_config(m, u), use_alook(m, u), t3code(m, u) }

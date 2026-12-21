@@ -1,11 +1,13 @@
 {
-  from = [ ../../props ];
+  from = [
+    ../../props
+    ./test-ssh-duplicate.dsl
+  ];
   system = "x86_64-linux";
   state_version = "25.11";
   hostname = "test-ssh-duplicate";
   users = {
     test-ssh-duplicate = {
-      purposes = [ "personal_files" ];
       ssh_keys = [
         {
           secret = "a";

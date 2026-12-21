@@ -1,60 +1,60 @@
-iio_niri <= {
-  @hm.unsafe ```nix
+iio_niri(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./iio_niri.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./iio_niri.nixos.nix
   ```,
-  swaylock,
-  @system.services.iio-niri.enable = true
+  swaylock(m, u),
+  nixos.services.iio-niri.enable(m) = true
 }
-niri <= {
-  @system.unsafe ```nix
+niri(m) <= {
+  nixos.unsafe(m) ```nix
     import ./niri.nixos.nix
   ```,
-  @system.programs.niri.enable = true,
-  @system.programs.niri.useNautilus = false,
-  pkgs.xwayland-satellite in @system.environment.systemPackages,
-  @system.security.polkit.enablePkexecWrapper = true,
-  @system.services.oo7.enable = true,
-  @system.services.gnome.gnome-keyring.enable = false,
-  @system.programs.ssh.startAgent = true,
-  @system.security.soteria.enable = true
+  nixos.programs.niri.enable(m) = true,
+  nixos.programs.niri.useNautilus(m) = false,
+  pkgs.xwayland-satellite in nixos.environment.systemPackages(m),
+  nixos.security.polkit.enablePkexecWrapper(m) = true,
+  nixos.services.oo7.enable(m) = true,
+  nixos.services.gnome.gnome-keyring.enable(m) = false,
+  nixos.programs.ssh.startAgent(m) = true,
+  nixos.security.soteria.enable(m) = true
 }
-niri_config <= {
-  @hm.unsafe ```nix
+niri_config(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./niri_config.home.nix
   ```,
-  dotfiles_mode, niri, terminal_exec,
-  pkgs.adwaita-icon-theme in @system.environment.systemPackages
+  dotfiles_mode(m, u), niri(m), terminal_exec(m),
+  pkgs.adwaita-icon-theme in nixos.environment.systemPackages(m)
 }
-niri_floating_toggle <= {
-  @hm.unsafe ```nix
+niri_floating_toggle(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./niri_floating_toggle.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./niri_floating_toggle.nixos.nix
   ```,
-  niri_config
+  niri_config(m, u)
 }
-niri_ng_draft <= {
-  @hm.unsafe ```nix
+niri_ng_draft(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./niri_ng_draft.home.nix
   ```,
-  niri_config, ng
+  niri_config(m, u), ng(m, u)
 }
-niri_no_animations <= {
-  @hm.unsafe ```nix
+niri_no_animations(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./niri_no_animations.home.nix
   ```,
-  niri_config
+  niri_config(m, u)
 }
-niri_overlay <= {
-  @hm.unsafe ```nix
+niri_overlay(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./niri_overlay.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./niri_overlay.nixos.nix
   ```,
-  quickshell_hub_base, niri_config, gui_apps, ng, twindesk, slack
+  quickshell_hub_base(m, u), niri_config(m, u), gui_apps(m, u), ng(m, u), twindesk(m, u), slack(m, u)
 }

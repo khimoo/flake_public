@@ -1,11 +1,12 @@
 {
-  from = [ ../../props ];
+  from = [
+    ../../props
+    ./test-remote-build-self.dsl
+  ];
   system = "x86_64-linux";
   state_version = "25.11";
-  hostname = "nixos-desktop";
+  hostname = "test-remote-build-self";
   users = {
-    test = {
-      purposes = [ "remote_build" ];
-    };
+    test = { };
   };
 }

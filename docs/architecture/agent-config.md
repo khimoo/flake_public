@@ -101,7 +101,7 @@ flake_public にプロファイル名を並べると、設定 repo にファイ�
 
 指示を書くのは [agent_offload_notes.nixos.nix](../../props/agents/agent_offload_notes.nixos.nix) で、ユーザーが自分用サーバで作業する利用目的（`program_on_home_server`）の右辺にある。`program_on_home_server` は `programming` を含むので、AI エージェントの手段の `codex_policy` も入る。
 指示が要るかどうかは、重い処理を任せる自分用サーバがあるかで決まり、ホスト名では決まらない。そこで、ホストごとの本文ファイルにせず、利用目的から導くコンポーネントにした。
-本文に書く接続名は、[find_home_server.nix](../../props/network/find_home_server.nix) の値から、自分用サーバで `serve_workspace` を動かすユーザーへの接続名を読む。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値を含めない（[適用範囲](./purpose-config.md)）。この値は `selections` から作られ、どのユーザーについても同じなので読める。
+本文に書く接続名は、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host(workspace)` から `agent_offload_notes` の `unsafe` 引数として受け取り、[ssh.nix](../../props/network/ssh.nix) で tailnet 接続名へ変換する。書き出し先の `/etc` はホスト全体の設定なので、ユーザーごとの値を含めない（[適用範囲](./purpose-config.md)）。
 
 同じ本文を両方のエージェントのシステム層に書き出す。
 

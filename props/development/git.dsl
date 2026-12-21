@@ -1,26 +1,26 @@
-git <= {
-  @hm.unsafe ```nix
+git(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./git.home.nix
   ```,
-  github_git_protocol
+  github_git_protocol(m, u)
 }
-git_identity <= {
-  @hm.unsafe ```nix
+git_identity(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./git_identity.home.nix
   ```,
-  git
+  git(m, u)
 }
-github_git_protocol <= {
-  @hm.unsafe ```nix
+github_git_protocol(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./github_git_protocol.home.nix
   ```,
-  @hm.programs.git.enable = true,
-  @hm.programs.gh.enable = true,
-  @hm.programs.gh.settings.git_protocol = "ssh",
-  @hm.programs.gh.gitCredentialHelper.enable = false
+  home.programs.git.enable(m, u) = true,
+  home.programs.gh.enable(m, u) = true,
+  home.programs.gh.settings.git_protocol(m, u) = "ssh",
+  home.programs.gh.gitCredentialHelper.enable(m, u) = false
 }
-github_ssh <= {
-  @system.unsafe ```nix
+github_ssh(m) <= {
+  nixos.unsafe(m) ```nix
     import ./github_ssh.nixos.nix
   ```
 }

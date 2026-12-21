@@ -1,31 +1,31 @@
-follow_communities <= { slack, use_ai_agents }
-grow_notes <= { web_browsing, memex_sync, obsidian, shell, git, daily_editing, use_ai_agents }
-memex <= {
-  @hm.unsafe ```nix
+follow_communities(m, u) <= { slack(m, u), use_ai_agents(m, u) }
+grow_notes(m, u) <= { web_browsing(m, u), memex_sync(m, u), obsidian(m, u), shell(m, u), git(m, u), daily_editing(m, u), use_ai_agents(m, u) }
+memex(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./memex.home.nix
   ```,
-  private_repos, dotfiles_mode,
-  @hm.services.memex.enable = true,
-  @hm.services.memex.initializeVault = false
+  private_repos(m, u), dotfiles_mode(m, u),
+  home.services.memex.enable(m, u) = true,
+  home.services.memex.initializeVault(m, u) = false
 }
-memex_sync <= {
-  @hm.unsafe ```nix
+memex_sync(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./memex_sync.home.nix
   ```,
-  failure_notify, memex
+  failure_notify(m, u), memex(m, u)
 }
-obsidian <= {
-  @hm.unsafe ```nix
+obsidian(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./obsidian.home.nix
   ```,
-  memex
+  memex(m, u)
 }
-read_materials <= {
-  @hm.unsafe ```nix
+read_materials(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./read_materials.home.nix
   ```,
-  quaderno_exchange, use_quaderno_archive, sns_block, use_ai_agents,
-  @hm.programs.foliate.enable = true,
-  @hm.programs.anki.enable = true,
-  @hm.programs.anki.language = "ja_JP"
+  quaderno_exchange(m, u), use_quaderno_archive(m, u), sns_block(m), use_ai_agents(m, u),
+  home.programs.foliate.enable(m, u) = true,
+  home.programs.anki.enable(m, u) = true,
+  home.programs.anki.language(m, u) = "ja_JP"
 }

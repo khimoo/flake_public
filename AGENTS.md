@@ -14,7 +14,7 @@
 
 - **live symlink の設定は編集した時点で作用する。** Neovim・端末・エージェント設定の live symlink は参照元の編集が世代切替前から作用し、Nix 世代のロールバックでは戻らないため、編集時に影響を考慮する。
 - **秘密を出力しない。** 平文の秘密をリポジトリ・ツール出力・会話へ出さず、`sudo -S` を使わない。許可された root 操作は内容を説明し、利用可能なら `pkexec` を使い、実行環境の承認規則に従う。
-- **ユーザーを分離する。** 機能の選択と mutable checkout のパスは、ホストのファイルのそのユーザーの項目に置く。持ち主の Git identity と秘密の配置先は `hosts/owner.nix` に置き、使う規則を選んだユーザーにだけ渡す。一人の設定を全 Home Manager ユーザーへ渡さない。`home_manager = false` のユーザーのホームは本人が管理し、このリポジトリから変更しない。
+- **ユーザーを分離する。** ユーザー固有の値と mutable checkout のパスは、ホストのファイルのそのユーザーの項目に置き、利用目的の選択は `hosts/purposes.dsl` で対象ユーザーごとに選ぶ。持ち主の Git identity と秘密の配置先は `hosts/owner.nix` に置き、使う規則を選んだユーザーにだけ渡す。一人の設定を全 Home Manager ユーザーへ渡さない。`home_manager = false` のユーザーのホームは本人が管理し、このリポジトリから変更しない。
 - **ホストを判定して分岐しない。** ホストによる違いは、まず全ホストで同じ設定のまま動く手段で解消する。解消できない違いは、ユーザーがホストごとに選ぶ利用目的とホストのファイルの値か、自分用サーバとクライアントの分割で表す。パッケージ、スクリプト、コンポーネント定義の中で、ホスト名やホストの条件を調べて処理を変えない（[構成の境界](docs/architecture/configuration.md#ホストによる違いを受け持つ場所)）。
 - **重い評価・build はデスクトップで行う。** 過去に応答不能になった `nixos-spin713` で全体検証を実行しない。評価だけでも依存の取得・build が起こり、`--no-build` でも評価時依存の build は防げない。
 
@@ -23,7 +23,7 @@
 [README](README.md) で対象環境を把握し、[使い方](docs/howtouse/README.md) と [設計判断](docs/architecture/README.md) から対象文書・設定・利用側の参照を追う。毎回リポジトリ全体を調べる必要はない。
 
 - 依存の向きは [README の基本方針](README.md#基本方針)、ファイルの置き場所は [構成の境界](docs/architecture/configuration.md#ファイルの置き場所) に従う。
-- `props/` のコンポーネント定義（DSL の規則と、規則が `unsafe` で import する入口の Nix ファイル）か、`hosts/<ホスト>/default.nix` の `purposes`・`users.<名前>.purposes`・`modules` を変えるときは、[構成の設計](docs/architecture/purpose-config.md) に従い、適用先と保証の範囲を確認する。
+- `props/` のコンポーネント定義（DSL の規則と、規則が `unsafe` で import する入口の Nix ファイル）、`hosts/purposes.dsl` の選択・事実、または `hosts/<ホスト>/default.nix` の値・`modules` を変えるときは、[構成の設計](docs/architecture/purpose-config.md) に従い、適用先と保証の範囲を確認する。
 - Nix の責務・合成・activation・パッケージの扱いは [構成の境界](docs/architecture/configuration.md) に従う。
 - 文書の配置・更新・索引は [文書整備](docs/howtouse/documentation.md) に従う。
 - 検証は [検証ガイド](docs/howtouse/validation.md) に従い、変更した境界を確認できる範囲を選ぶ。ユーザーが検証省略を指定した場合は従い、未検証と報告する。

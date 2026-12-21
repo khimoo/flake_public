@@ -4,83 +4,84 @@
 
 ## 利用目的を選ぶ・外す
 
-[hosts/](../../hosts/) の対象ホストの `default.nix` を開き、規則名を次のどちらかに追加します。外すときは同じ場所から削除します。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) を開き、`select { ... }` ブロックに規則の呼び出しを追加・削除します。
 
-- 機械全体の設定（`personal_pc`、`maintain_nix_store` など）は、ホストの `purposes`。
-- 特定の人のホームやアカウントに関わる設定は、`users.<名前>.purposes`。
-
-ホストの `purposes` では、右辺をたどった先も含めてシステム側だけの規則を選べます。`@account`、`@hm`、`@user` を使う規則を書くと評価が止まるので、使う人の `purposes` へ移します。
+- 機械全体の設定（`personal_pc(nixos-desktop)`、`local_llm(nixos-desktop)` など）は、マシン名を 1 つ渡します。
+- 特定の人のホームやアカウントに関わる設定（`programming(nixos-desktop, pomu)` など）は、マシン名とユーザー名を渡します。
+- 複数ホストで共通する塊は、同じファイルの上位規則（`base_nixos(m)`、`admin_user(m, u)`、`personal_workstation_user(m, u)`）にまとめています。
+- 単一母艦を持つ自分用サービス（`xsaved`、`aiboard`、`builds` など）の配置は、`service_host(<サービス>)` と `service_user(<サービス>)` の事実で 1 か所に定義します。
 
 ホストの `modules` に書いた設定は、利用目的を外しても残ります。他の利用目的や他のユーザーが同じシステム設定を必要としているときも、その設定は残ります。
 
-`home_manager = false` のユーザーは、システム側だけの規則を選べます。ホームの設定を求める規則を選ぶと評価が止まります（[ホームを誰が管理するか](users.md#ホームを誰が管理するか)）。
+`home_manager = false` のユーザーは、システム側だけの規則を選べます。ホームの設定（`home.*` の要求や `home.unsafe`）を求める規則を選ぶと評価が止まります（[ホームを誰が管理するか](users.md#ホームを誰が管理するか)）。
 
 ## 運用と権限の規則
 
-次の規則は自動では入りません。ホストごとに選びます。
+次の規則は自動では入りません。[hosts/purposes.dsl](../../hosts/purposes.dsl) でホスト・ユーザーごとに選びます（全ホスト共通のものは `base_nixos(m)` と `admin_user(m, u)` にまとめています）。
 
-| ホストの `purposes` | 内容 |
+| マシンの規則 | 内容 |
 |---|---|
-| `japanese_environment` | 時刻帯 `Asia/Tokyo` と locale `ja_JP.UTF-8`。右辺は `timezone("Asia/Tokyo")` と `locale("ja_JP.UTF-8")` |
-| `maintain_nix_store` | Nix store の重複をまとめ、古い世代を自動で削除する（`automatic_gc` を含む） |
-| `low_priority_nix` | Nix のビルドや GC が、ほかの作業に CPU とディスク I/O を譲る |
-| `sudo_ssh_agent` | `sudo` に `SSH_AUTH_SOCK` を引き継ぐ |
-| `passwordless_administration` | `wheel` 全員にパスワードなしの sudo を許可し、Nix の `trusted-users` に `@wheel` を追加する。OCI で選んでいる |
-| `home_manager_cli` | `home-manager` コマンド |
-| `allow_unfree` | unfree のパッケージを許可する |
-| `clean_tmp_on_boot` | 起動時に `/tmp` を空にする。`nixos-desktop` と `nixos-spin713` で選んでいる |
+| `japanese_environment(m)` | 時刻帯 `Asia/Tokyo` と locale `ja_JP.UTF-8`。右辺は `timezone(m, "Asia/Tokyo")` と `locale(m, "ja_JP.UTF-8")` |
+| `maintain_nix_store(m)` | Nix store の重複をまとめ、古い世代を自動で削除する（`automatic_gc(m)` を含む） |
+| `low_priority_nix(m)` | Nix のビルドや GC が、ほかの作業に CPU とディスク I/O を譲る |
+| `sudo_ssh_agent(m)` | `sudo` に `SSH_AUTH_SOCK` を引き継ぐ |
+| `passwordless_administration(m)` | `wheel` 全員にパスワードなしの sudo を許可し、Nix の `trusted-users` に `@wheel` を追加する。OCI で選んでいる |
+| `home_manager_cli(m)` | `home-manager` コマンド |
+| `allow_unfree(m)` | unfree のパッケージを許可する |
+| `clean_tmp_on_boot(m)` | 起動時に `/tmp` を空にする。`nixos-desktop` と `nixos-spin713` で選んでいる |
 
-| ユーザーの `purposes` | 内容 |
+| ユーザーの規則 | 内容 |
 |---|---|
-| `system_administration` | `wheel` グループに入れる |
-| `passwordless_rebuild` | `nixos-rebuild` をパスワードなしの `sudo` で実行できる。`system_administration` を含む |
-| `network_manager_access` | `networkmanager` グループに入れる。NetworkManager 自体は有効にしない |
+| `system_administration(m, u)` | `wheel` グループに入れる |
+| `passwordless_rebuild(m, u)` | `nixos-rebuild` をパスワードなしの `sudo` で実行できる。`system_administration(m, u)` を含む |
+| `network_manager_access(m, u)` | `networkmanager` グループに入れる。NetworkManager 自体は有効にしない |
 
 権限を外すときの注意は[管理者権限](users.md#管理者権限)を参照してください。
 
-旧形式のホスト宣言では、次の項目を削除してから対応する規則を選びます。これらの項目が残っていると評価が止まります。
+旧形式のホスト宣言では、次の項目を削除してから DSL で対応する規則を選びます。これらの項目が残っていると評価が止まります。
 
 | 廃止した項目 | 移行先 |
 |---|---|
-| ホストの `timezone`、`locale` | ホストの `purposes` で `timezone(...)`、`locale(...)` を選ぶ |
-| ユーザーの `admin` | `true` と同じ設定には `passwordless_rebuild` を選ぶ。`false` は項目を削除する |
-| ユーザーの `extra_groups`、`shell` | `@account.extraGroups`、`@account.shell` を要求する規則を選ぶ。既定のシェルなら項目を削除する |
+| ホストの `purposes`、ユーザーの `purposes` | [hosts/purposes.dsl](../../hosts/purposes.dsl) の `select { ... }` に書く |
+| ホストの `timezone`、`locale` | `timezone(m, ...)`、`locale(m, ...)` を選ぶ |
+| ユーザーの `admin` | `true` と同じ設定には `passwordless_rebuild(m, u)` を選ぶ。`false` は項目を削除する |
+| ユーザーの `extra_groups`、`shell` | `account.extraGroups(m, u)`、`account.shell(m, u)` を要求する規則を選ぶ。既定のシェルなら項目を削除する |
 
 ## 十分条件を編集する
 
-ホストの `from = [ ../../props ];` は配下の DSL ファイルを再帰的に読みます。別のファイルの規則も名前で呼べます。定義の重複はエラーです。[GUI の例](../../props/gui/gui.dsl) では、Kitty の選択でフォントの設定とパッケージの導入を一緒に要求します。
+[props/](../../props/) 配下の DSL ファイルはすべて一つの名前空間に読み込まれます。別のファイルの規則も名前で呼べます。定義の重複はエラーです。[GUI の例](../../props/gui/gui.dsl) では、Kitty の選択でフォントの設定とパッケージの導入を一緒に要求します。
 
 ````text
-kitty <= {
-  dotfiles_mode, fonts,
-  pkgs.kitty in @hm.home.packages,
-  @hm.unsafe ```nix
+kitty(m, u) <= {
+  dotfiles_mode(m, u), fonts(m, u),
+  pkgs.kitty in home.home.packages(m, u),
+  home.unsafe(m, u) ```nix
     import ./kitty.home.nix
   ```
 }
-fonts <= { font_preference("PlemolJP Console NF") }
+fonts(m, u) <= { font_preference(m, u, "PlemolJP Console NF") }
 ````
 
-- option は適用先の変数から書き始めます。NixOS は `@system`、選んだ人の OS アカウント（`users.users.<名前>`）は `@account`、選んだ人の Home Manager は `@hm` です。`@hm.home.packages` は Home Manager の `home.packages` を指します。
-- `@user` は選んだ人のユーザー名です。`@system.wsl.defaultUser = @user` のように、値として使います。
-- 選んだ人をグループに入れるだけなら、`"audio" in @account.extraGroups` と書きます。手書きのモジュールは要りません。
-- `@` の付いた変数は、規則の引数に書かず、呼び出す側からも渡しません。値は選択ごとに決まります。`locale(name)` の `name` のような通常の引数には `@` を付けません。
+- option は適用先を表す名前から書き始め、末尾の括弧にターゲットを渡します。NixOS は `nixos.<option>(m)`、OS アカウント（`users.users.<u>`）は `account.<option>(m, u)`、Home Manager は `home.<option>(m, u)` です。
+- 選んだ人のユーザー名 `u` はそのまま値として使えます（例: `nixos.wsl.defaultUser(m) = u`）。
+- 選んだ人をグループに入れるだけなら、`"audio" in account.extraGroups(m, u)` と書きます。手書きのモジュールは要りません。
+- 左辺で束縛した識別子（`m`、`u`、`name` など）は変数、それ以外の裸の識別子（`nixos-desktop`、`pomu` など）は文字列と同じ定数記号として扱われます。
 - リストに一つ追加するときは `in` または逆向きの `has` を使います。フォントのように順番も指定するときは `=` でリスト全体を指定します。
-- GPU や KVM のような実機の条件は書けません。その機械で動く利用目的を選んでください（[分担](../architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
+- GPU や KVM のような実機の条件は書けません。その機械で動く利用目的や事実を選んでください（[分担](../architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
 ## 手書きのモジュールを追加する
 
-DSL と同じディレクトリにファイルを置き、規則の右辺に、そのファイルを import する `unsafe` のコードブロックを加えます。閉じる ```` ``` ```` は行頭に置きます。インデントは自由です。後ろに別の要求が続くときは閉じた直後にカンマを書きます。短いモジュールは、ファイルを作らずにブロックの中へ直接書けます。
+DSL と同じディレクトリにファイルを置き、規則の右辺に、そのファイルを import する `unsafe` のコードブロックを加えます。閉じる ```` ``` ```` は行頭に置きます。インデントは自由です。後ろに別の要求が続くときは改行するか閉じた直後にカンマを書きます。短いモジュールは、ファイルを作らずにブロックの中へ直接書けます。
 
-- `@hm.unsafe` は選んだ人の Home Manager に読み込まれます。
-- `@system.unsafe` は NixOS に読み込まれます。同じ規則を複数の人が選んでも、引数が同じなら一度だけです。
-- `@account.unsafe` は選んだ人の `users.users.<名前>` に読み込まれます。
+- `home.unsafe(m, u)` は `m` 上の `u` の Home Manager に読み込まれます。
+- `nixos.unsafe(m)` は `m` の NixOS に読み込まれます。同じ規則を複数の人が選んでも、引数が同じなら一度だけです。
+- `account.unsafe(m, u)` は `m` 上の `users.users.<u>` に読み込まれます。
 
-選んだ人ごとに違うシステム設定は、ユーザー名を引数で渡します。
+選んだ人ごとに違うシステム設定は、マシン名 `m` の後ろにユーザー名 `u` を引数で渡します。
 
 ````text
-mimikopi <= {
-  @system.unsafe(@user) ```nix
+mimikopi(m, u) <= {
+  nixos.unsafe(m, u) ```nix
     import ./mimikopi.user.nix
   ```
 }
@@ -99,7 +100,7 @@ in
 }
 ```
 
-引数を複数渡すときは `unsafe(@user, "値")` のように並べ、Nix の側も同じ順に `name: value: { ... }: ...` と受け取ります。コードブロックの中の `@user` や規則の引数は置き換わりません。値は括弧に書いたものだけが渡ります。
+引数を複数渡すときは `nixos.unsafe(m, u, "値")` や `home.unsafe(m, u, service_host(xsaved))` のように並べ、Nix の側も同じ順に余剰引数を受け取ります。コードブロックの中の変数名は置き換わりません。値は括弧に書いたものだけが渡ります。
 
 ファイル名の `.home.nix`、`.nixos.nix`、`.user.nix` は、用途を読む人に伝えるためのものです。適用先は変わりません（[設計](../architecture/purpose-config.md#手書きのモジュールの適用先)）。
 
@@ -108,9 +109,9 @@ in
 ## 変更の影響範囲を確認する
 
 ```sh
-scripts/purposes.sh why nixos-desktop personal_pc
-scripts/purposes.sh why nixos-desktop pomu kitty
-scripts/purposes.sh explain nixos-desktop kitty
+scripts/purposes.sh why nixos-desktop 'personal_pc("nixos-desktop")'
+scripts/purposes.sh why nixos-desktop pomu 'kitty("nixos-desktop", "pomu")'
+scripts/purposes.sh explain nixos-desktop 'kitty("nixos-desktop", "pomu")'
 scripts/purposes.sh affected props/gui/kitty.home.nix
 ```
 

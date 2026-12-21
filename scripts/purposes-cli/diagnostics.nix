@@ -1,13 +1,8 @@
-# Exports what the purposes CLI reads, as JSON-safe data. Per host: its declaration file, its system and its
-# selections, the host's own (user = null) before those of its users. A selection has its purposes and the
-# calls its plan selects. A call has where its rule is written, the calls it requires, its facts and its
-# unsafe blocks. One call can differ between selections, which give the @ variables their values, so nothing
-# here is shared between them.
+# Exports what the purposes CLI reads, as JSON-safe data.
+# Compiles the shared DSL once using the current system's purposes compiler, then projects each
+# host's and user's reachable calls, concrete option paths and unsafe blocks.
 #
-# For the hosts named in settingsOf, each unsafe block also has the settings its module defines there. They
-# come from calling the plan's module with the module arguments of the evaluated host, so the diagnostics
-# keep no copy of the configuration. The plans are compiled with the package set of this machine, so no
-# host's system needs a builder.
+# For the hosts named in settingsOf, each unsafe block also has the settings its module defines there.
 {
   repo,
   settingsOf ? [ ],
@@ -17,15 +12,73 @@ let
   flake = builtins.getFlake repo;
   inherit (flake) inputs;
   inherit (inputs.nixpkgs) lib;
+  pkgs = inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
   configurations = import (root + "/lib/configurations.nix") { inherit inputs; };
-  inherit (configurations) declarations relative;
-  compiled = configurations.plansWith builtins.currentSystem;
+  inherit (configurations) declarations relative from assets;
+  purposesLib = inputs.purposes.lib.forSystem builtins.currentSystem;
+  compiler = purposesLib.compiler;
+  sources = import (inputs.purposes + "/nix/sources.nix") {
+    inherit lib pkgs;
+    from = from ++ assets;
+    stage = "${compiler}/libexec/stage";
+  };
+  output = pkgs.runCommand "purposes-diagnostics.json" { } ''
+    ${compiler}/bin/purposes ${lib.escapeShellArgs sources.arguments} > "$out"
+  '';
+  report = builtins.fromJSON (builtins.readFile output);
   show = import ./show.nix lib {
     maxDepth = 64;
     maxAttrs = 100000;
   };
 
-  # A call as the DSL spells it.
+  scopes = {
+    nixos = {
+      arity = 1;
+      root = _: [ ];
+    };
+    home = {
+      arity = 2;
+      root = args: [
+        "home-manager"
+        "users"
+        (builtins.elemAt args 1)
+      ];
+    };
+    account = {
+      arity = 2;
+      root = args: [
+        "users"
+        "users"
+        (builtins.elemAt args 1)
+      ];
+    };
+  };
+
+  placeSetting =
+    s:
+    let
+      segments = lib.splitString "." s.option;
+      scope = scopes.${builtins.head segments};
+    in
+    {
+      machine = builtins.head s.args;
+      path = scope.root s.args ++ builtins.tail segments;
+      inherit (s) op value;
+    };
+
+  placeBlock =
+    b:
+    let
+      located = sources.locate b;
+      scope = scopes.${b.scope};
+    in
+    located
+    // {
+      machine = builtins.head b.args;
+      path = scope.root b.args;
+      args = lib.drop scope.arity b.args;
+    };
+
   callText =
     c:
     let
@@ -39,14 +92,13 @@ let
           builtins.toJSON v;
     in
     if c.args == [ ] then c.name else "${c.name}(${lib.concatMapStringsSep ", " literal c.args})";
-  at = l: "${relative l.file}:${toString l.line}:${toString l.column}";
+
+  at = l: "${relative (sources.locate l).file}:${toString l.line}:${toString l.column}";
 
   # Settings as { path; value; } rows: attribute paths down to the values, through mkIf, mkMerge and
   # priorities.
   rows =
     prefix: v:
-    # Empty definitions have no option path. Looking up [] would serialize the entire configuration.
-    # Assertion messages can refer to values that exist only when the assertion fails.
     if (prefix == [ ] && v == { }) || prefix == [ "assertions" ] then
       [ ]
     else if builtins.isAttrs v && v ? _type then
@@ -98,8 +150,7 @@ let
     settings = [ ];
     inherit reason;
   };
-  # What a module value defines at its destination, or the reason why that cannot be read. Calling a module
-  # without an argument it requires is an error that Nix cannot catch, so the arguments are checked first.
+
   settings =
     locate: destination: module:
     let
@@ -143,7 +194,6 @@ let
               "home-manager"
               "users"
             ];
-        # A whole home as one value is a module of its own, not an option with a final value.
         homes = map (r: r // settingsOrReason locate r.path r.value) (
           builtins.filter (r: inUsers r && builtins.length r.path == 3) found
         );
@@ -164,73 +214,90 @@ let
     in
     if tried.success then tried.value else unread "evaluating the module failed";
 
-  # plan.unsafe repeats the blocks of the calls and adds their modules, already applied to the arguments of
-  # the block. One call of a rule can differ from another only in these arguments, so they are part of the key.
-  blockKey =
-    b:
-    builtins.unsafeDiscardStringContext (
-      builtins.toJSON [
-        (toString b.file)
-        b.line
-        b.column
-        b.path
-        b.args
-        b.code
-      ]
-    );
+  allBlocks = lib.concatMap (n: map placeBlock n.direct.unsafe) report.nodes;
+  loadBlock = sources.modules allBlocks;
 
-  selection =
-    host: user: purposes: plan:
+  applyArgs =
+    block:
+    lib.foldl' (fn: val: fn val) (loadBlock block) block.args;
+
+  # Group nodes by (host, user) where user is null for machine-level calls.
+  nodesByHost =
+    hostName: d:
     let
-      locate = import ./evaluated.nix { inherit flake host; };
-      modules = lib.listToAttrs (map (b: lib.nameValuePair (blockKey b) b.module) plan.unsafe);
+      locate = import ./evaluated.nix {
+        inherit flake;
+        host = hostName;
+      };
+      userNames = map (u: u.name) d.record.users;
+      ownerOf =
+        call:
+        if call.args == [ ] || builtins.head call.args != hostName then
+          null
+        else if builtins.length call.args >= 2 && builtins.elem (builtins.elemAt call.args 1) userNames then
+          { user = builtins.elemAt call.args 1; }
+        else
+          { user = null; };
+
+      rootTexts = map callText report.roots;
+
+      buildSelection =
+        user:
+        let
+          matches =
+            n:
+            let
+              o = ownerOf n.call;
+            in
+            o != null && o.user == user;
+          matchingNodes = builtins.filter matches report.nodes;
+          purposes = builtins.filter (t: builtins.elem t rootTexts) (map (n: callText n.call) matchingNodes);
+          elements = lib.listToAttrs (
+            map (
+              n:
+              let
+                localSettings = builtins.filter (s: s.machine == hostName) (
+                  map placeSetting n.direct.settings
+                );
+                localBlocks = builtins.filter (b: b.machine == hostName) (
+                  map placeBlock n.direct.unsafe
+                );
+                localRequires = builtins.filter (c: (ownerOf c) != null && (ownerOf c).user == user) n.calls;
+              in
+              lib.nameValuePair (callText n.call) {
+                location = at n.location;
+                requires = map callText localRequires;
+                facts = map (s: {
+                  inherit (s) op path value;
+                }) localSettings;
+                unsafe = map (
+                  b:
+                  {
+                    file = relative b.file;
+                    inherit (b)
+                      line
+                      column
+                      path
+                      code
+                      ;
+                    arguments = builtins.length b.args;
+                  }
+                  // lib.optionalAttrs (builtins.elem hostName settingsOf) (
+                    settingsOrReason locate b.path (applyArgs b)
+                  )
+                ) localBlocks;
+              }
+            ) matchingNodes
+          );
+        in
+        {
+          inherit user purposes elements;
+        };
     in
     {
-      inherit user purposes;
-      elements = lib.listToAttrs (
-        map (
-          n:
-          lib.nameValuePair (callText n.call) {
-            location = at n.location;
-            requires = map callText n.calls;
-            facts = map (f: {
-              inherit (f) op value;
-              path = f.segments;
-            }) n.direct.facts;
-            unsafe = map (
-              b:
-              {
-                file = relative b.file;
-                inherit (b)
-                  line
-                  column
-                  path
-                  code
-                  ;
-                # Only the number: an argument can be a value that the output should not repeat.
-                arguments = builtins.length b.args;
-              }
-              // lib.optionalAttrs (builtins.elem host settingsOf) (
-                settingsOrReason locate b.path modules.${blockKey b}
-              )
-            ) n.direct.unsafe;
-          }
-        ) plan.report.nodes
-      );
+      file = "hosts/purposes.dsl";
+      inherit (d.record) system;
+      selections = [ (buildSelection null) ] ++ map (u: buildSelection u.name) d.record.users;
     };
 in
-lib.mapAttrs (
-  name: d:
-  let
-    host = {
-      inherit (d) file;
-      inherit (d.record) system;
-      selections = [
-        (selection name null d.record.purposes compiled.${name}.host)
-      ]
-      ++ map (u: selection name u.name u.purposes compiled.${name}.users.${u.name}) d.record.users;
-    };
-  in
-  # Forcing the plans first lets their rejection reach the user instead of becoming { $error }.
-  builtins.deepSeq (map (s: builtins.attrNames s.elements) host.selections) (show host)
-) declarations
+lib.mapAttrs (name: d: show (nodesByHost name d)) declarations

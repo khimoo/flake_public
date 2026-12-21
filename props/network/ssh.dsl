@@ -1,35 +1,46 @@
-authorize_lan_key <= {
-  @system.unsafe(@user) ```nix
+authorize_lan_key(m, u) <= {
+  nixos.unsafe(m, u) ```nix
     import ./authorize_lan_key.user.nix
   ```
 }
-connect_ssh <= {
-  @system.unsafe ```nix
-    import ./connect_ssh.nixos.nix
-  ```
+expose_services(m, u) <= {
+  account.linger(m, u) = true,
+  ssh_server(m),
+  authorize_lan_key(m, u),
+  tailscale(m)
 }
-connect_ssh_tailnet <= {
-  @system.local.connect_ssh.tailnet = true,
-  connect_ssh, tailscale
-}
-expose_services <= {
-  @account.linger = true,
-  ssh_server, authorize_lan_key, tailscale
-}
-find_home_server <= { lan_ssh_key, connect_ssh_tailnet }
-lan_ssh_key <= {
-  @hm.unsafe ```nix
+lan_ssh_key(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./lan_ssh_key.home.nix
   ```,
-  connect_ssh, secrets
+  secrets(m, u)
 }
-serve_workspace <= {
-  @user in @system.nix.settings.trusted-users,
-  ssh_server,
-  pkgs.rsync in @hm.home.packages
+serve_workspace(m, u) <= {
+  expose_services(m, u),
+  u in nixos.nix.settings.trusted-users(m),
+  pkgs.rsync in home.home.packages(m, u)
 }
-ssh_server <= {
-  @system.unsafe ```nix
+ssh_host(client, server, su) <= {
+  ssh_server(server),
+  authorize_lan_key(server, su),
+  nixos.unsafe(client, server, su) ```nix
+    import ./ssh_host.nixos.nix
+  ```
+}
+ssh_host_tailnet(client, server, su) <= {
+  ssh_host(client, server, su),
+  tailscale(client),
+  tailscale(server),
+  nixos.unsafe(client, server, su) ```nix
+    import ./ssh_host_tailnet.nixos.nix
+  ```
+}
+ssh_route(client, cu, server, su) <= {
+  ssh_host_tailnet(client, server, su),
+  lan_ssh_key(client, cu)
+}
+ssh_server(m) <= {
+  nixos.unsafe(m) ```nix
     import ./ssh_server.nixos.nix
   ```
 }

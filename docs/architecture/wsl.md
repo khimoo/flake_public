@@ -8,8 +8,8 @@
 
 ## 自宅への接続経路と秘密を持たせない
 
-`ssh_server`、`connect_ssh`、`tailscale`、`remote_build` を選ばず、`lan_ssh_key` が入る利用目的も選ばない。会社 PC から `ssh desktop-ts` のように自宅のマシンへつながる経路を作らない。
-利用目的を足した結果、sshd、tailnet、自宅へのリモートビルドが入ったら、ホストの `modules` が利用目的によらず読み込む [isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。自分用サーバのクライアントは `find_home_server` が `tailscale` を十分条件に持つので、ここで止まる。
+`ssh_server`、`ssh_route`、`tailscale`、`remote_build` を選ばず、`lan_ssh_key` が入る利用目的も選ばない。会社 PC から `ssh desktop-ts` のように自宅のマシンへつながる経路を作らない。
+利用目的を足した結果、sshd、tailnet、自宅へのリモートビルドが入ったら、ホストの `modules` が利用目的によらず読み込む [isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。自分用サーバのクライアントは `ssh_route` が `tailscale` を十分条件に持つので、ここで止まる。
 自宅のデスクトップでビルドできないので、ビルドは WSL の中で完結させる。
 
 age 鍵は置かない。この flake の age 鍵は 1 本で、同じ鍵から GitHub の `git_ssh_key` と自宅へログインする `lan_ssh_key` も復号できる（[.sops.yaml](../../.sops.yaml)）。そのため Gemini の API キーもない。

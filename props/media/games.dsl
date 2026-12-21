@@ -1,48 +1,48 @@
-blender <= {
-  @hm.unsafe ```nix
+blender(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./blender.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./blender.nixos.nix
   ```,
-  gamemode,
-  @system.hardware.graphics.enable = true
+  gamemode(m, u),
+  nixos.hardware.graphics.enable(m) = true
 }
-game <= { steam, minecraft, gamemode, use_ai_agents }
-game_development <= { blender, use_ai_agents }
-gamemode <= {
-  @system.unsafe ```nix
+game(m, u) <= { steam(m, u), minecraft(m, u), gamemode(m, u), use_ai_agents(m, u) }
+game_development(m, u) <= { blender(m, u), use_ai_agents(m, u) }
+gamemode(m, u) <= {
+  nixos.unsafe(m) ```nix
     import ./gamemode.nixos.nix
   ```,
-  "gamemode" in @account.extraGroups,
-  @system.programs.gamemode.enable = true,
-  pkgs.mangohud in @system.environment.systemPackages,
-  pkgs.numactl in @system.environment.systemPackages
+  "gamemode" in account.extraGroups(m, u),
+  nixos.programs.gamemode.enable(m) = true,
+  pkgs.mangohud in nixos.environment.systemPackages(m),
+  pkgs.numactl in nixos.environment.systemPackages(m)
 }
-minecraft <= {
-  @hm.unsafe ```nix
+minecraft(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./minecraft.home.nix
   ```,
-  gui_apps, minecraft_backup
+  gui_apps(m, u), minecraft_backup(m, u)
 }
-minecraft_backup <= {
-  @hm.unsafe ```nix
+minecraft_backup(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./minecraft_backup.home.nix
   ```,
-  @system.unsafe(@user) ```nix
+  nixos.unsafe(m, u) ```nix
     import ./minecraft_backup.user.nix
   ```,
-  backup_storage, failure_notify
+  backup_storage(m), failure_notify(m, u)
 }
-steam <= {
-  @system.unsafe ```nix
+steam(m, u) <= {
+  nixos.unsafe(m) ```nix
     import ./steam.nixos.nix
   ```,
-  gamemode, pipewire,
-  @system.programs.steam.enable = true,
-  @system.programs.gamescope.enable = true,
-  @system.programs.gamescope.capSysNice = true,
-  @system.programs.gamescope.enableWsi = true,
-  @system.hardware.graphics.enable32Bit = true,
-  @system.services.pipewire.alsa.support32Bit = true
+  gamemode(m, u), pipewire(m),
+  nixos.programs.steam.enable(m) = true,
+  nixos.programs.gamescope.enable(m) = true,
+  nixos.programs.gamescope.capSysNice(m) = true,
+  nixos.programs.gamescope.enableWsi(m) = true,
+  nixos.hardware.graphics.enable32Bit(m) = true,
+  nixos.services.pipewire.alsa.support32Bit(m) = true
 }

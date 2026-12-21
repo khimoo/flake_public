@@ -6,11 +6,11 @@ X で「いいね」またはブックマークしたポストを、本文・画
 
 xsaved は二つのホストに分けて動かします。
 
-- **取得と計算（nixos-desktop）**: pomu の `purposes` の `collect_xsaved` が、X からの取得、OCR、埋め込み、タグ付け、動画のフレームの計算を GPU で行い、結果をサーバーの DB に書きます。`xsaved_data` が `~/.local/share/xsaved` にデータ用ディスクの `data_subvolume`（`@xsaved`）をマウントします。X の Cookie はこのホストのブラウザ（今は Zen）にだけあります。
-- **DB と検索とバックアップ（nixos-oci）**: pomu の `purposes` の `expose_services` と `serve_xsaved` が PostgreSQL と検索の門番を、`xsaved_web_resident` が検索の Web サーバーを、`xsaved_backup` が restic のバックアップを動かします。サーバーの `tweets/` は nixos-desktop から rsync で受け取った写しです。
+- **取得と計算（nixos-desktop）**: [hosts/purposes.dsl](../../hosts/purposes.dsl) の `collect_xsaved(nixos-desktop, pomu)` が、X からの取得、OCR、埋め込み、タグ付け、動画のフレームの計算を GPU で行い、結果をサーバーの DB に書きます。`xsaved_data(nixos-desktop, pomu)` が `~/.local/share/xsaved` にデータ用ディスクの `data_subvolume`（`@xsaved`）をマウントします。X の Cookie はこのホストのブラウザ（今は Zen）にだけあります。
+- **DB と検索とバックアップ（nixos-oci）**: 事実 `service_host(xsaved) = nixos-oci`、`service_user(xsaved) = pomu` に対して、`serve_xsaved` が PostgreSQL と検索の門番を、`xsaved_web_resident` が検索の Web サーバーを、`xsaved_backup` が restic のバックアップを動かします。サーバーの `tweets/` は nixos-desktop から rsync で受け取った写しです。
 
 値は各ホストのユーザーの `xsaved` に書きます（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix)、[hosts/nixos-oci/default.nix](../../hosts/nixos-oci/default.nix)）。この表のないユーザーについて xsaved が有効になるとエラーになります。DB の名前はサーバーの表の `database` だけに書き、nixos-desktop は接続先と一緒にそこから読みます。
-検索画面を開くホストでは、ユーザーの `purposes` で `use_xsaved` を選びます。`collect_xsaved` と `use_xsaved` は、自分用サーバへ ssh で接続する手段の `find_home_server` を右辺に挙げ、`expose_services` と `serve_xsaved` が有効なホストを接続先にします。`find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まります（[wsl.md](../architecture/wsl.md)）。
+検索画面を開くホストでは、`use_xsaved(m, u)` を選びます。`collect_xsaved` と `use_xsaved` は `ssh_route` を右辺に挙げ、`service_host(xsaved)` が指すホストを接続先にします。`ssh_route` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まります（[wsl.md](../architecture/wsl.md)）。
 
 設計ドキュメント: [X のいいねとブックマークの保存の設計](../architecture/xsaved.md)、[xsaved を Oracle Cloud と desktop に分ける設計](../architecture/xsaved-oci.md)
 

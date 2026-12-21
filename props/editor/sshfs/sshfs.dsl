@@ -1,17 +1,17 @@
-direnv_on_sshfs <= {
-  @hm.unsafe ```nix
+direnv_on_sshfs(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./direnv_on_sshfs.home.nix
   ```,
-  direnv, sshfs_editing
+  direnv(m, u), sshfs_editing(m, u)
 }
-sshfs_editing <= {
-  lan_ssh_key,
-  @system.programs.fuse.enable = true,
-  pkgs.sshfs in @hm.home.packages
+sshfs_editing(m, u) <= {
+  lan_ssh_key(m, u),
+  nixos.programs.fuse.enable(m) = true,
+  pkgs.sshfs in home.home.packages(m, u)
 }
-tinymist_on_sshfs <= {
-  @hm.unsafe ```nix
+tinymist_on_sshfs(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./tinymist_on_sshfs.home.nix
   ```,
-  sshfs_editing, nvim_lsp
+  sshfs_editing(m, u), nvim_lsp(m, u)
 }

@@ -1,4 +1,4 @@
-passwordless_administration <= {
-  @system.security.sudo.wheelNeedsPassword = false,
-  "@wheel" in @system.nix.settings.trusted-users
+passwordless_administration(m) <= {
+  nixos.security.sudo.wheelNeedsPassword(m) = false,
+  "@wheel" in nixos.nix.settings.trusted-users(m)
 }

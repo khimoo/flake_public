@@ -1,7 +1,7 @@
 # Tailscale（LAN 外からのデスクトップ利用）
 
 自宅 LAN の外から tailnet 経由でデスクトップに SSH 接続したり、ビルド処理をデスクトップに委任したりするための設定です。
-`tailscaled` は、[tailnet.dsl](../../props/network/tailnet.dsl) の `tailscale` を要求する利用目的を、ホストかユーザーの `purposes` で選んだホストで有効になります。無効にするには、[personal_pc](../../props/system/base.dsl) の右辺から `tailscale` と `connect_ssh_tailnet` を外し、`tailscale` を要求する利用目的（`remote_build`、自分用サーバのクライアントなど）も `purposes` から外します。残っている要求は `scripts/purposes.sh explain <ホスト> tailscale` の `required by` で調べます。
+`tailscaled` は、[tailnet.dsl](../../props/network/tailnet.dsl) の `tailscale(m)` を要求する利用目的を選んだホストで有効になります。無効にするには、[personal_pc](../../props/system/base.dsl) の右辺から `tailscale` を外し、`tailscale` を要求する利用目的（`remote_build`、`ssh_route`、自分用サーバのクライアントなど）も [hosts/purposes.dsl](../../hosts/purposes.dsl) から外します。残っている要求は `scripts/purposes.sh explain <ホスト> 'tailscale("<ホスト>")'` の `required by` で調べます。
 
 設計ドキュメント: [Tailscale の設計](../architecture/tailscale.md)
 
@@ -23,7 +23,7 @@ LAN 内であれば `ssh desktop`（mDNS）も使用可能です。tailnet に�
 
 ## 外出先からデスクトップの GUI アプリを使う（waypipe）
 
-サーバでは `serve_remote_desktop`、クライアントでは `use_remote_desktop` をユーザーの利用目的で選び、両方のホストに構成を適用します。接続先は `find_home_server` が解決します。サーバで GUI にログインしておく必要はありません。
+クライアントで `use_remote_desktop(m, u)` を選ぶと、事実 `service_host(remote_desktop)` と `service_user(remote_desktop)` が指すサーバ側へ自動的に `serve_remote_desktop` が導出されます。両方のホストに構成を適用します。サーバで GUI にログインしておく必要はありません。
 
 クライアントの Niri の端末で、サーバで動かすコマンドを指定します。
 

@@ -1,27 +1,30 @@
-quaderno <= {
-  @hm.unsafe ```nix
+quaderno(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./quaderno.home.nix
   ```,
-  failure_notify
+  failure_notify(m, u)
 }
-quaderno_exchange <= {
-  @hm.unsafe ```nix
+quaderno_exchange(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./quaderno_exchange.home.nix
   ```,
-  quaderno
+  quaderno(m, u)
 }
-serve_quaderno_archive <= {
-  @hm.unsafe ```nix
+serve_quaderno_archive(m, u) <= {
+  expose_services(m, u),
+  home.unsafe(m, u) ```nix
     import ./serve_quaderno_archive.home.nix
   ```,
-  @system.unsafe(@user) ```nix
+  nixos.unsafe(m, u) ```nix
     import ./serve_quaderno_archive.user.nix
   ```,
-  backup_storage, ssh_server
+  backup_storage(m)
 }
-use_quaderno_archive <= {
-  @hm.unsafe ```nix
+use_quaderno_archive(m, u) <= {
+  serve_quaderno_archive(service_host(quaderno_archive), service_user(quaderno_archive)),
+  ssh_route(m, u, service_host(quaderno_archive), service_user(quaderno_archive)),
+  home.unsafe(m, u, service_host(quaderno_archive)) ```nix
     import ./use_quaderno_archive.home.nix
   ```,
-  quaderno, find_home_server
+  quaderno(m, u)
 }

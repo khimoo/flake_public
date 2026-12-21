@@ -151,7 +151,7 @@ desktop 自身も、自分に ssh で接続して渡す。desktop でだけア�
 
 ## 取り込みと受け渡しを別のコンポーネントにする
 
-desktop の電源を切って spin713 だけで出かけたときにも受け渡せるよう、送信と受け取りは自分用サーバを使わずに動かす。取り込み（`use_quaderno_archive`）と受け渡し（`quaderno_exchange`）を別のコンポーネントに分け、どちらも利用目的 `read_materials` の右辺から入る。`use_quaderno_archive` が右辺に挙げる `find_home_server` はホストを tailnet に参加させ、会社 PC の WSL で `read_materials` を選ぶと評価が止まる（[wsl.md](wsl.md)）。
+desktop の電源を切って spin713 だけで出かけたときにも受け渡せるよう、送信と受け取りは自分用サーバを使わずに動かす。取り込み（`use_quaderno_archive`）と受け渡し（`quaderno_exchange`）を別のコンポーネントに分け、どちらも利用目的 `read_materials` の右辺から入る。`use_quaderno_archive` が右辺に挙げる `ssh_route` はホストを tailnet に参加させ、会社 PC の WSL で `read_materials` を選ぶと評価が止まる（[wsl.md](wsl.md)）。
 探索、コマンド、systemd の timer は `quaderno` のコンポーネントが持ち、二つのコンポーネントは `quaderno` へ設定を書き込む。どの実行でも、Quaderno につながったら、取り込みと Send の送信を両方行う。
 
 ## 取り込み先は SATA の `@backup` にし、vault には置かない

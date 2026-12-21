@@ -1,5 +1,8 @@
 {
-  from = [ ../../props ];
+  from = [
+    ../../props
+    ./test-outside-clone.dsl
+  ];
   system = "x86_64-linux";
   state_version = "25.11";
   hostname = "test-outside-clone";
@@ -10,8 +13,6 @@
     }
   ];
   users = {
-    test = {
-      purposes = [ "personal_files" ];
-    };
+    test = { };
   };
 }

@@ -1,35 +1,35 @@
-make_music <= {
-  @hm.unsafe ```nix
+make_music(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./make_music.home.nix
   ```,
-  music_production, use_ai_agents, mimikopi
+  music_production(m, u), use_ai_agents(m, u), mimikopi(m, u)
 }
-mimikopi <= {
-  @hm.unsafe ```nix
+mimikopi(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./mimikopi.home.nix
   ```,
-  @system.unsafe(@user) ```nix
+  nixos.unsafe(m, u) ```nix
     import ./mimikopi.user.nix
   ```,
-  gpu_queue
+  gpu_queue(m, u)
 }
-music_production <= {
-  @hm.unsafe ```nix
+music_production(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./music_production.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./music_production.nixos.nix
   ```,
-  "audio" in @account.extraGroups,
-  pipewire,
-  @system.musnix.enable = true,
-  @system.musnix.kernel.realtime = false,
-  @system.musnix.rtirq.enable = true,
-  @system.musnix.das_watchdog.enable = true
+  "audio" in account.extraGroups(m, u),
+  pipewire(m),
+  nixos.musnix.enable(m) = true,
+  nixos.musnix.kernel.realtime(m) = false,
+  nixos.musnix.rtirq.enable(m) = true,
+  nixos.musnix.das_watchdog.enable(m) = true
 }
-practice_piano <= {
-  @hm.unsafe ```nix
+practice_piano(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./practice_piano.home.nix
   ```,
-  gui_apps, brave
+  gui_apps(m, u), brave(m, u)
 }

@@ -1,7 +1,13 @@
 {
   inputs,
-  # host name -> a file that declares a host besides those of hosts/ (tests/default.nix).
+  # host name -> a file that declares a host besides those of hosts/ (tests/configurations.nix).
   extraHosts ? { },
+  # Default DSL sources for hosts that do not override `from` (all real hosts share hosts/purposes.dsl).
+  from ? [
+    ../props
+    ../hosts/purposes.dsl
+  ],
+  facts ? { },
   owner ? import ../hosts/owner.nix,
 }:
 let
@@ -36,16 +42,16 @@ let
     name: file:
     let
       fail = msg: throw "${relative file}: ${msg}";
-      # Hosts and users may carry arbitrary inputs for their modules. Reject only
-      # retired settings whose values would otherwise be silently ignored.
       spec =
         let
           host = import file;
         in
         if host ? timezone then
-          fail "timezone was removed. Select timezone(...) in the host's purposes."
+          fail "timezone was removed. Select timezone(...) in the DSL."
         else if host ? locale then
-          fail "locale was removed. Select locale(...) in the host's purposes."
+          fail "locale was removed. Select locale(...) in the DSL."
+        else if host ? purposes then
+          fail "purposes was removed from host files. Select purposes in a DSL select block."
         else
           host;
       account =
@@ -53,32 +59,31 @@ let
         if u ? name || u ? home then
           fail "users.${username}: name and home are derived from the account key"
         else if u ? admin then
-          fail "users.${username}.admin was removed. Omit it for false. For true, select passwordless_rebuild (includes system_administration)."
+          fail "users.${username}.admin was removed. Select passwordless_rebuild in the DSL."
         else if u ? extra_groups then
           fail "users.${username}.extra_groups was removed. Use a rule that requires account.extraGroups."
         else if u ? shell then
           fail "users.${username}.shell was removed. Omit it for the default shell or use a rule that sets account.shell."
+        else if u ? purposes then
+          fail "users.${username}.purposes was removed from host files. Select purposes in a DSL select block."
         else
-          u
-          // {
-            name = username;
-            purposes = u.purposes or [ ];
-          };
+          u // { name = username; };
       users = lib.mapAttrsToList account (spec.users or { });
     in
     {
       file = relative file;
-      inherit (spec) from;
+      from = spec.from or null;
+      facts = spec.facts or { };
       modules = spec.modules or [ ];
       record =
         removeAttrs spec [
           "from"
+          "facts"
           "modules"
         ]
         // {
           inherit users;
           hostname = spec.hostname or name;
-          purposes = spec.purposes or [ ];
         };
     };
   declarations = lib.mapAttrs declare hostFiles;
@@ -92,10 +97,10 @@ let
     {
       home = (if (platform system).darwin then "/Users/" else "/home/") + u.name;
     }
-    // removeAttrs u [ "purposes" ];
+    // u;
   machines = lib.mapAttrs (
     _: h:
-    removeAttrs h [ "purposes" ]
+    h
     // {
       users = map (userValues h.system) h.users;
     }
@@ -108,102 +113,68 @@ let
     ../scripts/ci/flake-deploy.py
     ../scripts/ci/gcs-object.py
   ];
-  # What the free variables of the rules (@system, @account, @hm, @user) mean in each selection.
-  # A host selection binds no user, so a rule that needs one fails there.
-  forHost = {
-    system.path = [ ];
-  };
-  forUser =
-    name:
-    forHost
-    // {
-      account.path = [
-        "users"
-        "users"
-        name
-      ];
-      hm.path = [
-        "home-manager"
-        "users"
-        name
-      ];
-      user = name;
+
+  # Compile the shared plan once per execution system. Test fixtures with their own `from`
+  # compile independently so intentional conflicts stay isolated from the real hosts.
+  compilePlan =
+    executionSystem: sources: extraFacts:
+    (inputs.purposes.lib.forSystem executionSystem).compile {
+      from = sources ++ assets;
+      facts = lib.recursiveUpdate facts extraFacts;
     };
-  choose = u: {
-    args = forUser u.name;
-    select = u.purposes;
-  };
-  publicFile = "purposes/requirements.json";
 
-  # Compile all destinations together, while keeping each selection's report
-  # for diagnostics and discovery of services offered by other accounts.
-  compileOn =
-    executionSystem:
+  sharedPlans = lib.genAttrs (lib.unique (map (h: h.system) (lib.attrValues hosts))) (
+    system: compilePlan system from { }
+  );
+
+  planFor =
+    name: executionSystem:
     let
-      purposes = inputs.purposes.lib.forSystem executionSystem;
+      d = declarations.${name};
     in
-    lib.mapAttrs (
-      _: d:
-      let
-        inherit (d.record) users;
-        result = purposes.compile {
-          from = d.from ++ assets;
-          selections = [
-            {
-              select = d.record.purposes;
-              args = forHost;
-            }
-          ]
-          ++ map choose users;
-        };
-      in
-      {
-        inherit result;
-        host = builtins.head result.plans;
-        users = lib.listToAttrs (
-          lib.imap0 (i: u: lib.nameValuePair u.name (builtins.elemAt result.plans (i + 1))) users
-        );
-      }
-    ) declarations;
-  # Cross-host service discovery demands the same reports repeatedly.
-  nativePlans = lib.genAttrs (lib.unique (map (h: h.system) (lib.attrValues hosts))) compileOn;
-  plansWith = system: nativePlans.${system} or (compileOn system);
+    if d.from != null then
+      compilePlan executionSystem d.from d.facts
+    else
+      sharedPlans.${executionSystem} or (compilePlan executionSystem from { });
 
-  argsOf = plans: name: {
+  argsOf = name: {
     inherit inputs machines owner;
     host = platform hosts.${name}.system // machines.${name};
-    selections = lib.mapAttrs (_: p: {
-      all = p.result.selected;
-      users = lib.mapAttrs (_: x: x.selected) p.users;
-    }) plans;
   };
+
+  # Reject home-manager configuration for any user with home_manager = false.
+  unmanagedGuard =
+    name: host:
+    let
+      unmanaged = map (u: u.name) (builtins.filter (u: !(u.home_manager or true)) host.users);
+    in
+    { config, ... }:
+    {
+      assertions =
+        let
+          leaked = builtins.filter (u: config.home-manager.users ? ${u}) unmanaged;
+        in
+        if leaked == [ ] then
+          [ ]
+        else
+          throw "host ${name}: user ${builtins.head leaked}: home_manager = false, but selected rules configure a home";
+    };
 
   hostPlan =
     name: executionSystem:
     let
-      plans = plansWith executionSystem;
-      plan = plans.${name};
+      plan = planFor name executionSystem;
       inherit (machines.${name}) users;
       managed = user: user.home_manager or true;
-      validate =
-        user:
-        let
-          needsHome = item: lib.take 3 item.path == (forUser user.name).hm.path;
-          selected = plan.users.${user.name};
-        in
-        if managed user || !builtins.any needsHome (selected.facts ++ selected.unsafe) then
-          true
-        else
-          throw "host ${name}: user ${user.name}: home_manager = false, but these selected rules configure a home: ${lib.concatStringsSep ", " selected.selected}";
     in
-    assert builtins.all validate users;
     {
-      args = argsOf plans name;
-      public = inputs.purposes.lib.publicRequirements {
-        inherit (plan.result) facts;
-        paths = [ "programs.nix-ld.enable" ];
+      args = argsOf name;
+      nixos = {
+        imports = [
+          (plan.nixos name)
+          (unmanagedGuard name machines.${name})
+        ];
       };
-      nixos = plan.result.module;
       homes = lib.listToAttrs (
         map (
           user:
@@ -239,23 +210,18 @@ let
 
   standaloneHome =
     {
+      machine,
       system,
       executionSystem,
       user,
-      from,
-      select,
+      sources,
+      extraFacts ? { },
       args,
       modules,
     }:
     let
       pkgs = import nixpkgs { inherit system overlays; };
-      bindings = forUser user.name;
-      plan = (inputs.purposes.lib.forSystem executionSystem).compile {
-        inherit select;
-        args = bindings;
-        from = from ++ assets;
-        localRoot = bindings.hm.path;
-      };
+      plan = compilePlan executionSystem sources extraFacts;
       inherit
         (import (pkgs.path + "/nixos/lib/utils.nix") {
           inherit lib pkgs;
@@ -271,28 +237,16 @@ let
         inherit user;
       };
       modules = [
-        plan.module
+        (plan.standalone machine user.name)
         ({ lib, ... }: {
           home.username = user.name;
           home.homeDirectory = user.home;
-          home.activation = {
-            purposesSingleOwner = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
-              if [ -e ${lib.escapeShellArg embedded} ]; then
-                echo ${lib.escapeShellArg "purposes: the NixOS configuration of this host already manages the home of ${user.name}"} >&2
-                exit 1
-              fi
-            '';
-          }
-          // lib.optionalAttrs (plan.external != [ ]) {
-            purposesRequirements = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
-              ${
-                inputs.purposes.lib.requirementsCheck {
-                  inherit pkgs;
-                  facts = plan.external;
-                }
-              } /run/current-system/etc/${publicFile}
-            '';
-          };
+          home.activation.purposesSingleOwner = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+            if [ -e ${lib.escapeShellArg embedded} ]; then
+              echo ${lib.escapeShellArg "purposes: the NixOS configuration of this host already manages the home of ${user.name}"} >&2
+              exit 1
+            fi
+          '';
         })
       ]
       ++ modules;
@@ -303,9 +257,10 @@ rec {
     overlays
     hosts
     declarations
-    plansWith
     relative
     hostPlan
+    from
+    assets
     ;
 
   mkSystem =
@@ -326,7 +281,6 @@ rec {
             inherit overlays;
           };
           system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
-          environment.etc.${publicFile}.text = builtins.toJSON plan.public;
         }
         (hostModule machines.${hostname})
         ./systemd-ordering.nix
@@ -381,29 +335,33 @@ rec {
     let
       inherit (hosts.${name}) system users state_version;
       user = builtins.head users;
+      d = declarations.${name};
     in
-    if builtins.length users != 1 || !(user.home_manager or true) || hosts.${name}.purposes != [ ] then
-      throw "host ${name}: a standalone home has exactly one user, managed by Home Manager, and no host purposes"
+    if builtins.length users != 1 || !(user.home_manager or true) then
+      throw "host ${name}: a standalone home has exactly one user, managed by Home Manager"
     else
       standaloneHome {
+        machine = name;
         inherit system executionSystem;
-        inherit (declarations.${name}) from;
+        sources = if d.from != null then d.from else from;
+        extraFacts = d.facts;
         user = userValues system user;
-        select = user.purposes;
-        args = argsOf (plansWith executionSystem) name;
+        args = argsOf name;
         modules = [
           { home.stateVersion = lib.mkDefault state_version; }
         ]
-        ++ declarations.${name}.modules
+        ++ d.modules
         ++ modules;
       };
 
   homeConfiguration =
     {
+      machine ? "local",
       system,
       executionSystem ? system,
       user,
-      purposes,
+      from,
+      facts ? { },
       props ? [ ],
       modules ? [ ],
     }:
@@ -413,16 +371,16 @@ rec {
         throw "user ${user.name}: a selected module reads ${name}, which flake_public gives only to the hosts it declares";
     in
     standaloneHome {
-      inherit system executionSystem modules;
+      inherit machine system executionSystem modules;
+      sources = [ ../props ] ++ props ++ lib.toList from;
+      extraFacts = facts;
       user = userValues system user;
-      from = [ ../props ] ++ props;
-      select = purposes;
       args = {
         inherit inputs;
         host = platform system // {
           inherit system;
         };
       }
-      // lib.genAttrs [ "machines" "owner" "selections" ] unavailable;
+      // lib.genAttrs [ "machines" "owner" ] unavailable;
     };
 }

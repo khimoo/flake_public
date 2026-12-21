@@ -1,13 +1,13 @@
 # tailnet の端末に自分用サーバの Web UI を届ける
 
-実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nixos.nix](../../props/network/tailnet_gate.nixos.nix)（サーバの門番）、[tailnet-gate](../../projects/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.home.nix](../../props/agents/serve_aiboard.home.nix)、[use_aiboard.user.nix](../../props/agents/use_aiboard.user.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.user.nix](../../props/xsaved/use_xsaved.user.nix)）
+実装: [tailnet_web.nix](../../props/network/tailnet_web.nix)（名前とポート）、[tailnet_gate.nixos.nix](../../props/network/tailnet_gate.nixos.nix)（サーバの門番）、[tailnet-gate](../../projects/tailnet-gate/tailnet_gate_auth.py)（接続元の端末を調べる）、各 `serve_*` / `use_*`（[serve_aiboard.home.nix](../../props/agents/serve_aiboard.home.nix)、[serve_aiboard.nixos.nix](../../props/agents/serve_aiboard.nixos.nix)、[use_aiboard.nixos.nix](../../props/agents/use_aiboard.nixos.nix)、[serve_xsaved.nix](../../props/xsaved/serve_xsaved.nix)、[use_xsaved.nixos.nix](../../props/xsaved/use_xsaved.nixos.nix)）
 
 ## 目的
 
 自分用サーバの Web UI（aiboard、xsaved）を、次の形で使う。
 
-- 本体は 1 台だけで動く。
-- 使う端末を、各ホストの `purposes` で `use_*` を選んで列挙する。ほかの利用目的から自動では入らない。
+- 本体は 1 台だけで動く（所在は [hosts/purposes.dsl](../../hosts/purposes.dsl) の `service_host` / `service_user` で 1 度だけ宣言する）。
+- 使う端末を、`hosts/purposes.dsl` で `use_*` を選んで列挙する。ほかの利用目的から自動では入らない。
 - 列挙した端末はどれも対等で、サーバ自身も含めて同じ URL（`http://aiboard.home.arpa/`、`http://xsaved.home.arpa/`）をブックマークして開く。サーバを別のホストへ移しても URL は変わらない。
 - 列挙していない端末からは、SSH の鍵を持っていても届かない。
 
@@ -21,21 +21,21 @@
 ```
 
 - **名前**: `/etc/hosts` で `*.home.arpa` を自分自身へ向ける。`home.arpa` は家庭内ネットワーク用に予約された名前なので、インターネットの名前とぶつからない。値は IP を含まないので、リポジトリだけで決まる。
-- **手元の Caddy**: `use_*` が、`find_home_server` から求めたサーバのホスト名（MagicDNS で引く）と門番のポートへ渡す。`Host` は書き換えない。
+- **手元の Caddy**: `use_*` が、`service_host(...)` の事実から受け取ったサーバのホスト名（MagicDNS で引く）と門番のポートへ渡す。`Host` は書き換えない。
 - **門番**: サーバの Caddy が `http://<名前>:8780` で名前ごとに Web UI を選ぶ。名前の合わない要求（IP で直接来たもの、ほかの名前に向け直されたもの）は `http://:8780` が 403 で返す。
 - **接続元の確認**: 門番は `forward_auth` で `tailnet-gate-auth` に、接続元のアドレス（`{remote_host}`。端末が同じ見出しを送ってきても `header_up` で上書きする）と、通してよい端末の一覧を渡す。`tailnet-gate-auth` は `tailscale whois` で MagicDNS 名の先頭を求め、一覧にあれば 200、なければ 403 を返す。結果は 1 分間覚える。調べられないアドレス（tailnet の外）は通さない。
 - **サーバ自身**: サーバが自分の名前へ接続すると、接続元は tailnet のアドレスとは限らない（`/etc/hosts` の `127.0.0.2 nixos-desktop` など）。接続元がこのマシンのアドレス（ループバックか、bind できるアドレス）なら、このマシン（`--self`）とみなす。LAN からの接続はファイアウォールが門番のポートに届かせないので、ほかの端末がこの扱いになることはない。
-- **通す端末の一覧**: `tailnet_web` が `selections` から、`use_*` を選んだホストの名前を集める。Tailscale の端末名とこのリポジトリのホスト名が同じであることを前提にする。
+- **通す端末の一覧**: `use_aiboard(m, u)` と `use_xsaved(m, u)` が、サーバ側の `nixos.local.tailnet_gate.allow.<サービス>(service_host(...)) has m` を直接要求する。サーバ側の Caddy は `config.local.tailnet_gate.allow.<サービス>` から許可端末リストを受け取り、purposes の assertion が全端末の登録を保証する。Tailscale の端末名とこのリポジトリのホスト名が同じであることを前提にする。
 
 ## 名前とポートを tailnet_web にまとめる
 
-名前（`aiboard.home.arpa`）と門番のポートは、サーバの側（`serve_*`）と端末の側（`use_*`）の両方が使う。`use_*` が `serve_*` を右辺に挙げるとその端末でサーバが有効になり、逆に挙げるとサーバで端末の側が有効になる。そこで、値だけを返す [tailnet_web.nix](../../props/network/tailnet_web.nix) を両方が import する。
+名前（`aiboard.home.arpa`）と門番のポートは、サーバの側（`serve_*`）と端末の側（`use_*`）の両方が使う。そこで、名前・ポートと `forward_auth` の生成だけを [tailnet_web.nix](../../props/network/tailnet_web.nix) にまとめ、両方が import する。
 
-門番の設定の土台（Caddy、ファイアウォール、`tailnet-gate-auth`）は `tailnet_gate` が持ち、サーバの側だけが右辺に挙げる。端末の側は Caddy を有効にしてサイトを足すだけで、門番のポートは開けない。
+門番の設定の土台（Caddy、ファイアウォール、`tailnet-gate-auth`、`options.local.tailnet_gate.allow`）は `tailnet_gate` が持ち、サーバの側だけが右辺に挙げる。端末の側は Caddy を有効にしてサイトを足すだけで、門番のポートは開けない。
 
 ## 1 台で動かすサービスは 1 人まで
 
-名前は tailnet に 1 つなので、同じホストで 2 人が同じ `serve_*` を選ぶと、門番はどちらへ渡すか決められない。`serve_xsaved` は、1 台で選ぶユーザーが 2 人以上なら 構成の評価で止める。
+名前は tailnet に 1 つなので、同じホストで 2 人が同じ `serve_*` を選ぶと、門番はどちらへ渡すか決められない。`serve_xsaved(m, u)` は `nixos.local.xsaved.owner(m) = u` を要求し、1 台で 2 人が選ぶと purposes の等式矛盾として構成の評価で止まる。
 
 ## 退けた案と理由
 
@@ -49,5 +49,4 @@
 - ブラウザを使う端末すべてで Caddy が常に動く。経路は「手元の Caddy → 門番 → Web UI」と 1 段長い。
 - `/etc/hosts` を書けない端末（スマホなど）では名前を引けない。
 - 端末を足したり外したりしたときと、サーバを移したときは、サーバと端末の両方で `nixos-rebuild switch` を実行するまで反映されない。
-- `use_*` は `find_home_server` を使うので、サーバのホスト名を知るためだけに SSH の鍵と接続設定も入る。
 - Tailscale 側で端末名が変わると（重複時の自動改名など）、その端末は通らなくなる。

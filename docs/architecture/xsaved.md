@@ -24,7 +24,7 @@ Postgres には拡張が二つ要る。いいね欄とブックマーク欄の�
 X の Cookie と GPU は nixos-desktop にあり、使うときだけ起動する。検索とバックアップは常に動いていてほしいので、常時稼働のサーバーに置く。
 状態ごとに書き込む側を一つに決めるので、ホストをまたぐ書き込みの競合は起きない。
 
-`serve_xsaved` はサーバーの側の利用目的で、`expose_services` と一緒に選ぶ。`collect_xsaved` は取得と計算の側の利用目的で、接続先を `find_home_server` から求める。
+`serve_xsaved(m, u)` はサーバー側の規則、`collect_xsaved(m, u)` は取得と計算側の規則で、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host(xsaved)` と `service_user(xsaved)` から接続先を引き、`serve_xsaved` と `ssh_route` を右辺で要求する。
 DB の名前はサーバーのユーザーの `xsaved` の `database` で決まり、`collect_xsaved` は全ホストのファイルの値（`machines`）からサーバーの表を読む。同じ名前を二つのホストに書かない。
 データとflake input のストアパス、`xsaved-env` に渡す引数、Postgres のメジャー版は、どちらの側も [xsaved_base.nix](../../props/xsaved/xsaved_base.nix) から読む。
 サーバーの `xsaved` は `doctor`、`status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは `collect_xsaved` のホストで実行するよう案内して止まる。サーバーの `tweets/` は受け取った写しなので、サーバーで取得や登録をすると、写しと DB が送り手の知らない状態になる。
@@ -37,8 +37,8 @@ ssh は転送先の PostgreSQL が止まっていてもローカルのソケッ�
 転送は `Wants=` で指定する。`Requires=` にすると、転送の再起動で計算中のユニットまで止まる。
 サーバーの sshd は `ClientAliveInterval = 30`、`ClientAliveCountMax = 3` にする。取得の途中で nixos-desktop の電源が切れても、約 90 秒で接続を閉じ、DB のトランザクションと rsync のロックを解く。
 
-`xsaved` は FHS 環境の中で動き、そこには `/etc/ssh` がないので、[connect_ssh.nix](../../props/network/connect_ssh.nix) の Host ブロックが読まれない。
-`collect_xsaved` は、`find_home_server.nix` と `lan_ssh_key.nix` の値から ssh の設定ファイルを作り、転送と写しに `ssh -F` で渡す。
+`xsaved` は FHS 環境の中で動き、そこには `/etc/ssh` がないので、[ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix) の Host ブロックが読まれない。
+`collect_xsaved` は、`unsafe` 引数で受け取った `service_host(xsaved)`・`service_user(xsaved)` と [ssh.nix](../../props/network/ssh.nix) の鍵パスから ssh の設定ファイルを作り、転送と写しに `ssh -F` で渡す。
 
 ### DB に書く前にファイルをサーバーへ送る
 

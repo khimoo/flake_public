@@ -1,31 +1,31 @@
-draw <= {
-  @hm.unsafe ```nix
+draw(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./draw.home.nix
   ```,
-  inkscape, use_ai_agents
+  inkscape(m, u), use_ai_agents(m, u)
 }
-inkscape <= {
-  @hm.unsafe ```nix
+inkscape(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./inkscape.home.nix
   ```,
-  gui,
-  pkgs.inkscape in @hm.home.packages
+  gui(m, u),
+  pkgs.inkscape in home.home.packages(m, u)
 }
-media <= {
-  @hm.unsafe ```nix
+media(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./media.home.nix
   ```,
-  use_ai_agents
+  use_ai_agents(m, u)
 }
-obs <= {
-  gui,
-  @hm.programs.obs-studio.enable = true,
-  pkgs.obs-studio-plugins.input-overlay in @hm.programs.obs-studio.plugins
+obs(m, u) <= {
+  gui(m, u),
+  home.programs.obs-studio.enable(m, u) = true,
+  pkgs.obs-studio-plugins.input-overlay in home.programs.obs-studio.plugins(m, u)
 }
-share_hands <= { obs, showmethekey }
-showmethekey <= {
-  @hm.unsafe ```nix
+share_hands(m, u) <= { obs(m, u), showmethekey(m, u) }
+showmethekey(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./showmethekey.home.nix
   ```,
-  gui_apps
+  gui_apps(m, u)
 }

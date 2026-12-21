@@ -1,12 +1,12 @@
 # 目的: X のいいねとブックマークを取得し、OCR、埋め込み、タグ付けを GPU で計算して、自分用サーバ（serve_xsaved）の DB に書く
 # （取得と計算の側。docs/howtouse/xsaved.md）。DB には ssh が転送した unix ソケットで接続し、DB に書く前に tweets/ を
 # サーバーへ rsync する（docs/architecture/xsaved-oci.md の「書き込む順番で整合を保ち、ホストをまたぐロックを使わない」）。
+serverHost: serverUser:
 {
   lib,
   pkgs,
   inputs,
   machines,
-  selections,
   user,
   ...
 }:
@@ -17,19 +17,16 @@ let
   server = "xsaved-server";
   gpu_queue = import ../system/gpu_queue.nix { inherit pkgs; };
   xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs user; };
-  find_home_server = import ../network/find_home_server.nix { inherit lib selections; };
-  lan_ssh_key = import ../network/lan_ssh_key.nix { inherit lib selections user; };
+  ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
-  service =
-    find_home_server.services.serve_xsaved or (throw "collect_xsaved: no server runs serve_xsaved");
-  account = lib.findFirst (u: u.name == service.account) { } machines.${service.host}.users;
+  account = lib.findFirst (u: u.name == serverUser) { } machines.${serverHost}.users;
   database = (account.xsaved or { }).database or xsaved_base.default_database;
   # xsaved は FHS 環境の中で XSAVED_PUBLISH を実行し、そこには /etc/ssh がないので、connect_ssh の Host ブロックが読まれない。
   sshConfig = pkgs.writeText "xsaved-ssh-config" ''
     Host ${server}
-      HostName ${service.host}
-      User ${service.account}
-      IdentityFile ${lan_ssh_key.path}
+      HostName ${serverHost}
+      User ${serverUser}
+      IdentityFile ${ssh.key_path user}
       IdentitiesOnly yes
       BatchMode yes
       StrictHostKeyChecking accept-new
@@ -101,7 +98,7 @@ let
       ${lib.getExe' pkgs.postgresql_17 "pg_isready"} -q -h "$XDG_RUNTIME_DIR/${socketDir}" -d ${database} && exit 0
       sleep 1
     done
-    echo "xsaved: ${service.host} の PostgreSQL に 2 分つながらない（xsaved-db-tunnel.service を確かめる）" >&2
+    echo "xsaved: ${serverHost} の PostgreSQL に 2 分つながらない（xsaved-db-tunnel.service を確かめる）" >&2
     exit 1
   '';
   # 動いている oneshot を switch で起動し直すと処理をやり直し、switch も完了を待ち続ける。
@@ -145,7 +142,7 @@ in
   systemd.user.services = {
     xsaved-db-tunnel = {
       Unit = {
-        Description = "xsaved の DB（${service.host} の PostgreSQL）のソケットを ssh で転送する";
+        Description = "xsaved の DB（${serverHost} の PostgreSQL）のソケットを ssh で転送する";
       };
       Service = {
         RuntimeDirectory = socketDir;

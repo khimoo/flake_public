@@ -1,18 +1,18 @@
-shared <= {
-  @system.unsafe ```nix
+shared(m) <= {
+  nixos.unsafe(m) ```nix
     import ./shared.nixos.nix
   ```,
-  @system.test.values has "fact"
+  nixos.test.values(m) has "fact"
 }
-membership <= { "audio" in @account.extraGroups }
-mine <= {
-  @hm.unsafe ```nix
+membership(m, u) <= { "audio" in account.extraGroups(m, u) }
+mine(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./own.home.nix
   ```,
-  @hm.test.words has "fact"
+  home.test.words(m, u) has "fact"
 }
-per_account <= {
-  @system.unsafe(@user) ```nix
+per_account(m, u) <= {
+  nixos.unsafe(m, u) ```nix
     import ./per_account.user.nix
   ```
 }

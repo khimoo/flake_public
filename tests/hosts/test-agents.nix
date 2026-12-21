@@ -1,15 +1,12 @@
 {
-  from = [ ../../props ];
+  from = [
+    ../../props
+    ./test-agents.dsl
+  ];
   system = "x86_64-linux";
   state_version = "25.11";
   hostname = "test-agents";
-  purposes = [ "codex_policy" ];
   users = {
-    test = {
-      purposes = [
-        "github_git_protocol"
-        "agent_config"
-      ];
-    };
+    test = { };
   };
 }

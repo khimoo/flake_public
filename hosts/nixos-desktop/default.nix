@@ -1,5 +1,4 @@
 {
-  from = [ ../../props ];
   modules = [ ./hardware.nix ];
   hostname = "nixos-desktop";
   system = "x86_64-linux";
@@ -40,82 +39,8 @@
     amd_performance_level = "high";
     pin_cores = "0-7,16-23";
   };
-  purposes = [
-    "personal_pc"
-    "japanese_environment"
-    "maintain_nix_store"
-    "low_priority_nix"
-    "sudo_ssh_agent"
-    "home_manager_cli"
-    "allow_unfree"
-    "clean_tmp_on_boot"
-    "cpu_boost"
-    "mouse_turbo"
-    "emulate_aarch64"
-    "tcp_bbr"
-    "dns_over_tls"
-    "local_llm"
-  ];
   users = {
     pomu = {
-      purposes = [
-        # 権限
-        "system_administration"
-        "passwordless_rebuild"
-        "network_manager_access"
-        # このマシンの土台
-        "personal_desktop"
-        "personal_folders"
-        # 勉強
-        "grow_notes"
-        "read_materials"
-        "follow_communities"
-        # 趣味
-        "programming"
-        "gui_editing"
-        "draw"
-        "media"
-        "make_music"
-        "practice_piano"
-        "game"
-        "game_development"
-        "communicate"
-        "restore_desktop_session"
-        "use_aiboard"
-        "use_xsaved"
-        "use_outbound_proxy"
-        "collect_xsaved"
-        "translate_hermes"
-        "xsaved_data"
-        "gh_oneshot_token"
-        "gemini_decisions"
-        "remote_agent_dispatch"
-        "oci_agent"
-        # 生活管理
-        "web_procedures"
-        "write_documents"
-        "write_doc_with_windows"
-        "manage_data"
-        "organize_mail"
-        # 仕事
-        "work_ss"
-        "work_fr"
-        # 就活
-        "remote_interview"
-        # このマシンが引き受けること
-        "expose_services"
-        "serve_quaderno_archive"
-        "serve_alook"
-        "serve_aiboard"
-        "serve_remote_desktop"
-        "stay_awake"
-        "serve_builds"
-        "serve_kvm_builds"
-        "serve_workspace"
-        "etc_nixos_link"
-        # ユーザーの個人のファイルと秘密
-        "personal_files"
-      ];
       # pomu が動かす xsaved の取得と計算（collect_xsaved）の値。DB は serve_xsaved のホストにある。
       xsaved = {
         # X にログインしているのは Zen ブラウザのプロファイル（Firefox 系なので gallery-dl の firefox で読める）。
@@ -126,10 +51,6 @@
       };
     };
     mase = {
-      purposes = [
-        "network_manager_access"
-        "personal_folders"
-      ];
       home_manager = false;
       initial_hashed_password = "$6$jQHubQo9MXPX15.x$LSWMJBiOQT75T/HOeMyKlFmWZjl.wTi7CA.m02uFPPJqssvKCMq1..6fGYdjm7HMJhhBAIl1Vbpkuq92gaVbH/";
     };

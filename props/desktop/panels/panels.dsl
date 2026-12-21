@@ -1,50 +1,50 @@
-quickshell_hub <= {
-  @hm.unsafe ```nix
+quickshell_hub(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./quickshell_hub.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./quickshell_hub.nixos.nix
   ```,
-  quickshell_hub_base, niri_config
+  quickshell_hub_base(m, u), niri_config(m, u)
 }
-quickshell_hub_base <= {
-  @hm.unsafe ```nix
+quickshell_hub_base(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./quickshell_hub_base.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./quickshell_hub_base.nixos.nix
   ```,
-  niri_config, pipewire, display_layout, terminal_exec
+  niri_config(m, u), pipewire(m), display_layout(m, u), terminal_exec(m)
 }
-swaync <= {
-  @hm.unsafe ```nix
+swaync(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./swaync.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./swaync.nixos.nix
   ```,
-  niri_config,
-  pkgs.swaynotificationcenter in @system.environment.systemPackages,
-  pkgs.libnotify in @system.environment.systemPackages
+  niri_config(m, u),
+  pkgs.swaynotificationcenter in nixos.environment.systemPackages(m),
+  pkgs.libnotify in nixos.environment.systemPackages(m)
 }
-vicinae <= {
-  @hm.unsafe ```nix
+vicinae(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./vicinae.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./vicinae.nixos.nix
   ```,
-  niri_config,
-  pkgs.vicinae in @system.environment.systemPackages
+  niri_config(m, u),
+  pkgs.vicinae in nixos.environment.systemPackages(m)
 }
-waybar <= {
-  @hm.unsafe ```nix
+waybar(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./waybar.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./waybar.nixos.nix
   ```,
-  niri_config,
-  pkgs.waybar in @system.environment.systemPackages,
-  pkgs.plemoljp-nf in @system.fonts.packages
+  niri_config(m, u),
+  pkgs.waybar in nixos.environment.systemPackages(m),
+  pkgs.plemoljp-nf in nixos.fonts.packages(m)
 }

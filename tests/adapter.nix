@@ -6,7 +6,6 @@
   pkgs,
   adapter,
   fixtures,
-  usersHost,
   holds,
   ...
 }:
@@ -46,11 +45,20 @@ let
   inherit (host.home-manager.users) alice bob;
   count = value: lib.count (v: v == value);
 
-  # A home of the user's own flake, which needs a NixOS setting that the host publishes.
+  # A home of the user's own flake, using standalone Home Manager without NixOS system requirements.
+  ownSelect =
+    /.
+    + builtins.unsafeDiscardStringContext (
+      builtins.toFile "own.dsl" ''
+        select {
+          git(local, unmanaged)
+        }
+      ''
+    );
   own = fixtures.homeConfiguration {
     system = "x86_64-linux";
     user.name = "unmanaged";
-    purposes = [ "nix_ld" ];
+    from = ownSelect;
     modules = [
       {
         home.stateVersion = "25.11";
@@ -74,7 +82,7 @@ in
   };
 
   # The generated activation script runs whole, with a directory in place of the running system and with
-  # Nix commands that do nothing.
+  # Nix commands that do nothing, and refuses to run when NixOS already manages the same home.
   standalone-home = pkgs.runCommand "standalone-home" { } ''
     mkdir bin
     for command in nix nix-build nix-env nix-store; do
@@ -99,13 +107,7 @@ in
       fi
     }
 
-    mkdir -p system/etc/purposes system/etc/systemd/system
-    refuses "the host publishes nothing"
-    echo '{"version":1,"facts":[]}' > system/etc/purposes/requirements.json
-    refuses "the host does not publish the setting"
-    cp -f ${
-      usersHost.environment.etc."purposes/requirements.json".source
-    } system/etc/purposes/requirements.json
+    mkdir -p system/etc/systemd/system
     activate || { cat log >&2; exit 1; }
     grep -q activated "$HOME/marker"
     touch system/etc/systemd/system/home-manager-unmanaged.service

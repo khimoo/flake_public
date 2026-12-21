@@ -1,5 +1,4 @@
 {
-  from = [ ../../props ];
   modules = [ ./hardware.nix ];
   hostname = "nixos-spin713";
   system = "x86_64-linux";
@@ -34,65 +33,8 @@
     "k:18d1:502b"
     "k:18d1:5061"
   ];
-  purposes = [
-    "personal_pc"
-    "japanese_environment"
-    "maintain_nix_store"
-    "low_priority_nix"
-    "sudo_ssh_agent"
-    "home_manager_cli"
-    "allow_unfree"
-    "clean_tmp_on_boot"
-    "compressed_swap"
-    "suspend_then_hibernate"
-    "thermal_management"
-    "alsa_tools"
-    "internal_keyboard"
-    "call_audio_virtual_sink"
-    "tcp_bbr"
-  ];
   users = {
-    pomu = {
-      purposes = [
-        # 権限
-        "system_administration"
-        "passwordless_rebuild"
-        "network_manager_access"
-        # このマシンの土台
-        "personal_desktop"
-        "iio_niri"
-        "niri_no_animations"
-        "remote_build"
-        # 勉強
-        "grow_notes"
-        "read_materials"
-        "follow_communities"
-        # 趣味
-        "programming"
-        "gui_editing"
-        "program_on_home_server"
-        "gui_edit_on_home_server"
-        "draw"
-        "media"
-        "practice_piano"
-        "communicate"
-        "restore_desktop_session"
-        "use_aiboard"
-        "use_xsaved"
-        "use_outbound_proxy"
-        "gh_oneshot_token"
-        "gemini_decisions"
-        # 生活管理
-        "web_procedures"
-        "write_documents"
-        # 自分用サーバの画面を受け取る
-        "use_remote_desktop"
-        # このマシンが引き受けること
-        "etc_nixos_link"
-        # ユーザーの個人のファイルと秘密
-        "personal_files"
-      ];
-    };
+    pomu = { };
   };
   keyd_settings = {
     main = {

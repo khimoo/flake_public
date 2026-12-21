@@ -1,128 +1,128 @@
-audio_controls <= {
-  @hm.unsafe ```nix
+audio_controls(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./audio_controls.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./audio_controls.nixos.nix
   ```,
-  pipewire, niri_config
+  pipewire(m), niri_config(m, u)
 }
-blueman_applet <= {
-  @hm.unsafe ```nix
+blueman_applet(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./blueman_applet.home.nix
   ```,
-  bluetooth, niri_config,
-  @system.services.blueman.enable = true
+  bluetooth(m), niri_config(m, u),
+  nixos.services.blueman.enable(m) = true
 }
-cosmic_files <= {
-  @hm.unsafe ```nix
+cosmic_files(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./cosmic_files.home.nix
   ```,
-  gui_apps
+  gui_apps(m, u)
 }
-desktop <= {
-  desktop_system,
-  cosmic_files,
-  niri_config,
-  niri_overlay,
-  swaylock,
-  swayidle,
-  nm_applet,
-  blueman_applet,
-  audio_controls,
-  swaybg,
-  display_layout,
-  desktop_appearance
+desktop(m, u) <= {
+  desktop_system(m),
+  cosmic_files(m, u),
+  niri_config(m, u),
+  niri_overlay(m, u),
+  swaylock(m, u),
+  swayidle(m, u),
+  nm_applet(m, u),
+  blueman_applet(m, u),
+  audio_controls(m, u),
+  swaybg(m, u),
+  display_layout(m, u),
+  desktop_appearance(m, u)
 }
-desktop_appearance <= {
-  @hm.unsafe ```nix
+desktop_appearance(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./desktop_appearance.home.nix
   ```,
-  gui,
-  @hm.dconf.enable = true,
-  @hm.gtk.enable = true,
-  @hm.gtk.colorScheme = "dark"
+  gui(m, u),
+  home.dconf.enable(m, u) = true,
+  home.gtk.enable(m, u) = true,
+  home.gtk.colorScheme(m, u) = "dark"
 }
-desktop_system <= {
-  @system.unsafe ```nix
+desktop_system(m) <= {
+  nixos.unsafe(m) ```nix
     import ./desktop.nixos.nix
   ```,
-  system_fonts,
-  greetd,
-  keyd,
-  pkgs.gparted in @system.environment.systemPackages
+  system_fonts(m),
+  greetd(m),
+  keyd(m),
+  pkgs.gparted in nixos.environment.systemPackages(m)
 }
-display_layout <= {
-  @hm.unsafe ```nix
+display_layout(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./display_layout.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./display_layout.nixos.nix
   ```,
-  dotfiles_mode,
-  @hm.dconf.enable = true
+  dotfiles_mode(m, u),
+  home.dconf.enable(m, u) = true
 }
-greetd <= {
-  @system.unsafe ```nix
+greetd(m) <= {
+  nixos.unsafe(m) ```nix
     import ./greetd.nixos.nix
   ```,
-  niri,
-  @system.services.greetd.enable = true,
-  @system.services.greetd.useTextGreeter = true,
-  @system.console.useXkbConfig = true
+  niri(m),
+  nixos.services.greetd.enable(m) = true,
+  nixos.services.greetd.useTextGreeter(m) = true,
+  nixos.console.useXkbConfig(m) = true
 }
-nm_applet <= {
-  @hm.unsafe ```nix
+nm_applet(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nm_applet.home.nix
   ```,
-  network_manager, niri_config,
-  pkgs.networkmanagerapplet in @system.environment.systemPackages
+  network_manager(m), niri_config(m, u),
+  pkgs.networkmanagerapplet in nixos.environment.systemPackages(m)
 }
-personal_desktop <= {
-  gui,
-  japanese_input,
-  desktop,
-  twindesk
+personal_desktop(m, u) <= {
+  gui(m, u),
+  japanese_input(m, u),
+  desktop(m, u),
+  twindesk(m, u)
 }
-restore_desktop_session <= {
-  @hm.unsafe ```nix
+restore_desktop_session(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./restore_desktop_session.home.nix
   ```,
-  niri
+  niri(m)
 }
-stay_awake <= {
-  @system.unsafe ```nix
+stay_awake(m, u) <= {
+  nixos.unsafe(m) ```nix
     import ./stay_awake.nixos.nix
   ```,
-  swayidle
+  swayidle(m, u)
 }
-swaybg <= {
-  @hm.unsafe ```nix
+swaybg(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./swaybg.home.nix
   ```,
-  niri_config,
-  pkgs.swaybg in @system.environment.systemPackages
+  niri_config(m, u),
+  pkgs.swaybg in nixos.environment.systemPackages(m)
 }
-swayidle <= {
-  @system.unsafe ```nix
+swayidle(m, u) <= {
+  nixos.unsafe(m) ```nix
     import ./swayidle.nixos.nix
   ```,
-  swaylock
+  swaylock(m, u)
 }
-swaylock <= {
-  @hm.unsafe ```nix
+swaylock(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./swaylock.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./swaylock.nixos.nix
   ```,
-  niri_config,
-  pkgs.swaylock in @system.environment.systemPackages
+  niri_config(m, u),
+  pkgs.swaylock in nixos.environment.systemPackages(m)
 }
-terminal_exec <= {
-  @system.unsafe ```nix
+terminal_exec(m) <= {
+  nixos.unsafe(m) ```nix
     import ./terminal_exec.nixos.nix
   ```,
-  @system.xdg.terminal-exec.enable = true,
-  pkgs.kitty in @system.environment.systemPackages
+  nixos.xdg.terminal-exec.enable(m) = true,
+  pkgs.kitty in nixos.environment.systemPackages(m)
 }

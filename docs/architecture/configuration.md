@@ -5,11 +5,11 @@
 
 ## 責務
 
-[hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの正本とし、`kind` が `nixos` なら `nixosConfigurations`、`home` なら `homeConfigurations` に構成を作る。宣言は関数ではない通常の attribute set なので、factory は構成を評価せずに system とユーザーを読める。factory は宣言を正規化して purposes でコンパイルし、得たモジュールを NixOS と Home Manager に渡す。共通引数とユーザーごとの値は[設定の適用範囲](purpose-config.md)に従って渡す。
+[hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの値の正本とし、`kind` が `nixos` なら `nixosConfigurations`、`home` なら `homeConfigurations` に構成を作る。宣言は関数ではない通常の attribute set なので、factory は構成を評価せずに system とユーザーを読める。利用目的の選択と環境全体の事実は [hosts/purposes.dsl](../../hosts/purposes.dsl) に置き、factory は [props/](../../props/) と一緒に purposes でコンパイルし、得たモジュール（`plan.nixos` / `plan.standalone`）を NixOS と Home Manager に渡す。共通引数とユーザーごとの値は[設定の適用範囲](purpose-config.md)に従って渡す。
 
-ホストの `purposes` が機械全体の、各ユーザーの `purposes` がその人の利用目的を選ぶ。ホストが `from` に挙げた [props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入るのは、factory が行う組み立て（ホスト名、アカウントの作成、flake の有効化、[起動順序の検査](disk-tiering.md#マウントの起動順序の循環は-toplevel-のビルドで止める)）と、ホストの `modules` に挙げた `hardware.nix` だけである。会社 PC は `isolation.nix` も挙げる。運用の方針と権限は規則にして選ぶ（[分担](purpose-config.md#利用目的とホストのモジュールの分担)）。値をホストのファイル、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の `select` が機械と各ユーザーの利用目的を選ぶ。[props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入るのは、factory が行う組み立て（ホスト名、アカウントの作成、flake の有効化、[起動順序の検査](disk-tiering.md#マウントの起動順序の循環は-toplevel-のビルドで止める)、`home_manager = false` の保護）と、ホストの `modules` に挙げた `hardware.nix` だけである。会社 PC は `isolation.nix` も挙げる。運用の方針と権限は規則にして選ぶ（[分担](purpose-config.md#利用目的とホストのモジュールの分担)）。値をホストのファイル、選択と事実を `hosts/purposes.dsl`、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
 
-リポジトリの持ち主の Git identity、秘密の配置先、エージェント設定の場所は `hosts/owner.nix` に置く。値を使うコンポーネントが `purposes` から入ったユーザーの Home Manager にだけ反映し、同じホストの別のユーザーには渡さない。持ち主の Git identity を使うのは `git_identity` を選んだユーザーで、ほかの人の名前とメールはその人の Home Manager の設定に書く。NixOS にはホストと全ユーザーの要求を合わせ、`home_manager = false` の人にはホーム構成を作らない。その人は[自分の flake](users.md#ホームの管理を本人に任せる)でホームを管理できる。
+リポジトリの持ち主の Git identity、秘密の配置先、エージェント設定の場所は `hosts/owner.nix` に置く。値を使うコンポーネントが選択されたユーザーの Home Manager にだけ反映し、同じホストの別のユーザーには渡さない。持ち主の Git identity を使うのは `git_identity` を選んだユーザーで、ほかの人の名前とメールはその人の Home Manager の設定に書く。NixOS にはホストと全ユーザーの要求を合わせ、`home_manager = false` の人にはホーム構成を作らない。その人は[自分の flake](../howtouse/users.md#自分の-flake-でホームを管理する)でホームを管理できる。
 
 ## 機能の実装をたどる
 
@@ -42,15 +42,15 @@ checkout の場所はホームからの相対パス `flake_root` とし、`check
 
 ## 利用目的ごとの OS とホームの選択
 
-[音楽制作の規則](../../props/media/music.dsl) が選ばれると、[NixOS](../../props/media/music_production.nixos.nix) が musnix と低レイテンシー設定を読み込む。選んだ人は `@account.extraGroups` の要求で audio グループに入り、[Home Manager](../../props/media/music_production.home.nix) はその人のホームに JACK 対応の音楽アプリを入れる。
+[音楽制作の規則](../../props/media/music.dsl) が選ばれると、[NixOS](../../props/media/music_production.nixos.nix) が musnix と低レイテンシー設定を読み込む。選んだ人は `account.extraGroups(m, u)` の要求で audio グループに入り、[Home Manager](../../props/media/music_production.home.nix) はその人のホームに JACK 対応の音楽アプリを入れる。
 
 [Windows VM の規則](../../props/windows/windows.dsl) のうち、`windows_vm` が選ばれたときだけ、[NixOS](../../props/windows/windows_vm.nixos.nix) がホストの `windows_vm_module` を読み込む。デスクトップでは [win11.nix](../../hosts/nixos-desktop/win11.nix) が仮想マシンの定義を管理する。USB リダイレクトの有効化だけでは、この定義は読み込まれない。
 
-`windows_vm_images` は VM 用の subvolume を `/var/lib/libvirt/images` にマウントする。`windows_vm` を選んだ人は、`@account.extraGroups` の要求で libvirtd グループに入る。`write_doc_with_windows` と `connect_to_ss` は `windows_vm_gui` を通じて VM と GUI を選び、[ランチャー](../../props/windows/windows_vm_gui.home.nix) がホストの `windows_vm_domain` を読む。
+`windows_vm_images` は VM 用の subvolume を `/var/lib/libvirt/images` にマウントする。`windows_vm` を選んだ人は、`account.extraGroups(m, u)` の要求で libvirtd グループに入る。`write_doc_with_windows` と `connect_to_ss` は `windows_vm_gui` を通じて VM と GUI を選び、[ランチャー](../../props/windows/windows_vm_gui.home.nix) がホストの `windows_vm_domain` を読む。
 
 ## OS との接点
 
-SSH の IdentityFile は `~/.ssh/` を使い、全ユーザーへ最初のユーザーの絶対パスを配らない。[接続先のユーザー名](../../props/network/connect_ssh.nix) は、`ssh_server` を有効にしたホストで `authorize_lan_key` を選んだアカウントから決める。LAN 鍵は、ほかのホストへ ssh で接続するコンポーネントが `lan_ssh_key` を通して要求したユーザーにだけ配る。
+SSH の IdentityFile は `~/.ssh/` を使い、全ユーザーへ最初のユーザーの絶対パスを配らない。接続先のホストとログイン名は [ssh.dsl](../../props/network/ssh.dsl) の `ssh_route(client, cu, server, su)` が結び、接続先には `ssh_server` と `authorize_lan_key` を、接続元には [ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix) の Host ブロックと `lan_ssh_key` を入れる。LAN 鍵は、`ssh_route` や `lan_ssh_key` が要求したユーザーにだけ配る。
 
 例外は常設のリモートビルドで、nix-daemon（root）が、`remote_build` が有効なユーザーの `id_lan` を絶対パスで読む（[remote-build.md](remote-build.md)）。`--build-host` は root を使わず、実行ユーザーのまま SSH する。
 
@@ -88,7 +88,7 @@ Nix store に配置する内容とテストは分ける。`pkgs.callPackage ./hh
 |---|---|
 | `projects/<名前>/` | 単独で使える自作ソフトウェア（[README の方針](../../README.md#自作ソフトウェアはいつ独立させるか)）。各ディレクトリは `callPackage` で呼べる `default.nix`、使い方の README、そのプログラムだけのテストを持ち、flake_public のほかのファイルを参照しない。個人の値、マシン固有のパス、住人の顔ぶれのような選択、どのホストでどう動かすかは `props/` に置き、パッケージの引数、コマンドの引数、環境変数で渡す |
 | `overlays/` | nixpkgs のパッケージの差し替えと互換性パッチ。パッチを外せる条件を記録する |
-| `lib/` | ホストの宣言の検査と正規化、purposes への選択と適用先の受け渡し、ホストとホームの組み立て、アカウントの作成、全 NixOS ホストに必須の設定と検査、公開する option の一覧、ほかの flake に渡す `homeConfiguration`（[configurations.nix](../../lib/configurations.nix)） |
+| `lib/` | ホストの宣言の検査と正規化、purposes のコンパイル、ホストとホームの組み立て、アカウントの作成、全 NixOS ホストに必須の設定と検査、ほかの flake に渡す `homeConfiguration`（[configurations.nix](../../lib/configurations.nix)） |
 | `tests/` | 一つの機能に属さない検査と、テストの共通部分。複数ユーザーの分離と不正な設定の拒否（`invariants.nix`）、DSL とモジュールの境界（`adapter.nix`）、文書・コマンド・プロジェクト・複数のプロジェクトの組み合わせ（GPU Queue と PLaMo Translate の翻訳など）・overlay のパッチ（`repository.nix`） |
 | `scripts/` | リポジトリを扱うコマンド（`check.sh`、`purposes.sh`、文書の検査）と、CI とキャッシュ配布（`scripts/ci/`） |
 | `devShells/` | flake の開発環境 |

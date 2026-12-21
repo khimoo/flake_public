@@ -16,27 +16,43 @@ let
       hostname = host;
       modules = [ ./fixtures/new-host.nix ];
     }).config.system.build.toplevel.drvPath;
-  modules = host: builtins.deepSeq (adapter.hostPlan host "x86_64-linux").nixos.imports "";
+  assertions =
+    configurations: host:
+    builtins.deepSeq
+      (configurations.mkSystem {
+        hostname = host;
+        modules = [ ./fixtures/new-host.nix ];
+      }).config.assertions
+      "";
+  standaloneSystemSelect =
+    /.
+    + builtins.unsafeDiscardStringContext (
+      builtins.toFile "standalone-system.dsl" ''
+        select {
+          shared(local)
+        }
+      ''
+    );
   cases = {
     # The adapter stops a plan it cannot place.
     home-rule-for-a-user-without-home-manager = {
-      value = modules "unmanaged";
-      message = "user carol: home_manager = false, but these selected rules configure a home: mine";
+      value = assertions adapter "unmanaged";
+      message = "user carol: home_manager = false, but selected rules configure a home";
     };
     two-users-in-a-standalone-home = {
       value = (adapter.mkHome { name = "pair"; }).activationPackage.drvPath;
       message = "host pair: a standalone home has exactly one user";
     };
-    handwritten-nixos-module-in-a-standalone-home = {
+    nixos-requirement-in-a-standalone-home = {
       value =
         (adapter.homeConfiguration {
           system = "x86_64-linux";
           user.name = "carol";
           props = [ ./adapter/props ];
-          purposes = [ "shared" ];
+          from = standaloneSystemSelect;
           modules = [ { home.stateVersion = "25.11"; } ];
         }).activationPackage.drvPath;
-      message = "cannot check external unsafe modules";
+      message = "has requirements outside home-manager.users.carol";
     };
     # Features stop a configuration that would overwrite files, write into another user's home or
     # configure a service that cannot work, instead of generating it.
@@ -74,7 +90,7 @@ let
     };
     two-xsaved-servers-on-a-host = {
       value = system fixtures "test-xsaved-two-users";
-      message = "xsaved: only one user per host can select serve_xsaved";
+      message = "conflicting requirements for local.xsaved.owner";
     };
     agent-config-outside-home = {
       value =

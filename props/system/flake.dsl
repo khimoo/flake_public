@@ -1,29 +1,31 @@
-auto_upgrade <= {
-  @system.unsafe ```nix
+auto_upgrade(m) <= {
+  nixos.unsafe(m) ```nix
     import ./auto_upgrade.nixos.nix
   ```
 }
-deploy_from_cache <= {
-  @hm.unsafe ```nix
+deploy_from_cache(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./deploy_from_cache.home.nix
   ```
 }
-etc_nixos_link <= {
-  @system.unsafe(@user) ```nix
+etc_nixos_link(m, u) <= {
+  nixos.unsafe(m, u) ```nix
     import ./etc_nixos_link.user.nix
   ```,
-  private_repos
+  private_repos(m, u)
 }
-remote_build <= {
-  @system.unsafe ```nix
+remote_build(m, u) <= {
+  serve_builds(service_host(builds), service_user(builds)),
+  ssh_route(m, u, service_host(builds), service_user(builds)),
+  nixos.unsafe(m, service_host(builds)) ```nix
     import ./remote_build.nixos.nix
   ```,
-  @system.unsafe(@user) ```nix
+  nixos.unsafe(m, u, service_host(builds), build_features(service_host(builds))) ```nix
     import ./remote_build.user.nix
   ```,
-  find_home_server, tailscale
+  tailscale(m)
 }
-serve_builds <= {
-  @user in @system.nix.settings.trusted-users
+serve_builds(m, u) <= {
+  expose_services(m, u),
+  u in nixos.nix.settings.trusted-users(m)
 }
-serve_kvm_builds <= { serve_builds }

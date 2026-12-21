@@ -1,75 +1,75 @@
-neovim <= {
-  @hm.unsafe ```nix
+neovim(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./neovim.home.nix
   ```,
-  dotfiles_mode,
-  @hm.programs.neovim.enable = true,
-  @hm.programs.neovim.vimAlias = true,
-  @hm.programs.neovim.defaultEditor = false,
-  @hm.programs.neovim.withNodeJs = true,
-  @hm.programs.neovim.withRuby = false,
-  @hm.programs.neovim.withPython3 = false,
-  @hm.programs.neovim.sideloadInitLua = true,
-  pkgs.vimPlugins.lazy-nvim in @hm.programs.neovim.plugins,
-  @hm.home.shellAliases.draft = "nvim \"$(mktemp --suffix=.md)\""
+  dotfiles_mode(m, u),
+  home.programs.neovim.enable(m, u) = true,
+  home.programs.neovim.vimAlias(m, u) = true,
+  home.programs.neovim.defaultEditor(m, u) = false,
+  home.programs.neovim.withNodeJs(m, u) = true,
+  home.programs.neovim.withRuby(m, u) = false,
+  home.programs.neovim.withPython3(m, u) = false,
+  home.programs.neovim.sideloadInitLua(m, u) = true,
+  pkgs.vimPlugins.lazy-nvim in home.programs.neovim.plugins(m, u),
+  home.home.shellAliases.draft(m, u) = "nvim \"$(mktemp --suffix=.md)\""
 }
-nvim_dap <= {
-  @hm.unsafe ```nix
+nvim_dap(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_dap.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_direnv <= {
-  @hm.unsafe ```nix
+nvim_direnv(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_direnv.home.nix
   ```,
-  neovim, direnv
+  neovim(m, u), direnv(m, u)
 }
-nvim_lsp <= {
-  @hm.unsafe ```nix
+nvim_lsp(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_lsp.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_render_markdown <= {
-  @hm.unsafe ```nix
+nvim_render_markdown(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_render_markdown.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_rust <= {
-  @hm.unsafe ```nix
+nvim_rust(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_rust.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_rustowl <= {
-  @hm.unsafe ```nix
+nvim_rustowl(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_rustowl.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_skkeleton <= {
-  @hm.unsafe ```nix
+nvim_skkeleton(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_skkeleton.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_smart_splits <= {
-  @hm.unsafe ```nix
+nvim_smart_splits(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_smart_splits.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_telescope <= {
-  @hm.unsafe ```nix
+nvim_telescope(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_telescope.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }
-nvim_treesitter <= {
-  @hm.unsafe ```nix
+nvim_treesitter(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./nvim_treesitter.home.nix
   ```,
-  neovim
+  neovim(m, u)
 }

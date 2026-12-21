@@ -1,63 +1,70 @@
-gemini_decisions <= {
-  @hm.unsafe ```nix
+gemini_decisions(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./gemini_decisions.home.nix
   ```
 }
-gh_oneshot_token <= {
-  @hm.unsafe ```nix
+gh_oneshot_token(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./gh_oneshot_token.home.nix
   ```,
-  secrets
+  secrets(m, u)
 }
-local_llm <= {
-  @system.unsafe ```nix
+local_llm(m) <= {
+  nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
   ```,
-  @system.hardware.graphics.enable = true,
-  @system.services.llama-cpp.enable = true
+  nixos.hardware.graphics.enable(m) = true,
+  nixos.services.llama-cpp.enable(m) = true
 }
-oci_agent <= {
-  @hm.unsafe ```nix
+oci_agent(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./oci_agent.home.nix
   ```,
-  secrets
+  secrets(m, u)
 }
-remote_agent_dispatch <= {
-  @hm.unsafe ```nix
+remote_agent_dispatch(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./remote_agent_dispatch.home.nix
   ```,
-  tailscale
+  tailscale(m)
 }
-serve_aiboard <= {
-  @hm.unsafe ```nix
+serve_aiboard(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./serve_aiboard.home.nix
   ```,
-  @system.unsafe ```nix
-    import ./serve_aiboard.user.nix
+  nixos.unsafe(m) ```nix
+    import ./serve_aiboard.nixos.nix
   ```,
-  expose_services, hermes_agent, secrets, tailnet_gate
+  expose_services(m, u),
+  hermes_agent(m, u),
+  secrets(m, u),
+  tailnet_gate(m)
 }
-serve_alook <= {
-  @hm.unsafe ```nix
+serve_alook(m, u) <= {
+  expose_services(m, u),
+  home.unsafe(m, u) ```nix
     import ./serve_alook.home.nix
-  ```,
-  ssh_server
+  ```
 }
-translate_hermes <= {
-  @hm.unsafe ```nix
+translate_hermes(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./translate_hermes.home.nix
   ```,
-  hermes_agent, gpu_queue
+  hermes_agent(m, u),
+  gpu_queue(m, u)
 }
-use_aiboard <= {
-  @system.unsafe ```nix
-    import ./use_aiboard.user.nix
-  ```,
-  find_home_server
+use_aiboard(m, u) <= {
+  serve_aiboard(service_host(aiboard), service_user(aiboard)),
+  ssh_route(m, u, service_host(aiboard), service_user(aiboard)),
+  nixos.local.tailnet_gate.allow.aiboard(service_host(aiboard)) has m,
+  nixos.unsafe(m, service_host(aiboard)) ```nix
+    import ./use_aiboard.nixos.nix
+  ```
 }
-use_alook <= {
-  @hm.unsafe ```nix
+use_alook(m, u) <= {
+  serve_alook(service_host(alook), service_user(alook)),
+  ssh_route(m, u, service_host(alook), service_user(alook)),
+  home.unsafe(m, u, service_host(alook)) ```nix
     import ./use_alook.home.nix
-  ```,
-  find_home_server
+  ```
 }

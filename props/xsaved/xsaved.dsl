@@ -1,45 +1,55 @@
-collect_xsaved <= {
-  @hm.unsafe ```nix
+collect_xsaved(m, u) <= {
+  serve_xsaved(service_host(xsaved), service_user(xsaved)),
+  ssh_route(m, u, service_host(xsaved), service_user(xsaved)),
+  home.unsafe(m, u, service_host(xsaved), service_user(xsaved)) ```nix
     import ./collect_xsaved.home.nix
   ```,
-  failure_notify, gpu_queue, find_home_server
+  failure_notify(m, u),
+  gpu_queue(m, u)
 }
-serve_xsaved <= {
-  @hm.unsafe ```nix
+serve_xsaved(m, u) <= {
+  expose_services(m, u),
+  tailnet_gate(m),
+  nixos.local.xsaved.owner(m) = u,
+  home.unsafe(m, u) ```nix
     import ./serve_xsaved.home.nix
   ```,
-  @system.unsafe ```nix
+  nixos.unsafe(m) ```nix
     import ./serve_xsaved.nixos.nix
   ```,
-  @system.unsafe(@user) ```nix
+  nixos.unsafe(m, u) ```nix
     import ./serve_xsaved.user.nix
   ```,
-  tailnet_gate,
-  @system.services.postgresql.enable = true,
-  pkgs.rsync in @system.environment.systemPackages,
-  @system.services.openssh.settings.ClientAliveInterval = 30,
-  @system.services.openssh.settings.ClientAliveCountMax = 3
+  nixos.services.postgresql.enable(m) = true,
+  pkgs.rsync in nixos.environment.systemPackages(m),
+  nixos.services.openssh.settings.ClientAliveInterval(m) = 30,
+  nixos.services.openssh.settings.ClientAliveCountMax(m) = 3
 }
-use_xsaved <= {
-  @system.unsafe ```nix
-    import ./use_xsaved.user.nix
-  ```,
-  find_home_server
+use_xsaved(m, u) <= {
+  serve_xsaved(service_host(xsaved), service_user(xsaved)),
+  ssh_route(m, u, service_host(xsaved), service_user(xsaved)),
+  nixos.local.tailnet_gate.allow.xsaved(service_host(xsaved)) has m,
+  nixos.unsafe(m, service_host(xsaved)) ```nix
+    import ./use_xsaved.nixos.nix
+  ```
 }
-xsaved_backup <= {
-  @hm.unsafe ```nix
+xsaved_backup(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./xsaved_backup.home.nix
   ```,
-  failure_notify, secrets, serve_xsaved
+  failure_notify(m, u),
+  secrets(m, u),
+  serve_xsaved(m, u)
 }
-xsaved_data <= {
-  @system.unsafe(@user) ```nix
+xsaved_data(m, u) <= {
+  nixos.unsafe(m, u) ```nix
     import ./xsaved_data.user.nix
   ```
 }
-xsaved_web_resident <= {
-  @hm.unsafe ```nix
+xsaved_web_resident(m, u) <= {
+  home.unsafe(m, u) ```nix
     import ./xsaved_web_resident.home.nix
   ```,
-  failure_notify, serve_xsaved
+  failure_notify(m, u),
+  serve_xsaved(m, u)
 }

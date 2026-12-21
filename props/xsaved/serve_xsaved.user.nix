@@ -3,20 +3,19 @@
 # このホストの xsaved は DB を読むサブコマンドだけを実行する。
 name:
 {
+  config,
   lib,
   pkgs,
   inputs,
   host,
-  selections,
   ...
 }:
 let
   user = builtins.head (builtins.filter (u: u.name == name) host.users);
   quote = value: "'" + builtins.replaceStrings [ "'" ] [ "'\"'\"'" ] value + "'";
   serve_xsaved = import ./serve_xsaved.nix { inherit inputs pkgs user; };
-  tailnet_web = import ../network/tailnet_web.nix { inherit lib selections; };
-in
-let
+  tailnet_web = import ../network/tailnet_web.nix { inherit lib; };
+  allowed = config.local.tailnet_gate.allow.xsaved or [ ];
   inherit (serve_xsaved) database;
   owner = builtins.replaceStrings [ "\"" ] [ "\"\"" ] name;
 in
@@ -28,7 +27,7 @@ in
     psql -tAc ${quote "ALTER DATABASE \"${database}\" OWNER TO \"${owner}\""}
     psql -d ${quote database} -tAc 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pgroonga'
   '';
-  # tailnet の端末からは、門番（tailnet_gate）を通して http://xsaved.home.arpa/ で開く。門番は use_xsaved を選んだホストだけを通す。
-  services.caddy.virtualHosts."http://${tailnet_web.names.serve_xsaved}:${toString tailnet_web.gate_port}".extraConfig =
-    "${tailnet_web.gate.serve_xsaved}reverse_proxy 127.0.0.1:${toString serve_xsaved.web_port}\n";
+  # tailnet の端末からは、門番（tailnet_gate）を通して http://xsaved.home.arpa/ で開く。門番は local.tailnet_gate.allow.xsaved のホストだけを通す。
+  services.caddy.virtualHosts."http://${tailnet_web.names.xsaved}:${toString tailnet_web.gate_port}".extraConfig =
+    "${tailnet_web.gate allowed}reverse_proxy 127.0.0.1:${toString serve_xsaved.web_port}\n";
 }

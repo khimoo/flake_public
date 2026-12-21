@@ -3,7 +3,7 @@
 > **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`deploy_from_cache` など）、ハードウェア設定（`hosts/nixos-gce/hardware.nix`）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
 
 使い方: [GCE へのオフロードとローカル復帰](../howtouse/gce-offload.md)
-実装: [find_home_server.nix](../../props/network/find_home_server.nix)、[expose_services](../../props/network/ssh.dsl)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)
+実装: [expose_services](../../props/network/ssh.dsl)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)（当時の `find_home_server.nix` は後の新 `purposes` 移行で `service_host` / `service_user` の事実と `ssh_route` に置き換えて削除した）
 
 Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial 仕様](https://cloud.google.com/free/docs/free-cloud-features)）を活用して、Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved` を GCE 上の NixOS VM で動かし、期間終了後に `purposes` の変更だけで `nixos-desktop` へ戻せるようにするための判断。
 
@@ -28,7 +28,7 @@ Quaderno の取り込みやリモートの GUI アプリ（waypipe）は手元�
 
 GCE の E2 シリーズは Nested Virtualization（`/dev/kvm`）に非対応である一方、N2D 等のシリーズや `nixos-desktop` は KVM を持つ（[GCE 汎用マシンシリーズ仕様](https://cloud.google.com/compute/docs/general-purpose-machines)）。
 `serve_builds` と `serve_kvm_builds`（`serve_kvm_builds <= { serve_builds }`）を分け、`remote_build` は接続先のビルダーホストが `serve_kvm_builds` も持つときだけ `supportedFeatures` に `kvm` と `nixos-test` を加える。
-同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先は-find_home_server-が求めジョブ数と-feature-は-remote_buildusernix-に置く)）。
+同時に実行するジョブの上限は、引き受ける側の `nix.settings.max-jobs`（既定の `"auto"` は vCPU 数）がかけるため、クライアント側の `maxJobs`（32）は定数のまま維持する（[remote-build.md](./remote-build.md#任せる先と-feature-は-dsl-の事実で決めジョブ数は-remote_buildusernix-に置く)）。
 
 `serve_workspace` には、`cargo remote-run` が内部で使用する `nix copy --no-check-sigs` 用の `trusted-users` 設定と `rsync` パッケージを持たせ、`serve_builds` と別のホストへ移しても単体で動作するようにした。
 

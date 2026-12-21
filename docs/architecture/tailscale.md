@@ -1,7 +1,7 @@
 # Tailscale の設計
 
 使い方: [Tailscale](../howtouse/tailscale.md)
-実装: [tailscale.nix](../../props/network/tailscale.nix)、[connect_ssh.nix](../../props/network/connect_ssh.nix)（`-ts` の接続名）、自分用サーバの [expose_services](../../props/network/ssh.dsl)（linger）、[stay_awake.nixos.nix](../../props/desktop/stay_awake.nixos.nix)（サスペンド）、[remote.dsl](../../props/desktop/remote.dsl) と [use_remote_desktop.home.nix](../../props/desktop/use_remote_desktop.home.nix)（waypipe）
+実装: [tailscale.nix](../../props/network/tailscale.nix)、[ssh.nix](../../props/network/ssh.nix) と [ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)（`-ts` の接続名）、自分用サーバの [expose_services](../../props/network/ssh.dsl)（linger）、[stay_awake.nixos.nix](../../props/desktop/stay_awake.nixos.nix)（サスペンド）、[remote.dsl](../../props/desktop/remote.dsl) と [use_remote_desktop.home.nix](../../props/desktop/use_remote_desktop.home.nix)（waypipe）
 
 自宅 LAN の外にいるラップトップから、デスクトップへの SSH とリモートビルドを通すための構成。
 
@@ -27,12 +27,12 @@ Tailscale を使う代償は、アカウントと端末のメタデータ（ホ�
 
 ## 接続名は `.local` と `-ts` の二本立てにする
 
-`connect_ssh` は、各ホストに対して二つの `Host` ブロックを生成する。
+`ssh_host` と `ssh_host_tailnet` は、接続先ホストに対して二つの `Host` ブロックを生成する。
 
 - `desktop` / `nixos-desktop` / `nixos-desktop.local` → `HostName nixos-desktop.local`（mDNS）
 - `desktop-ts` → `HostName nixos-desktop`（MagicDNS の短縮名）
 
-`-ts` のブロックは、`connect_ssh_tailnet` が有効なときだけ書かれる。`personal_pc` と、自分用サーバのクライアントが使う `find_home_server` が、`connect_ssh_tailnet` を右辺に挙げる。
+`-ts` のブロックは、`ssh_host_tailnet`（およびそれを呼ぶ `ssh_route`）が選ばれた接続先に対して書かれる。
 
 `.local` の接続名を tailnet の名前に置き換えなかったのは、LAN 内の接続を Tailscale に依存させないためだ。
 置き換えると、tailscaled が止まっているときや tailnet から抜けているときに、同じ部屋のデスクトップにも繋がらなくなる。
@@ -57,7 +57,7 @@ tailscaled が resolv.conf を書き換えられることを、ソースで確�
 
 帰結として、tailnet に入っている間は、そのホストの DNS 問い合わせがすべて `100.100.100.100` を経由する。
 tailnet 外の名前は、tailscaled が元の上流（ルータの `192.168.11.1` など）へ転送する。
-これが問題になったら `sudo tailscale set --accept-dns=false` で書き換えを止める。代わりに短縮名が引けなくなるので、`connect_ssh` の `-ts` の `HostName` を `<ホスト名>.<tailnet 名>.ts.net` にする必要がある。tailnet 名はアカウントごとに違う値なので、そのときは設定から注入する。
+これが問題になったら `sudo tailscale set --accept-dns=false` で書き換えを止める。代わりに短縮名が引けなくなるので、`ssh_host_tailnet` の `-ts` の `HostName` を `<ホスト名>.<tailnet 名>.ts.net` にする必要がある。tailnet 名はアカウントごとに違う値なので、そのときは設定から注入する。
 
 2026-09-23 に、`tailscale up` の後の resolv.conf が `search <tailnet 名>.ts.net` と `nameserver 100.100.100.100` だけになり、両ホストから相手の短縮名を引けること、テザリング（LAN の外）から `ssh desktop-ts` が通ることを確かめた。
 自分のホスト名は nss-myhostname がローカルのアドレスで答えるので、確認には相手のホスト名を `getent ahostsv4` で引く。`getent hosts` は IPv6 を先に引くので、tailnet の IPv6 アドレス（`fd7a:115c:a1e0:` で始まる）が表示される。
