@@ -16,6 +16,11 @@ let
   routerPort = 8082;
   polystrataModel = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
   routerModel = "glimmer-or-qwen4";
+  polystrataName = "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)";
+  routerName = "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)";
+  # Colab の L4 で動く Glimmer の --ctx-size。これより大きく知らせると、クライアントが圧縮せずに送り、HTTP 400 を繰り返す。
+  contextWindow = 65536;
+  maxOutputTokens = 16384;
   openAiCompatSettings = port: {
     baseURL = "http://127.0.0.1:${toString port}/v1";
     timeout = false;
@@ -39,8 +44,8 @@ let
       };
     };
     limit = {
-      context = 131072;
-      output = 32768;
+      context = contextWindow;
+      output = maxOutputTokens;
     };
   };
   opencodeConfig = {
@@ -50,16 +55,39 @@ let
         name = "PolyStrata (local)";
         package = "@ai-sdk/openai-compatible";
         settings = openAiCompatSettings polystrataPort;
-        models.${polystrataModel} = localModelSpec "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)";
+        models.${polystrataModel} = localModelSpec polystrataName;
       };
       local-router = {
         name = "Colab Glimmer -> Local Qwen4 Router";
         package = "@ai-sdk/openai-compatible";
         settings = openAiCompatSettings routerPort;
-        models.${routerModel} = localModelSpec "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)";
+        models.${routerModel} = localModelSpec routerName;
       };
     };
     agents.title.model = "polystrata/${polystrataModel}#low";
+  };
+  piProvider = port: id: name: {
+    baseUrl = "http://127.0.0.1:${toString port}/v1";
+    api = "openai-completions";
+    # 認証の無いサーバーでも、apiKey が無いモデルは Pi の一覧に出ない。
+    apiKey = "local";
+    compat.maxTokensField = "max_tokens";
+    models = [
+      {
+        inherit id name contextWindow;
+        maxTokens = maxOutputTokens;
+        reasoning = true;
+        thinkingLevelMap = {
+          minimal = null;
+          xhigh = "xhigh";
+        };
+        input = [ "text" ];
+      }
+    ];
+  };
+  piModels.providers = {
+    local-router = piProvider routerPort routerModel routerName;
+    polystrata = piProvider polystrataPort polystrataModel polystrataName;
   };
   colabGlimmer = pkgs.writeShellApplication {
     name = "colab-glimmer";
@@ -76,7 +104,10 @@ let
 in
 {
   imports = [ ./pstack-t3-catalog.nix ];
-  home.packages = [ colabGlimmer ];
+  home.packages = [
+    colabGlimmer
+    pkgs.pi
+  ];
   # pstack-t3 は flake の入力で revision を固定する。スキルのリンクは pstack-t3-catalog.nix が張る。
   home.file.".local/share/pstack-t3".source = pkgs.pstack-t3;
   # $setup-pstack が書く役割ごとのモデルの表（roles.json）を、設定 repo に置いて全ホストで共有する。
@@ -87,6 +118,9 @@ in
   # OpenCode が読むローカルプロバイダ定義（PolyStrata 直接 / Colab 優先フォールバックルーター）。
   # ポートやモデル ID を llm-fallback-router と 1 箇所で揃えて宣言的に管理する。
   xdg.configFile."opencode/opencode.json".text = builtins.toJSON opencodeConfig;
+  # Pi はモデル定義と拡張を ~/.pi/agent から読む。認証や設定は Pi 自身が同じディレクトリに書くので、ファイル単位で置く。
+  home.file.".pi/agent/models.json".text = builtins.toJSON piModels;
+  home.file.".pi/agent/extensions/local-loop-guard.ts".source = ./pi/local-loop-guard.ts;
   systemd.user.services.llm-fallback-router = {
     Unit = {
       Description = "OpenAI 互換フォールバックルーター（Colab Glimmer 1.5 優先 -> ローカル PolyStrata Qwen4）";
@@ -98,6 +132,7 @@ in
         "LOCAL_QWEN4_BASE=http://127.0.0.1:${toString polystrataPort}"
         "LOCAL_QWEN4_MODEL=${polystrataModel}"
         "LLM_ROUTER_MODEL_ID=${routerModel}"
+        "LLM_ROUTER_CONTEXT_LENGTH=${toString contextWindow}"
       ];
       Restart = "on-failure";
       RestartSec = 5;

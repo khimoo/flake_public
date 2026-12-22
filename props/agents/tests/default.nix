@@ -97,6 +97,15 @@
     };
   };
 
+  # The generated ~/.pi/agent, loaded by the pi that is installed with it.
+  pi = python "pi" ./pi.py {
+    tools = [ pkgs.bash ] ++ builtins.filter (p: pkgs.lib.getName p == "pi") fixtureUsers.carol.home.packages;
+    env = {
+      PI_MODELS_JSON = fixtureUsers.carol.home.file.".pi/agent/models.json".source;
+      PI_LOOP_GUARD = fixtureUsers.carol.home.file.".pi/agent/extensions/local-loop-guard.ts".source;
+    };
+  };
+
   remote-agent-dispatch = python "remote-agent-dispatch" ./remote-agent-dispatch.py {
     tools = [ pkgs.bash ];
     env = {

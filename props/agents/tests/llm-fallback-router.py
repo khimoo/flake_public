@@ -1,10 +1,17 @@
+import contextlib
+import http.client
 import importlib.util
+import io
 import json
 import os
+import socket
+import struct
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -127,6 +134,195 @@ class FallbackRouterTest(unittest.TestCase):
                 r_srv.shutdown()
                 colab_srv.shutdown()
                 qwen_srv.shutdown()
+
+
+def tool_loop(turns, output="x" * 3000):
+    """A system prompt, a task, and turns of one tool call and its output (about 1000 tokens each)."""
+    messages = [{"role": "system", "content": "s" * 3000}, {"role": "user", "content": "u" * 3000}]
+    for i in range(turns):
+        call = {"id": f"c{i}", "type": "function", "function": {"name": "read", "arguments": "{}"}}
+        messages.append({"role": "assistant", "content": "a" * 600, "tool_calls": [call]})
+        messages.append({"role": "tool", "tool_call_id": f"c{i}", "content": output})
+    return messages
+
+
+def masked_indexes(before, after):
+    return [i for i, (a, b) in enumerate(zip(before, after, strict=True)) if a != b]
+
+
+class MaskOldToolOutputsTest(unittest.TestCase):
+    def mask(self, messages, trigger=20000, target=10000):
+        return router.mask_old_tool_outputs(messages, trigger_tokens=trigger, target_tokens=target)
+
+    def test_untouched_up_to_the_trigger(self):
+        messages = tool_loop(10)
+        self.assertEqual(self.mask(messages), messages)
+
+    def test_masks_the_oldest_tool_outputs_and_stops_at_the_target(self):
+        messages = next(m for n in range(1, 50) if sum(map(router.message_tokens, m := tool_loop(n))) > 20000)
+        out = self.mask(messages)
+        changed = masked_indexes(messages, out)
+        tools = [i for i, m in enumerate(messages) if m["role"] == "tool"]
+        self.assertEqual(changed, tools[: len(changed)])
+        self.assertLess(changed[-1], len(messages) - 6)
+        for i in changed:
+            self.assertLess(len(out[i]["content"]), 400)
+            self.assertIn("[omitted 2800 chars", out[i]["content"])
+            self.assertEqual(out[i]["tool_call_id"], messages[i]["tool_call_id"])
+        total = sum(map(router.message_tokens, out))
+        self.assertLessEqual(total, 10000)
+        # Unmasking the last one would exceed the target again.
+        self.assertGreater(total + 900, 10000)
+
+    def test_protected_messages_survive_when_the_target_is_out_of_reach(self):
+        messages = tool_loop(20)
+        messages[3]["content"] = "short"
+        out = self.mask(messages, trigger=100, target=1)
+        expected = [i for i in range(5, len(messages) - 6) if messages[i]["role"] == "tool"]
+        self.assertEqual(masked_indexes(messages, out), expected)
+
+    def test_a_growing_history_keeps_the_masked_prefix(self):
+        messages = tool_loop(40)
+        previous = self.mask(messages[:2])
+        rewrites = 0
+        for end in range(4, len(messages) + 1, 2):
+            current = self.mask(messages[:end])
+            self.assertLessEqual(sum(map(router.message_tokens, current)), 20000)
+            rewrites += current[: len(previous)] != previous
+            previous = current
+        # 40 turns of about 1200 tokens cross the band between target and trigger a few times, not on every turn.
+        self.assertGreater(rewrites, 1)
+        self.assertLess(rewrites, 10)
+
+    def test_text_blocks_and_japanese(self):
+        image = {"type": "image_url", "image_url": {"url": "data:"}}
+        output = [{"type": "text", "text": "あ" * 500}, image, {"type": "text", "text": "い" * 500}]
+        messages = tool_loop(30, output)
+        out = self.mask(messages)
+        text, kept = out[3]["content"]
+        self.assertEqual(kept, image)
+        self.assertTrue(text["text"].startswith("あ" * 200 + "\n[omitted 801 chars"))
+        self.assertEqual(out[-1], messages[-1])
+
+
+class RouterLimitsTest(unittest.TestCase):
+    """The router in front of one mock that plays both backends."""
+
+    def setUp(self):
+        self.seen = []
+        self.status, self.reply = 200, b'{"ok": true}'
+        test = self
+
+        class Backend(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                test.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                test.respond(self)
+
+        self.backend, backend_url = start_mock(Backend)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.endpoint = Path(tmp.name) / "endpoint.json"
+        self.endpoint.write_text(json.dumps({"base_url": backend_url, "api_key": "sk-test-key", "model": "glimmer"}))
+        self.state = router.RouterState(endpoint_file=self.endpoint, fallback_base=backend_url)
+        self.server, self.url = start_mock(router.make_handler(self.state))
+        for srv in (self.backend, self.server):
+            self.addCleanup(srv.server_close)
+            self.addCleanup(srv.shutdown)
+        self.log = io.StringIO()
+        self.stderr = io.StringIO()
+        for redirect in (contextlib.redirect_stdout(self.log), contextlib.redirect_stderr(self.stderr)):
+            redirect.__enter__()
+            self.addCleanup(redirect.__exit__, None, None, None)
+
+    def respond(self, handler):
+        handler.send_response(self.status)
+        handler.send_header("Content-Length", str(len(self.reply)))
+        handler.end_headers()
+        handler.wfile.write(self.reply)
+
+    def post(self, payload):
+        req = urllib.request.Request(f"{self.url}/v1/chat/completions", data=json.dumps(payload).encode())
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.read()
+
+    def wait_for_log(self, text):
+        deadline = time.time() + 5
+        while text not in self.log.getvalue() and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertIn(text, self.log.getvalue())
+
+    def test_models_advertise_the_l4_context(self):
+        with urllib.request.urlopen(f"{self.url}/v1/models", timeout=5) as resp:
+            model = json.loads(resp.read())["data"][0]
+        for key in ("context_length", "max_model_len", "max_context_length"):
+            self.assertEqual(model[key], 65536)
+
+    def test_each_backend_has_its_own_threshold(self):
+        # Between the thresholds of the two backends.
+        messages = tool_loop(28)
+        self.post({"model": "m", "messages": messages})
+        self.endpoint.unlink()
+        self.post({"model": "m", "messages": messages})
+        colab, local = self.seen
+        self.assertEqual(colab["messages"], messages)
+        self.assertTrue(masked_indexes(messages, local["messages"]))
+        self.assertIn("for local-qwen4", self.log.getvalue())
+
+    def test_tool_definitions_count_towards_the_prompt(self):
+        payload = {"model": "m", "messages": tool_loop(33)}
+        tools = [{"type": "function", "function": {"name": "f", "description": "d" * 30000}}]
+        self.post(payload)
+        self.post({**payload, "tools": tools})
+        self.assertEqual(self.seen[0]["messages"], payload["messages"])
+        self.assertTrue(masked_indexes(payload["messages"], self.seen[1]["messages"]))
+        self.assertEqual(self.seen[1]["tools"], tools)
+
+    def test_http_400_is_relayed_and_logged_without_the_key(self):
+        self.status, self.reply = 400, b'{"error": "exceeds context, key sk-test-key"}' + b" " * 300 + b"end"
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post({"model": "m", "messages": []})
+        with caught.exception as e:
+            self.assertEqual((e.code, e.read()), (400, self.reply))
+        self.assertIn("exceeds context", self.log.getvalue())
+        self.assertNotIn("sk-test-key", self.log.getvalue())
+        self.assertEqual(len(self.seen), 1)
+
+    def test_client_disconnect_does_not_fall_back(self):
+        gone = threading.Event()
+
+        def stream_until_closed(handler):
+            handler.send_response(200)
+            handler.end_headers()
+            try:
+                while not gone.is_set():
+                    handler.wfile.write(b"data: x\n\n" * 500)
+            except OSError:
+                gone.set()
+
+        self.respond = stream_until_closed
+        body = b'{"messages": []}'
+        with socket.create_connection(self.server.server_address, timeout=5) as client:
+            client.sendall(b"POST /v1/chat/completions HTTP/1.1\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+            self.assertIn(b"200", client.recv(100))
+            client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        self.assertTrue(gone.wait(5), "the upstream request stays open")
+        self.wait_for_log("client disconnected")
+        self.assertEqual(self.stderr.getvalue(), "")
+        self.assertEqual(len(self.seen), 1)
+        self.assertEqual(self.state.colab_down_until, 0)
+
+    def test_backend_breaking_off_mid_stream_closes_the_response(self):
+        def break_off(handler):
+            handler.wfile.write(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n")
+
+        self.respond = break_off
+        with self.assertRaises(http.client.IncompleteRead) as caught:
+            self.post({"model": "m", "messages": []})
+        self.assertEqual(caught.exception.partial, b"hello")
+        self.assertEqual(len(self.seen), 1)
 
 
 class ColabGlimmerCliTest(unittest.TestCase):

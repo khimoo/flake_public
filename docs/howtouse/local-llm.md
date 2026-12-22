@@ -60,6 +60,18 @@ colab-glimmer status
    - 切り忘れた場合でも、ノートブックの制御プロキシが既定 **20 分** 無通信（`IDLE_TIMEOUT_MIN` で変更可）で自動的に `runtime.unassign()` を呼び、CU 消費を止めます。
    - Colab が停止・応答不能になると、`llm-fallback-router` は 30 秒クールダウン付きで自動的にローカル Qwen4（`127.0.0.1:8080`）へ切り替わります。
 
+### 長いツールの往復を縮める
+
+ルーターは、クライアントに 65,536 トークンのコンテキストを知らせます。会話の推定トークン数がバックエンドごとの上限を超えると、古いツール出力を先頭の抜粋と `[omitted <N> chars of earlier tool output by llm-fallback-router]` に置き換えてから転送します。システムプロンプト、ユーザーとアシスタントの発言、直近のメッセージは変えません。モデルが古い出力をもう一度必要とするときは、ツールを呼び直します。
+
+置き換えたとき、またはバックエンドがエラーを返したときは、ログに1行出ます。
+
+```sh
+journalctl --user -u llm-fallback-router | grep -E 'masked|HTTP 4'
+```
+
+しきい値は環境変数 `COLAB_GLIMMER_MASK_TRIGGER_TOKENS` / `COLAB_GLIMMER_MASK_TARGET_TOKENS`（Colab）と `LOCAL_QWEN4_MASK_TRIGGER_TOKENS` / `LOCAL_QWEN4_MASK_TARGET_TOKENS`（ローカル）で変えられます。既定値は [router.py](../../props/agents/llm-fallback-router/router.py) にあります。変えるときは [t3code.home.nix](../../props/agents/t3code.home.nix) の `llm-fallback-router` の `Environment` に足して switch します。
+
 ## 動いているか確かめる
 
 ```sh
@@ -110,14 +122,14 @@ model:
   base_url: http://127.0.0.1:8080/v1
 ```
 
-## OpenCode と T3 Code から使う
+## T3 Code から使う
 
-[t3code.home.nix](../../props/agents/t3code.home.nix) が `~/.config/opencode/opencode.json`（OpenCode 2 書式）を宣言的に配置し、以下の 2 つのプロバイダと `agents.title`（`polystrata/qwen4-35b-a3b-gsq-rco-iq3_xxs#low`）を登録します。
+[t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。
 
 - `polystrata`（`http://127.0.0.1:8080/v1`）: `qwen4-35b-a3b-gsq-rco-iq3_xxs`（ローカル PolyStrata 直接）
 - `local-router`（`http://127.0.0.1:8082/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）
 
-[T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）では、作業者ロールに `opencode/local-router/glimmer-or-qwen4` を割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。プロバイダ定義を変えた後は `systemctl --user restart t3code` で T3 Code に再読み込みさせます。
+[T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）で作業者ロールに `local-router` のモデルを割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。Pi を有効にする手順は [Pi でローカルモデルを使う](t3code.md#pi-でローカルモデルを使う) にあります。OpenCode の定義は、Pi への移行が終わるまで残しています。プロバイダ定義を変えた後は `systemctl --user restart t3code` で T3 Code に再読み込みさせます。
 
 ## やめる
 
@@ -132,3 +144,15 @@ model:
 ### フォールバックをルーター層で吸収する
 
 `pstack-t3` の `roles.json` の `backups` は usage limit エラー時かつ別プロバイダ間でのみ動作するため、Colab ランタイム切断や同一 OpenCode プロバイダ内での切替には使えません。ローカルの `llm-fallback-router`（`127.0.0.1:8082`）で Colab → ローカル Qwen4 の優先順位と動的 URL 切替を吸収することで、T3 Code を再起動せずに安全に切り替えられます。
+
+### コンテキストを 65,536 に揃える
+
+Colab の L4 では、Glimmer を `--ctx-size 65536` で動かします。A100 では 131,072 を 2 並列で分けるので、1 リクエストの上限は同じ 65,536 です。クライアントにこれより大きい値を知らせると、クライアントは圧縮が要らないと判断して長すぎるプロンプトを送り、Colab は HTTP 400 を返します。400 はフォールバックの対象ではないので、クライアントが同じ要求を繰り返すとループになります。ローカルの PolyStrata は 131,072 まで受けますが、ルーターは要求ごとに送り先を選ぶので、小さい方に揃えます。
+
+### ツール出力を到着順に置き換える
+
+クライアントは毎回、置き換える前の履歴全体を送ります。届いた履歴の全体だけを見て下限まで置き換えると、会話が伸びるたびに新しく 1 件が置き換わり、バックエンドの KV キャッシュがそこから先で無効になります。ルーターは状態を持たずに、メッセージを到着順にたどり、合計が上限を超えた時点ごとに下限まで置き換えます。前の要求での置き換えは次の要求でも同じになるので、キャッシュは上限に達したときだけ無効になります。
+
+ローカル Qwen4 のしきい値は Colab より低くしています。3 ビット量子化のモデルが長いプロンプトで指示を見失うのを避けるためです。
+
+トークン数は UTF-8 のバイト数の 3 分の 1 で見積もります。英数字は 3 文字、日本語は 1 文字を 1 トークンと数えます。

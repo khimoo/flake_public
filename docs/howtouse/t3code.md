@@ -14,6 +14,7 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 - pstack-t3 の全スキル（[pstack-t3-catalog.nix](../../props/agents/pstack-t3-catalog.nix)）。スキルごとのリンクを、Claude Code 用は `~/.local/share/agent-skills/claude/<名前>`（`~/.claude/skills` の向け先、[スキルの置き場](./agent-config.md#スキルの置き場)）に、Codex 用は `~/.codex/skills/<名前>` に、Antigravity 用は `~/.gemini/config/skills/<名前>` に張る
 - `~/.local/share/pstack-t3`：flake の入力 `pstack-t3` へのリンク
 - `~/.config/pstack-t3` → 設定 repo の `pstack-t3/`：`$setup-pstack` が書く役割ごとのモデルの表（`roles.json`）を全ホストで共有する
+- `pi`（llm-agents.nix の `pi`）と、`~/.pi/agent/` の `models.json`（`local-router` と `polystrata` の定義）、`extensions/local-loop-guard.ts`（[ループ防止](#pi-のループ防止)）
 - `~/.config/opencode/opencode.json`：ローカル PolyStrata（`8080`）とフォールバックルーター（`8082`）の OpenCode プロバイダ定義
 - `llm-fallback-router.service`（`127.0.0.1:8082`）と `colab-glimmer` CLI（[ローカル LLM](./local-llm.md)）
 
@@ -27,7 +28,29 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 スキルは、プロバイダがセッションを始めるときに読み込まれる。switch の後は新しいスレッドを開く。
 
-同じマシンで動かす PolyStrata（Qwen4）および Colab Muse Glimmer 1.5 優先のフォールバックルーター（`llm-fallback-router.service` / `colab-glimmer`）は、OpenCode のプロバイダとして使う（[ローカル LLM](./local-llm.md#opencode-と-t3-code-から使う)）。
+## Pi でローカルモデルを使う
+
+同じマシンの PolyStrata（Qwen4）と、Colab の Muse Glimmer 1.5 を優先する[フォールバックルーター](./local-llm.md)は、Pi から使う。
+
+1. switch した後、`pi --list-models` に `local-router` と `polystrata` が出ることを確かめる。
+2. `systemctl --user restart t3code` で T3 Code を再起動する。動いているスレッドは止まる。
+3. T3 の画面の設定で、プロバイダ Pi を有効にする。
+4. 新しいスレッドで Pi の `local-router/glimmer-or-qwen4` を選び、小さい修正を1つ頼んで、編集まで進むことを確かめる。
+5. 作業者の役を Pi に変えるときは、`$setup-pstack` を実行する（[モデルの割り当て](#モデルの割り当て)）。
+
+`models.json` と拡張は Nix store へのリンクなので、変えるときは [t3code.home.nix](../../props/agents/t3code.home.nix) か [local-loop-guard.ts](../../props/agents/pi/local-loop-guard.ts) を編集して switch する。`~/.pi/agent` のほかのファイル（`settings.json`、`auth.json`、セッション）は Pi が自分で書く。
+
+OpenCode のプロバイダ定義は、Pi を T3 の画面で確かめ終わるまでの移行用に残している。
+
+### Pi のループ防止
+
+ローカルのモデルは、同じファイルを読み直し続けて編集に進まないことがある。拡張 [local-loop-guard.ts](../../props/agents/pi/local-loop-guard.ts) は、ツールの結果を次のように変える。ツールの実行は止めない。
+
+- 同じファイルの同じ範囲を繰り返し読み、中身が変わっていなければ、読み直しをやめて編集か計画に進むよう書き足す。そのファイルを編集したときと、Pi がコンテキストを圧縮したときに数え直す。
+- 編集のない読み取り（`cat` や `grep` などの `bash` を含む）が続くと、編集するか、分かったことと詰まっている点を答えるよう書き足す。編集が成功したときと、新しい指示を受けたときに数え直す。
+- 長すぎる `read` や `bash` の結果は、先頭と末尾を残して中を省き、省いた行数と続きの読み方を書く。
+
+書き足した行は `[local-loop-guard` で始まるので、T3 の画面でツールの結果を開くと働いたことが分かる。拡張は、Pi で選んだすべてのモデルに働く。拡張なしで試すときは `pi --no-extensions` を使う。
 
 ## Hermes から使う
 
