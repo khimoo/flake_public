@@ -165,7 +165,7 @@ PDF は増え続ける一方で読むのは時々なので SATA に置く（最�
 workflow 側には vault の資料の Drive 同期があり、取り込み先を vault の下にすれば Drive へ運べる。
 しかし既存の同期は `rclone bisync` だけで片方向の `copy` がなく、Drive 側の削除が手元に伝わる。一方向にした判断と合わない。
 Drive への同期を自動化するときは、片方向の層を足してから workflow へ移す。
-`serve_quaderno_archive` はホストの `quaderno_archive` とユーザーのホームを受け取り、`quaderno_archive` に既定値を置かない。失敗の通知は [failure_notify.nix](../../props/system/failure_notify.nix) の値を使う。
+`serve_quaderno_archive` は事実の `quaderno_archive` とユーザーのホームを受け取り、`quaderno_archive` に既定値を置かない。失敗の通知は [failure_notify.nix](../../props/system/failure_notify.nix) の値を使う。
 
 ## まだ分からないこと
 

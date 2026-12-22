@@ -5,10 +5,10 @@ make_music(m, u) <= {
   music_production(m, u), use_ai_agents(m, u), mimikopi(m, u)
 }
 mimikopi(m, u) <= {
-  home.unsafe(m, u) ```nix
+  home.unsafe(m, u, mimikopi_hsa_override(m)) ```nix
     import ./mimikopi.home.nix
   ```,
-  nixos.unsafe(m, u) ```nix
+  nixos.unsafe(m, u, data_device(m), mimikopi_data_subvolume(m)) ```nix
     import ./mimikopi.user.nix
   ```,
   gpu_queue(m, u)

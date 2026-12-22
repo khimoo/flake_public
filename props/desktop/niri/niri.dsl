@@ -1,8 +1,8 @@
 iio_niri(m, u) <= {
-  home.unsafe(m, u) ```nix
+  home.unsafe(m, u, internal_output(m)) ```nix
     import ./iio_niri.home.nix
   ```,
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, internal_output(m)) ```nix
     import ./iio_niri.nixos.nix
   ```,
   swaylock(m, u),

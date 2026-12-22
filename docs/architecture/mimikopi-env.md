@@ -31,14 +31,14 @@ nix-ld をこのホストで有効にする案は退けた。uv が取得する 
 uv はキャッシュから環境へハードリンクで展開するので、キャッシュと環境を同じファイルシステムに置くと、同じ版の torch を複数のモデルの環境で共有できる。
 スキルがモデルの環境を置く場所は `MIMIKOPI_DATA_DIR` で渡す。
 
-`HSA_OVERRIDE_GFX_VERSION` は GPU で決まる値なので、パッケージの引数にして [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `mimikopi_hsa_override` から渡す。
+`HSA_OVERRIDE_GFX_VERSION` は GPU で決まる値なので、パッケージの引数にして [hosts/facts.dsl](../../hosts/facts.dsl) の `mimikopi_hsa_override` から渡す。
 PyTorch の ROCm 版の wheel には gfx1032 向けのカーネルが入っていないので、`10.3.0` を指定して gfx1030 として扱わせる。
 GPU（ROCm）が要るので、[shell.home.nix](../../props/development/shell.home.nix) ではなく利用目的 `make_music` の右辺で `mimikopi` を入れる。GPU の有無は評価では確かめないので、`make_music` は ROCm で計算できるホスト（今はデスクトップ）でだけ選ぶ。
 
 ## データを SATA の専用 subvol に置く
 
 ルートの空き約 18GB に対して、ROCm 版の torch だけで約 15GB を使う。
-[mimikopi.home.nix](../../props/media/mimikopi.home.nix) が、ユーザーのホームの `~/.local/share/mimikopi` をパッケージに渡す。OS のマウント先も [mimikopi.home.nix](../../props/media/mimikopi.home.nix) が同じパスと、ホストの `mimikopi_data_subvolume` から作る。
+[mimikopi.home.nix](../../props/media/mimikopi.home.nix) が、ユーザーのホームの `~/.local/share/mimikopi` をパッケージに渡す。OS のマウント先も [mimikopi.home.nix](../../props/media/mimikopi.home.nix) が同じパスと、事実の `mimikopi_data_subvolume` から作る。
 
 SATA SSD に `@mimikopi` を作り、`~/.local/share/mimikopi` にマウントする（[mimikopi.home.nix](../../props/media/mimikopi.home.nix)）。mimikopi が入らないホストではマウントも作らない。
 モデルの読み込みはシーケンシャル読みが中心で、[disk-tiering.md](./disk-tiering.md) の分け方ではコールド層に当たる。

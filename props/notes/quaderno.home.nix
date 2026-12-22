@@ -5,15 +5,14 @@
   config,
   lib,
   pkgs,
-  host,
   ...
 }:
 let
   failure_notify = import ../system/failure_notify.nix { };
   inherit (config.local.quaderno) pull exchange;
   env = {
-    QUADERNO_SERIAL = host.quaderno_serial or "";
-    QUADERNO_DISCOVERY_TIMEOUT = toString (host.quaderno_discovery_timeout or 15);
+    QUADERNO_SERIAL = "";
+    QUADERNO_DISCOVERY_TIMEOUT = "15";
   }
   // lib.optionalAttrs (pull != null) {
     QUADERNO_ARCHIVE_SSH = pull.ssh;
@@ -99,7 +98,7 @@ in
           };
           Timer = {
             OnActiveSec = "2min";
-            OnUnitActiveSec = "${toString (host.quaderno_archive_interval or 3600)}s";
+            OnUnitActiveSec = "3600s";
           };
           Install = {
             WantedBy = [ "timers.target" ];
@@ -114,7 +113,7 @@ in
           };
           Timer = {
             OnActiveSec = "1min";
-            OnUnitActiveSec = "${toString (host.quaderno_interval or 60)}s";
+            OnUnitActiveSec = "60s";
           };
           Install = {
             WantedBy = [ "timers.target" ];

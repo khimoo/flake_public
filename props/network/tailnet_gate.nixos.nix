@@ -2,9 +2,9 @@
 # 接続元の端末を tailscale whois で調べて、許した端末だけを 127.0.0.1 の Web UI へ渡す（docs/architecture/tailnet-web.md）。
 # Web UI を足すのは serve_* の側で、services.caddy.virtualHosts に http://<名前>:<門番のポート> を書く。
 {
+  config,
   lib,
   pkgs,
-  host,
   ...
 }:
 let
@@ -36,7 +36,7 @@ in
         ExecStart = lib.concatStrings [
           auth
           (
-            ((("/bin/tailnet-gate-auth --listen " + tailnet_web.auth) + " --self ") + host.hostname)
+            ((("/bin/tailnet-gate-auth --listen " + tailnet_web.auth) + " --self ") + config.networking.hostName)
             + " --tailscale "
           )
           (lib.getExe' pkgs.tailscale "tailscale")

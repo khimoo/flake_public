@@ -1,7 +1,7 @@
+echo_cancel_source:
 {
   config,
   lib,
-  host,
   ...
 }:
 let
@@ -26,7 +26,7 @@ in
         };
         "capture.props" = {
           "node.name" = "echo-cancel-capture";
-          "target.object" = host.echo_cancel_source;
+          "target.object" = echo_cancel_source;
           "node.dont-fallback" = true;
           "node.linger" = true;
         };

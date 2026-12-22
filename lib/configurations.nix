@@ -2,10 +2,12 @@
   inputs,
   # host name -> a file that declares a host besides those of hosts/ (tests/configurations.nix).
   extraHosts ? { },
-  # Default DSL sources for hosts that do not override `from` (all real hosts share hosts/purposes.dsl).
+  # Default DSL sources for hosts that do not override `from` (all real hosts share
+  # hosts/purposes.dsl for purpose selection and hosts/facts.dsl for machine facts).
   from ? [
     ../props
     ../hosts/purposes.dsl
+    ../hosts/facts.dsl
   ],
   facts ? { },
   owner ? import ../hosts/owner.nix,

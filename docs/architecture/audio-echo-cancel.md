@@ -10,7 +10,7 @@
 
 - PipeWire 1.6.11 のグラフ評価（`src/pipewire/context.c` の `run_nodes()`）では、`monitor.mode = true` で既定出力の monitor に `echo-cancel-reference` をつなぐと、任意のアプリが既定出力で音を鳴らした瞬間に monitor ポートから `echo-cancel-reference`、同じ `node.group` の `echo-cancel-capture`、さらに実マイクまで連動して `RUNNING` になる。`echo-cancel-source` を使う録音クライアントが 1 つもいなくても、ブラウザ等で音を再生している間ずっと 48 kHz で実マイクの取り込みと WebRTC AEC が回り続け、`nixos-spin713` で CPU を約 15% 消費した（2026-12-13 に両ホストの `pw-dump` と `pw-top` で確認）。16 コア 32 スレッドの `nixos-desktop` では負荷が軽微なため利便性を優先して `monitor.mode = true` を保ち、`nixos-spin713` では再生中の CPU 消費を防ぐため `monitor.mode = false` にする
 - `monitor.mode = false` にすると、通常のスピーカーへ直接出る音は `echo-cancel-sink` を通らないため、通話していない再生中は実マイクも AEC も `suspended` / `idle` のまま保たれる。代償として、エコーキャンセルを使う通話アプリでは入力に `Echo-Cancel Microphone`、出力に `Echo-Cancel Sink` の両方を選ぶ必要があり、通常のスピーカーへ直接出した別アプリの音は除去の参照に入らない
-- 入力はホストの `hosts/<ホスト>/default.nix` の `echo_cancel_source` で実マイクを指定する。仮想マイクを既定の入力にしても、AEC の入力が自分自身に向かないようにするため
+- 入力は `hosts/facts.dsl` の `echo_cancel_source` で実マイクを指定する。仮想マイクを既定の入力にしても、AEC の入力が自分自身に向かないようにするため
 - `node.dont-fallback = true` で、指定したマイクがないときに別の入力へつながるのを防ぐ
 - `capture.props`（および `monitor.mode = false` のときの `playback.props`）に `node.linger = true` を付け、起動時の USB 機器の列挙や再接続を待つ間にストリームが切断されてモジュール全体が破棄されるのを防ぐ（`module-echo-cancel.c` の `playback_state_changed()` および WirePlumber 0.5.19 の `prepare-link.lua`）
 - 仮想マイク（`source.props`）と、`monitor.mode = false` のときの仮想スピーカー（`sink.props`）は `priority.session = 0` にし、既定の入出力として自動で選ばれないようにする

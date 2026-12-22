@@ -7,7 +7,6 @@ name: database: web_port: ml_extra:
   lib,
   pkgs,
   inputs,
-  host,
   ...
 }:
 let

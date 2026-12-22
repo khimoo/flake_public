@@ -26,10 +26,10 @@ minecraft(m, u) <= {
   gui_apps(m, u), minecraft_backup(m, u)
 }
 minecraft_backup(m, u) <= {
-  home.unsafe(m, u) ```nix
+  home.unsafe(m, u, backup_dir(m), data_device(m), minecraft_repo(m), minecraft_remote(m)) ```nix
     import ./minecraft_backup.home.nix
   ```,
-  nixos.unsafe(m, u) ```nix
+  nixos.unsafe(m, u, backup_dir(m), minecraft_repo(m)) ```nix
     import ./minecraft_backup.user.nix
   ```,
   backup_storage(m), failure_notify(m, u)

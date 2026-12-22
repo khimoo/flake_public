@@ -1,11 +1,6 @@
 # 目的: 2-in-1 の PC で、センサーに合わせて Niri の画面を回し、タッチとペンの座標を内蔵の画面に合わせる。
-# 内蔵の画面の接続名はホストの値 internal_output。
-{
-  config,
-  lib,
-  host,
-  ...
-}:
+# 内蔵の画面の接続名は事実 internal_output。
+internal_output: { ... }:
 let
   swaylock = import ../swaylock.nix { };
 in
@@ -28,8 +23,8 @@ in
   local.niri_config.iio_niri = [
     {
       input = [
-        ((("tablet {\n        map-to-output " + "\"") + host.internal_output) + "\"\n    }")
-        ((("touch {\n        map-to-output " + "\"") + host.internal_output) + "\"\n    }")
+        ((("tablet {\n        map-to-output " + "\"") + internal_output) + "\"\n    }")
+        ((("touch {\n        map-to-output " + "\"") + internal_output) + "\"\n    }")
       ];
       binds = [
         # keyd がキーボードの scale と sleep を、この 2 つのキーに変換している。

@@ -4,7 +4,6 @@ name: server: system: features:
 {
   config,
   lib,
-  host,
   ...
 }:
 let

@@ -2,7 +2,7 @@ alsa_tools(m) <= {
   pkgs.alsa-utils in nixos.environment.systemPackages(m)
 }
 call_audio(m) <= {
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, echo_cancel_source(m)) ```nix
     import ./call_audio.nixos.nix
   ```,
   pipewire(m)

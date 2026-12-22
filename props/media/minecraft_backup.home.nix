@@ -1,29 +1,27 @@
+backup_dir: data_device: minecraft_repo: minecraft_remote:
 {
   lib,
   pkgs,
   config,
-  host,
   ...
 }:
 let
   failure_notify = import ../system/failure_notify.nix { };
-  backup_storage = import ../system/backup_storage.nix { inherit lib host; };
+  backup_storage = import ../system/backup_storage.nix { inherit lib backup_dir; };
   env = {
     MC_INSTANCES = config.home.homeDirectory + "/.local/share/PrismLauncher/instances";
-    MC_REPO = backup_storage.path host.minecraft_repo;
+    MC_REPO = backup_storage.path minecraft_repo;
     MC_STORAGE_DIR = backup_storage.root;
-    MC_STORAGE_DEVICE = host.data_device;
+    MC_STORAGE_DEVICE = data_device;
     MC_STORAGE_SUBVOLUME = backup_storage.subvolume;
-    MC_REMOTE = host.minecraft_remote;
-    MC_RETENTION = builtins.concatStringsSep " " (
-      host.minecraft_retention or [
-        "--keep-last=3"
-        "--keep-daily=14"
-        "--keep-weekly=8"
-        "--keep-monthly=12"
-      ]
-    );
-    MC_WARN_GIB = toString (host.minecraft_warn_gib or 10);
+    MC_REMOTE = minecraft_remote;
+    MC_RETENTION = builtins.concatStringsSep " " [
+      "--keep-last=3"
+      "--keep-daily=14"
+      "--keep-weekly=8"
+      "--keep-monthly=12"
+    ];
+    MC_WARN_GIB = "10";
   };
   commands = lib.genAttrs [ "backup" "check" "restore" "sync" ] (
     name:

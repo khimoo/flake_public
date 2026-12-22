@@ -1,8 +1,8 @@
 # 目的: ログイン画面。greetd の上で tuigreet（文字だけの画面）を出し、ログインしたら Niri のセッションに入る。
 # 起動時のメッセージが tuigreet の画面に割り込まないようにする。
-{ pkgs, host, ... }:
+{ pkgs, ... }:
 let
-  xkb = import ./input/xkb.nix { inherit host; };
+  xkb = import ./input/xkb.nix;
 in
 {
   # セッションは Niri だけなので、選択画面を出さずに niri-session を起動する。

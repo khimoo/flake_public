@@ -1,6 +1,6 @@
 # 目的: Quaderno の受け渡しフォルダと PDF をやりとりする（docs/howtouse/quaderno.md）。
 # Send フォルダに置いた PDF を送り、quaderno receive を実行したときに受け渡しフォルダの PDF を手元へ落とす。
-{ config, host, ... }:
+{ config, ... }:
 let
   _KEEP = "7d";
   _cache =
@@ -15,8 +15,8 @@ in
   ];
   local.quaderno = {
     exchange = {
-      remote = host.quaderno_exchange_remote or "Document/PC-Exchange";
-      send_dir = host.quaderno_send_dir or (config.home.homeDirectory + "/Quaderno/Send");
+      remote = "Document/PC-Exchange";
+      send_dir = config.home.homeDirectory + "/Quaderno/Send";
       receive_dir = _cache { home = config.home.homeDirectory; } + "/Received";
       receive_state = _cache { home = config.home.homeDirectory; } + "/received.json";
     };

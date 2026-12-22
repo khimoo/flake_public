@@ -1,12 +1,12 @@
 # バックアップとアーカイブの置き場所として、データ用ディスクの @backup をマウントする。
-{ lib, host, ... }:
+backup_dir: data_device: { lib, ... }:
 let
-  backup_storage = import ./backup_storage.nix { inherit lib host; };
+  backup_storage = import ./backup_storage.nix { inherit lib backup_dir; };
 in
 {
   # nofail を付けない理由は docs/architecture/disk-tiering.md にある。
   fileSystems.${backup_storage.root} = {
-    device = host.data_device;
+    device = data_device;
     fsType = "btrfs";
     options = [
       "subvol=${backup_storage.subvolume}"

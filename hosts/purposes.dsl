@@ -25,11 +25,6 @@ service_user(xsaved) = pomu
 service_host(outbound_proxy) = nixos-oci
 service_user(outbound_proxy) = pomu
 
-architecture(nixos-desktop) = "x86_64-linux"
-architecture(nixos-spin713) = "x86_64-linux"
-architecture(nixos-oci) = "aarch64-linux"
-architecture(nixos-work-wsl) = "x86_64-linux"
-
 xsaved_database(nixos-oci, pomu) = "xsaved"
 xsaved_web_port(nixos-oci, pomu) = 8765
 xsaved_ml_extra(nixos-oci, pomu) = "ml-cpu"
@@ -39,8 +34,6 @@ xsaved_data_subvolume(nixos-desktop, pomu) = "@xsaved"
 xsaved_hsa_override(nixos-desktop, pomu) = "10.3.0"
 xsaved_ml_extra(nixos-desktop, pomu) = "ml"
 xsaved_check_mount(nixos-desktop, pomu) = true
-
-build_features(nixos-desktop) = ["benchmark", "big-parallel", "kvm", "nixos-test"]
 
 # 複数ホストで共有する上位の目的。
 

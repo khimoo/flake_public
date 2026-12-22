@@ -1,10 +1,9 @@
 # 目的: 2-in-1 の PC で、センサーに合わせて Niri の画面を回し、タッチとペンの座標を内蔵の画面に合わせる。
-# 内蔵の画面の接続名はホストの値 internal_output。
-{
+# 内蔵の画面の接続名は事実 internal_output。
+internal_output: {
   lib,
   pkgs,
   inputs,
-  host,
   ...
 }:
 let
@@ -23,7 +22,7 @@ let
         "exec python3 "
         script_file
         " '"
-        host.internal_output
+        internal_output
         ''
           ' "''${1:-toggle}"
         ''

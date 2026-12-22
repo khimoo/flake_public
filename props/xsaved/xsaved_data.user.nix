@@ -1,10 +1,9 @@
 # 目的: xsaved のデータ置き場。ユーザーの data_dir に、データ用ディスクの subvol（事実の data_subvolume）をマウントする。
-name: data_subvolume: check_mount:
+name: data_subvolume: check_mount: data_device:
 {
   config,
   pkgs,
   inputs,
-  host,
   ...
 }:
 let
@@ -18,7 +17,7 @@ else if !check_mount then
 else
   {
     fileSystems.${xsaved_base.data_dir} = {
-      device = host.data_device;
+      device = data_device;
       fsType = "btrfs";
       options = [
         ("subvol=" + data_subvolume)

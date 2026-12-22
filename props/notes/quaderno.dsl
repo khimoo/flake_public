@@ -12,10 +12,10 @@ quaderno_exchange(m, u) <= {
 }
 serve_quaderno_archive(m, u) <= {
   expose_services(m, u),
-  home.unsafe(m, u) ```nix
+  home.unsafe(m, u, backup_dir(m), quaderno_archive(m)) ```nix
     import ./serve_quaderno_archive.home.nix
   ```,
-  nixos.unsafe(m, u) ```nix
+  nixos.unsafe(m, u, backup_dir(m), quaderno_archive(m)) ```nix
     import ./serve_quaderno_archive.user.nix
   ```,
   backup_storage(m)

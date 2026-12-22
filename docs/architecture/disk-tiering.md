@@ -61,7 +61,7 @@ tmpfiles で作る形は退けた。tmpfiles は `local-fs.target` の後に実�
 mimikopi と xsaved のマウント先は、コンポーネントがユーザーのホームから作る（`~/.local/share/mimikopi` と `~/.local/share/xsaved`）。アプリにも同じコンポーネントが同じパスを渡すので、保存先を2か所に書く必要はない。
 
 `@backup` は共通の規則 `backup_storage` がマウントし、使う機能（`minecraft_backup`、`serve_quaderno_archive`）が右辺に挙げる。どちらか一方でも両方でもマウントは一度だけ入り、両方を外すとマウントの設定が消える。subvol の中のデータは消えない。
-マウント先はホストのファイルの `backup_dir` だけに書く。`minecraft_repo` と `quaderno_archive` はその下の相対パスで、[backup_storage.nix](../../props/system/backup_storage.nix) が絶対パスにする。絶対パスと `..` は評価で止まるので、置き場所がマウントの外に出ない。ディレクトリは使う機能が tmpfiles で作る。
+マウント先は `hosts/facts.dsl` の `backup_dir` だけに書く。`minecraft_repo` と `quaderno_archive` はその下の相対パスで、[backup_storage.nix](../../props/system/backup_storage.nix) が絶対パスにする。絶対パスと `..` は評価で止まるので、置き場所がマウントの外に出ない。ディレクトリは使う機能が tmpfiles で作る。
 `@vm`、`@mimikopi`、`@xsaved` のマウントも、使うコンポーネント（`windows_vm`、`mimikopi`、`xsaved`）が作るので、利用目的を外すとマウントも消える。
 
 ## Steam のライブラリは Steam に登録させる

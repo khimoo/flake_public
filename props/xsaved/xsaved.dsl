@@ -42,7 +42,7 @@ xsaved_backup(m, u) <= {
   serve_xsaved(m, u)
 }
 xsaved_data(m, u) <= {
-  nixos.unsafe(m, u, xsaved_data_subvolume(m, u), xsaved_check_mount(m, u)) ```nix
+  nixos.unsafe(m, u, xsaved_data_subvolume(m, u), xsaved_check_mount(m, u), data_device(m)) ```nix
     import ./xsaved_data.user.nix
   ```
 }

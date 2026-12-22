@@ -4,7 +4,6 @@
 {
   config,
   lib,
-  host,
   ...
 }:
 let
@@ -84,7 +83,7 @@ let
         )
       );
   dotfiles_mode = import ../../editor/dotfiles_mode.nix { };
-  xkb = import ../input/xkb.nix { inherit host; };
+  xkb = import ../input/xkb.nix;
 in
 {
   # Niri の生成設定（generated.kdl）への機能ごとの寄与。各欄は KDL のノードの並び。

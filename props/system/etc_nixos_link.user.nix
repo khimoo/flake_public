@@ -1,6 +1,6 @@
 # 利用目的: このホストの設定を管理する。/etc/nixos を管理するユーザーの checkout に向け、checkout を pull-repos（private_repos）で更新できるようにする。管理するユーザーが purposes で選ぶ。
 name:
-{ config, host, ... }:
+{ config, ... }:
 let
   checkout = import ../editor/checkout.nix { home = config.users.users.${name}.home; };
 in

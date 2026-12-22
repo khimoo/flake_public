@@ -2,7 +2,7 @@
 # btrfs の subvol= は subvol の根しか指せないので、subvol をホームへ直接マウントする形では、ユーザーを足すたびに
 # subvol を手で作ることになる。
 name:
-{ config, lib, host, ... }:
+{ config, lib, ... }:
 let
   home = config.users.users.${name}.home;
   root = "/mnt/personal";

@@ -10,7 +10,7 @@ gh_oneshot_token(m, u) <= {
   secrets(m, u)
 }
 local_llm(m) <= {
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, local_llm_gpu_layers(m)) ```nix
     import ./local_llm.nixos.nix
   ```,
   nixos.hardware.graphics.enable(m) = true,

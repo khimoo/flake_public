@@ -10,7 +10,7 @@ automatic_store_optimisation(m) <= {
   nixos.nix.settings.auto-optimise-store(m) = true
 }
 backup_storage(m) <= {
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, backup_dir(m), data_device(m)) ```nix
     import ./backup_storage.nixos.nix
   ```
 }
@@ -83,7 +83,7 @@ passwordless_rebuild(m, u) <= {
   system_administration(m, u)
 }
 personal_folders(m, u) <= {
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, data_device(m)) ```nix
     import ./personal_folders.nixos.nix
   ```,
   nixos.unsafe(m, u) ```nix

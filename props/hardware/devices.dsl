@@ -21,7 +21,7 @@ keyd(m) <= {
   ```
 }
 mouse_turbo(m) <= {
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, turbo_interval_ms(m)) ```nix
     import ./mouse_turbo.nixos.nix
   ```,
   keyd(m)

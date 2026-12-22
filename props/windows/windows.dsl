@@ -12,13 +12,13 @@ windows_vm(m, u) <= {
   windows_vm_images(m)
 }
 windows_vm_gui(m, u) <= {
-  home.unsafe(m, u) ```nix
+  home.unsafe(m, u, windows_vm_domain(m)) ```nix
     import ./windows_vm_gui.home.nix
   ```,
   windows_vm(m, u), gui(m, u)
 }
 windows_vm_images(m) <= {
-  nixos.unsafe(m) ```nix
+  nixos.unsafe(m, data_device(m), windows_vm_images_subvolume(m)) ```nix
     import ./windows_vm_images.nixos.nix
   ```
 }

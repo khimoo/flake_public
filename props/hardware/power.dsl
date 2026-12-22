@@ -6,9 +6,7 @@ compressed_swap(m) <= {
   ```
 }
 hibernate(m) <= {
-  nixos.unsafe(m) ```nix
-    import ./hibernate.nixos.nix
-  ```
+  nixos.boot.resumeDevice(m) = swap_device(m)
 }
 suspend_then_hibernate(m) <= {
   nixos.services.logind.settings.Login.HandleLidSwitch(m) = "suspend-then-hibernate",

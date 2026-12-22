@@ -17,7 +17,7 @@ etc_nixos_link(m, u) <= {
 remote_build(m, u) <= {
   serve_builds(service_host(builds), service_user(builds)),
   ssh_route(m, u, service_host(builds), service_user(builds)),
-  nixos.unsafe(m, service_host(builds)) ```nix
+  nixos.unsafe(m, m, service_host(builds), local_builds(m)) ```nix
     import ./remote_build.nixos.nix
   ```,
   nixos.unsafe(m, u, service_host(builds), architecture(service_host(builds)), build_features(service_host(builds))) ```nix

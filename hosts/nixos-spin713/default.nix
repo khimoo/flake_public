@@ -4,12 +4,6 @@
   system = "x86_64-linux";
   kind = "nixos";
   state_version = "25.05";
-  # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる。
-  internal_output = "eDP-1";
-  # ビルドはデスクトップに回す。このマシンは 4 スレッドで、/nix も SD カード上にある。
-  # デスクトップに繋がらないときに黙って手元でビルドさせず、失敗させて人が判断する。
-  local_builds = false;
-  echo_cancel_source = "alsa_input.platform-avs_dmic.19.auto.stereo-fallback";
   private_repos = [
     {
       url = "git@github.com:khimoo/llm-wikis.git";

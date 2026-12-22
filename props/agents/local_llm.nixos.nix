@@ -1,5 +1,5 @@
 # 手段: Muse Glimmer 1.5 を llama.cpp で動かし、OpenAI 互換の API を http://127.0.0.1:8080/v1 に出す（docs/howtouse/local-llm.md）。
-{ host, pkgs, ... }:
+gpu_layers: { pkgs, ... }:
 let
   gguf =
     file: hash:
@@ -19,7 +19,7 @@ let
       cache-type-k = "q8_0";
       cache-type-v = "q8_0";
 
-      n-gpu-layers = host.local_llm_gpu_layers;
+      n-gpu-layers = gpu_layers;
       batch-size = 1024;
       ubatch-size = 1024;
 
