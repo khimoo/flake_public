@@ -596,25 +596,27 @@ Item {
         return false;
     }
 
+    // 新しいウィンドウは見えている層に開くので、オーバーレイを閉じ終えてから起動する。
+    function launchOutside(command, workingDirectory) {
+        var argv = embedded
+            ? ["sh", "-c", "niri msg action close-overlay; exec \"$@\"", "sh", ...command]
+            : [...command];
+        Launch.run({ command: argv, workingDirectory: workingDirectory || "" });
+        closeHub();
+    }
+
     function activateItem(item) {
         if (!item) return;
         if (item.kind === "app") {
             var entry = item.payload;
             // DesktopEntry.execute() は Terminal=true を無視するので、端末アプリ（yazi など）は
             // tty の無いまま起動して即終了する。xdg-terminal-exec で端末に包んで開く。
-            try {
-                if (entry.runInTerminal)
-                    Launch.run({ command: ["xdg-terminal-exec", ...entry.command], workingDirectory: entry.workingDirectory });
-                else
-                    Launch.run({ command: [...entry.command], workingDirectory: entry.workingDirectory });
-            } catch (e) {}
-            closeHub();
+            launchOutside(entry.runInTerminal ? ["xdg-terminal-exec", ...entry.command] : entry.command, entry.workingDirectory);
         } else if (item.kind === "window") {
             Launch.run(["niri", "msg", "action", "focus-window", "--id", String(item.payload)]);
             if (!item.isInOverlay) closeHub();
         } else if (item.kind === "file") {
-            Launch.run(["xdg-open", item.payload]);
-            closeHub();
+            launchOutside(["xdg-open", String(item.payload)]);
         } else if (item.kind === "clip") {
             Launch.run(["qs-hub-cliphist-copy", String(item.payload)]);
             closeHub();
@@ -625,8 +627,7 @@ Item {
             Launch.run(["wl-copy", String(item.payload)]);
             closeHub();
         } else if (item.kind === "web") {
-            Launch.run(["qs-hub-web-search", String(item.payload)]);
-            closeHub();
+            launchOutside(["qs-hub-web-search", String(item.payload)]);
         } else if (item.kind === "notify") {
             store.invokeDefault(item.payload);
             // オーバーレイのアプリは自分のウィンドウを xdg-activation で前に出すので、ここで閉じると競合する。

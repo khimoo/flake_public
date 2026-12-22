@@ -20,9 +20,7 @@ slack(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./slack.home.nix
   ```,
-  gui(m, u),
-  pkgs.slack in home.home.packages(m, u),
-  home.xdg.mimeApps.enable(m, u) = true
+  gui(m, u), gui_apps(m, u)
 }
 zoom(m, u) <= {
   home.unsafe(m, u) ```nix

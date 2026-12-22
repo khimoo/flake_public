@@ -22,7 +22,7 @@ SPEC.loader.exec_module(MOD)
 
 DELL = {"make": "Dell Inc.", "model": "U2723QE", "serial": "ABC123"}
 BOE = {"make": "BOE", "model": "NE135A1M", "serial": None}
-SKIP = ["discord", "thunderbird", "org.quickshell", "draft", "slack"]
+SKIP = ["org.quickshell", "bitwarden"]
 
 
 def ws(wid):
@@ -243,12 +243,6 @@ class FakeNiri:
                 cols[ci]["ids"].append(right["ids"].pop(0))
                 if not right["ids"]:
                     del cols[ci + 1]
-        elif name == "MoveWindowUp":
-            cols, ci = self.focused_column()
-            ids = cols[ci]["ids"]
-            row = ids.index(self.focused)
-            if row > 0:
-                ids[row - 1], ids[row] = ids[row], ids[row - 1]
         elif name == "ExpelWindowFromColumn":
             cols, ci = self.focused_column()
             if len(cols[ci]["ids"]) > 1:
@@ -273,10 +267,10 @@ class FakeNiri:
             key, size = self.take(f["id"])
             dest = ov(f["output"]) if key[0] == "overlay" else ws(self.ws_on(f["output"], idx=1)["id"])
             self.put(f["id"], dest, size)
+        elif name == "MoveWindowToOverlay":
+            _, size = self.take(f["window_id"])
+            self.put(f["window_id"], ov(f["output"]), size)
         elif name == "MoveWindowToWorkspace":
-            # Niri はオーバーレイが開いている間、この操作を無視する。
-            if self.overlay_open:
-                return
             ref = f["reference"]
             key = self.locate(f["window_id"])[0]
             target = self.ws_on(self.output_of(key), idx=ref.get("Index"), name=ref.get("Name"))
@@ -379,7 +373,7 @@ class Env:
         self.config.write_text(json.dumps({"skip_spawn_apps": SKIP}), encoding="utf-8")
         self.apps = self.root / "data" / "applications"
         self.apps.mkdir(parents=True)
-        for app_id in ("firefox", "kitty", "discord"):
+        for app_id in ("firefox", "kitty", "discord", "thunderbird", "slack", "draft", "bitwarden", "org.quickshell"):
             self.desktop(f"{app_id}.desktop", f"Exec={app_id} %U\n")
 
     def desktop(self, name, body):
@@ -427,7 +421,7 @@ def two_monitor_niri():
     stack = niri.add_column(ov("DP-1"), [("draft", "draft.md"), ("slack", "Slack")], width=700)
     niri.heights[stack[0]] = 400
     niri.heights[stack[1]] = 600
-    niri.add_floating(ov("DP-1"), "ng-pin-edit", "pin", size=(500, 320), pos=(50.0, 516.0))
+    niri.add_floating(ov("DP-1"), "calc", "Calculator", size=(500, 320), pos=(50.0, 516.0))
     niri.add_column(ov("eDP-1"), [("twindesk", "TwinDesk")], width=900)
     niri.add_column(ws(1), [("firefox", "Mozilla Firefox")], width=1100)
     niri.add_column(ws(1), [("kitty", "a"), ("kitty", "b")], width=600, display="Tabbed")
@@ -444,16 +438,16 @@ EXPECTED_DP1 = {
     "connector": "DP-1",
     "normal_workspaces": [
         {"idx": 1, "name": None, "columns": [
-            {"display": "normal", "width": 1100, "windows": [{"app_id": "firefox", "launch_command": ["firefox"], "height": 1000}]},
+            {"display": "normal", "width": 1100, "windows": [{"app_id": "firefox", "height": 1000}]},
             {"display": "tabbed", "width": 600, "windows": [
-                {"app_id": "kitty", "launch_command": ["kitty"], "height": 1000},
-                {"app_id": "kitty", "launch_command": ["kitty"], "height": 1000},
+                {"app_id": "kitty", "height": 1000},
+                {"app_id": "kitty", "height": 1000},
             ]},
         ], "floating": []},
         {"idx": 2, "name": "chat", "columns": [
             {"display": "normal", "width": 900, "windows": [
-                {"app_id": "firefox", "launch_command": ["firefox"], "height": 300},
-                {"app_id": "kitty", "launch_command": ["kitty"], "height": 700},
+                {"app_id": "firefox", "height": 300},
+                {"app_id": "kitty", "height": 700},
             ]},
         ], "floating": [{"app_id": "discord", "width": 640, "height": 480, "x": 120.0, "y": 80.0}]},
     ],
@@ -469,7 +463,7 @@ EXPECTED_DP1 = {
                 {"app_id": "slack", "height": 600},
             ]},
         ],
-        "floating": [{"app_id": "ng-pin-edit", "width": 500, "height": 320, "x": 50.0, "y": 516.0}],
+        "floating": [{"app_id": "calc", "width": 500, "height": 320, "x": 50.0, "y": 516.0}],
     },
 }
 EXPECTED_EDP1 = {
@@ -477,7 +471,7 @@ EXPECTED_EDP1 = {
     "connector": "eDP-1",
     "normal_workspaces": [
         {"idx": 1, "name": None, "columns": [
-            {"display": "normal", "width": 500, "windows": [{"app_id": "kitty", "launch_command": ["kitty"], "height": 1000}]},
+            {"display": "normal", "width": 500, "windows": [{"app_id": "kitty", "height": 1000}]},
         ], "floating": []},
     ],
     "overlay": {"columns": [{"display": "normal", "width": 900, "windows": [{"app_id": "twindesk", "height": 1000}]}], "floating": []},
@@ -500,7 +494,7 @@ DUAL_DP1_OVERLAY = (
         (("thunderbird", "discord"), "Tabbed", 1200),
         (("draft", "slack"), "Normal", 700),
     ],
-    ["ng-pin-edit"],
+    ["calc"],
 )
 SINGLE_DP1_OVERLAY = (
     [
@@ -509,7 +503,7 @@ SINGLE_DP1_OVERLAY = (
         (("thunderbird", "discord"), "Tabbed", 1200),
         (("draft", "slack"), "Normal", 700),
     ],
-    ["ng-pin-edit"],
+    ["calc"],
 )
 EDP1_OVERLAY = ([(("twindesk",), "Normal", 900)], [])
 
@@ -580,6 +574,13 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(self.env.saved(), {"version": 2, "topologies": [{"outputs": [EXPECTED_EDP1, EXPECTED_DP1]}]})
         self.assertEqual(stat.S_IMODE(self.env.state.stat().st_mode), 0o600)
 
+    def test_transient_windows_are_not_saved(self):
+        # Discord 1.0.168 は、題名 "Discord Updater" の浮動ウィンドウを先に出し、本体を開いてから閉じる。
+        self.niri.add_floating(ws(1), "discord", "Discord Updater")
+        self.niri.add_floating(ov("DP-1"), "ng-pin-edit", "note.md")
+        self.assertEqual(self.env.run("save"), 0)
+        self.assertEqual(self.env.topology("DP-1", "eDP-1"), [EXPECTED_EDP1, EXPECTED_DP1])
+
     def test_save_replaces_only_the_current_monitor_set(self):
         other = {"make": "LG", "model": "27GL850", "serial": "X1", "connector": "HDMI-A-1",
                  "normal_workspaces": [], "overlay": {"columns": [], "floating": []}}
@@ -629,7 +630,7 @@ def scrambled_niri():
     niri.add_column(ov("DP-1"), [("twindesk", "TwinDesk")], width=400)
     niri.add_floating(ov("DP-1"), "slack", "Slack")
     niri.add_column(ov("DP-1"), [("discord", "Discord")], width=300)
-    niri.add_column(ov("DP-1"), [("ng-pin-edit", "pin")], width=300)
+    niri.add_column(ov("DP-1"), [("calc", "Calculator")], width=300)
     niri.add_column(ov("eDP-1"), [("thunderbird", "Inbox")], width=300)
     niri.add_column(ws(3), [("kitty", "a"), ("firefox", "x")], width=300)
     niri.add_floating(ws(1), "discord", "Discord")
@@ -649,7 +650,7 @@ class RestoreTest(unittest.TestCase):
     def spawned(self):
         return [f["command"] for name, f in self.niri.actions if name == "Spawn"]
 
-    def test_restore_spawns_missing_normal_apps_and_rebuilds_every_place(self):
+    def test_restore_spawns_missing_apps_and_rebuilds_every_place(self):
         self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
         # 保存は firefox 2、kitty 4。開いていたのは各 1 なので、足りない分だけ起動する。
         self.assertEqual(sorted(map(tuple, self.spawned())), [("firefox",)] + [("kitty",)] * 3)
@@ -670,7 +671,7 @@ class RestoreTest(unittest.TestCase):
                 (("thunderbird", "discord"), "Tabbed", 1200),
                 (("draft", "slack"), "Normal", 700),
             ],
-            ["ng-pin-edit"],
+            ["calc"],
         ))
         hub_id = self.niri.places[ov("DP-1")]["columns"][0]["ids"][0]
         self.assertEqual(self.niri.heights[hub_id], 620)
@@ -682,10 +683,27 @@ class RestoreTest(unittest.TestCase):
         self.assertFalse(self.niri.overlay_open)
         self.assertEqual(self.niri.actions[-1], ("CloseOverlay", {}))
 
-    def test_skipped_and_overlay_apps_are_never_spawned(self):
+    def test_missing_overlay_app_is_spawned_and_sent_to_the_overlay(self):
+        for wid, (app_id, _) in list(self.niri.apps.items()):
+            if app_id in ("thunderbird", "org.quickshell"):
+                self.niri.close_window(wid)
+        self.niri.spawn_opens["thunderbird"] = ws(1)
+        self.env.run("restore", "--wait", "--wait-timeout", "1", "--settle", "0.1")
+        self.assertIn(["thunderbird"], self.spawned())
+        self.assertNotIn(["org.quickshell"], self.spawned())
+        self.assertEqual(self.niri.layout(ov("DP-1"))[0], DUAL_DP1_OVERLAY[0][1:])
+
+    def test_window_in_the_other_layer_is_moved_back(self):
         self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
-        names = {c[0] for c in self.spawned()}
-        self.assertTrue(names.isdisjoint(set(SKIP) | {"twindesk", "ng-pin-edit"}))
+        with self.niri.lock:
+            firefox = self.niri.places[ws(1)]["columns"][0]["ids"][0]
+            draft = self.niri.places[ov("DP-1")]["columns"][2]["ids"][0]
+            self.niri.act("MoveWindowToOverlay", {"window_id": firefox, "output": "eDP-1", "focus": False})
+            self.niri.act("MoveWindowToWorkspace", {"window_id": draft, "reference": {"Index": 1}, "focus": False})
+        self.env.run("restore")
+        self.assertEqual(self.niri.layout(ov("DP-1")), DUAL_DP1_OVERLAY)
+        self.assertEqual(self.niri.layout(ov("eDP-1")), EDP1_OVERLAY)
+        self.assertEqual(self.niri.layout(ws(1))[0], [(("firefox",), "Normal", 1100), (("kitty", "kitty"), "Tabbed", 600)])
 
     def test_open_overlay_ends_focused_on_hub(self):
         self.niri.overlay_open = True
@@ -750,9 +768,9 @@ class WaitTest(unittest.TestCase):
     def test_wait_arranges_after_late_windows_arrive(self):
         def open_later():
             self.env.server.subscribed.wait(5)
-            self.niri.open_window(ov("DP-1"), "draft")
+            self.niri.open_window(ws(1), "draft")
             time.sleep(0.05)
-            self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
+            self.niri.open_window(ws(1), "org.quickshell", "Hub")
 
         threading.Thread(target=open_later, daemon=True).start()
         self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
@@ -776,7 +794,7 @@ class RunTest(unittest.TestCase):
             def target():
                 with mock.patch.dict(os.environ, env.env()):
                     result["code"] = MOD.main([
-                        "niri-session-restore", "--config", str(env.config), "run",
+                        "niri-session-restore", "--config", str(env.config), "run", "--login-settle", "0",
                         "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2",
                     ])
 
@@ -821,7 +839,7 @@ class TopologyChangeTest(unittest.TestCase):
         def target():
             with mock.patch.dict(os.environ, self.env.env()):
                 self.result["code"] = MOD.main([
-                    "niri-session-restore", "--config", str(self.env.config), "run",
+                    "niri-session-restore", "--config", str(self.env.config), "run", "--login-settle", "0",
                     "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2", "--topology-settle", "0.2",
                 ])
 
@@ -896,36 +914,12 @@ class TopologyChangeTest(unittest.TestCase):
         self.assertEqual(self.env.topology("DP-1")[0]["overlay"]["columns"][-1]["windows"], [{"app_id": "twindesk", "height": 1000}])
 
 
-LATE_RECORD = {
-    **DELL, "connector": "DP-1", "normal_workspaces": [],
-    "overlay": {"columns": [
-        {"display": "normal", "width": 880, "windows": [{"app_id": "org.quickshell", "title": "Hub", "height": 620}]},
-        {"display": "tabbed", "width": 1200, "windows": [
-            {"app_id": "thunderbird", "height": 1000},
-            {"app_id": "discord", "height": 1000},
-        ]},
-        {"display": "normal", "width": 700, "windows": [{"app_id": "draft", "height": 1000}]},
-        {"display": "normal", "width": 600, "windows": [{"app_id": "slack", "height": 1000}]},
-    ], "floating": []},
-}
-LATE_FULL_OVERLAY = [
-    (("org.quickshell",), "Normal", 880),
-    (("thunderbird", "discord"), "Tabbed", 1200),
-    (("draft",), "Normal", 700),
-    (("slack",), "Normal", 600),
-]
-
-
-class LateOverlayTest(unittest.TestCase):
-    """ログイン時の待ち合わせに間に合わなかったオーバーレイのウィンドウを、開いた時点で記録どおりに置く。"""
+class LoginTest(unittest.TestCase):
+    """ログイン時は、前回開いていたアプリを層に関係なく起動し、開いたものから記録の置き場所へ移す。"""
 
     def setUp(self):
-        self.niri = FakeNiri({"DP-1": DELL}, [("DP-1", 1, None)])
-        self.niri.add_column(ov("DP-1"), [("draft", None)], width=300)
-        self.niri.add_column(ov("DP-1"), [("slack", None)], width=300)
-        [self.kitty] = self.niri.add_column(ws(1), [("kitty", "work")], width=600)
+        self.niri = FakeNiri({"DP-1": DELL, "eDP-1": BOE}, [("DP-1", 1, None), ("eDP-1", 1, None)])
         self.env = Env(self.niri)
-        self.env.write_state([LATE_RECORD])
         self.thread = None
 
     def tearDown(self):
@@ -934,206 +928,76 @@ class LateOverlayTest(unittest.TestCase):
             self.thread.join(5)
             self.assertFalse(self.thread.is_alive())
 
-    def start(self, restored=((("draft",), "Normal", 700), (("slack",), "Normal", 600))):
+    def record(self, base, connector, normal=(), overlay=()):
+        def columns(apps):
+            return [{"display": "normal", "width": 700, "windows": [{"app_id": a, "height": 1000}]} for a in apps]
+
+        return {
+            **base, "connector": connector,
+            "normal_workspaces": [{"idx": 1, "name": None, "columns": columns(normal), "floating": []}] if normal else [],
+            "overlay": {"columns": columns(overlay), "floating": []},
+        }
+
+    def login(self, *args):
         def target():
             with mock.patch.dict(os.environ, self.env.env()):
-                MOD.main([
-                    "niri-session-restore", "--config", str(self.env.config), "run",
-                    "--wait-timeout", "3", "--settle", "0", "--debounce", "0.2",
-                ])
+                MOD.main(["niri-session-restore", "--config", str(self.env.config), "run", *args])
 
         self.thread = threading.Thread(target=target, daemon=True)
         self.thread.start()
-        # 1本目は復元中の待ち合わせ、2本目が保存を続ける EventStream。
-        self.assertTrue(wait_until(lambda: self.env.server.subscriptions >= 2))
-        self.assertTrue(wait_until(lambda: self.overlay() == list(restored)), self.overlay())
+
+    def layout(self, place):
         with self.niri.lock:
-            self.niri.focused = self.kitty
-            self.niri.overlay_open = False
+            return self.niri.layout(place)[0]
 
-    def overlay(self):
+    def spawned(self):
         with self.niri.lock:
-            return self.niri.layout(ov("DP-1"))[0]
+            return sorted(f["command"][0] for name, f in self.niri.actions if name == "Spawn")
 
-    def saved_overlay(self):
-        try:
-            [entry] = self.env.saved()["topologies"][0]["outputs"]
-        except (OSError, ValueError, KeyError, IndexError):
-            return None
-        return entry["overlay"]["columns"]
-
-    def user_edit(self, edit):
-        with self.niri.lock:
-            edit(self.niri.places[ov("DP-1")]["columns"])
-            self.niri.broadcast({"WindowLayoutsChanged": {"changes": []}})
-
-    def assert_work_untouched(self):
-        self.assertEqual(self.niri.focused, self.kitty)
+    def test_windows_go_to_their_layer_without_waiting_for_the_others(self):
+        self.env.write_state([self.record(DELL, "DP-1", ["firefox"], ["discord", "slack"]), self.record(BOE, "eDP-1")])
+        self.login("--login-settle", "0", "--wait-timeout", "3", "--settle", "0", "--debounce", "0.2")
+        self.assertTrue(wait_until(lambda: self.spawned() == ["discord", "firefox", "slack"]), self.spawned())
+        self.assertTrue(self.env.server.subscribed.wait(5))
+        splash = self.niri.open_floating(ws(1), "discord", "Discord Updater")
+        discord = self.niri.open_window(ws(1), "discord", "Discord")
+        self.assertTrue(wait_until(lambda: self.niri.locate(discord)[0] == ov("DP-1"), timeout=2))
+        self.assertEqual(self.niri.locate(splash)[0], ws(1))
         self.assertFalse(self.niri.overlay_open)
-
-    def test_late_window_takes_its_saved_place_without_waiting_for_missing_apps(self):
-        self.start()
-        hub = self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
-        expected = [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
-        self.assertTrue(wait_until(lambda: self.overlay() == expected), self.overlay())
-        self.assertEqual(self.niri.heights[hub], 620)
-        self.assert_work_untouched()
-
-    def test_late_windows_rejoin_their_saved_column_in_saved_order(self):
-        self.start()
-        self.niri.open_window(ov("DP-1"), "discord")
-        self.assertTrue(wait_until(lambda: self.overlay()[0] == (("discord",), "Tabbed", 1200)), self.overlay())
-        self.niri.open_window(ov("DP-1"), "thunderbird")
-        self.assertTrue(wait_until(lambda: self.overlay()[0] == (("thunderbird", "discord"), "Tabbed", 1200)), self.overlay())
-        self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
-        self.assertTrue(wait_until(lambda: self.overlay() == LATE_FULL_OVERLAY), self.overlay())
-        self.assert_work_untouched()
-
-    def test_discord_splash_leaves_the_saved_place_to_the_main_window(self):
-        # Discord 1.0.168 は、題名 "Discord Updater" の浮動ウィンドウを先に出し、本体を開いてから閉じる。
-        self.start()
-        splash = self.niri.open_floating(ov("DP-1"), "discord", "Discord Updater")
-        self.niri.open_window(ov("DP-1"), "discord", "Discord")
-        self.assertTrue(wait_until(lambda: self.overlay()[0] == (("discord",), "Tabbed", 1200)), self.overlay())
-        with self.niri.lock:
-            self.assertEqual(MOD.arrange([self.niri.window(splash)]), {"columns": [], "floating": []})
-        self.niri.close_window(splash)
-        expected = [(("discord",), "Tabbed", 1200), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
-        self.assertTrue(wait_until(lambda: self.overlay() == expected), self.overlay())
-        self.assert_work_untouched()
-
-    def test_autosave_keeps_unopened_windows_and_records_user_changes(self):
-        self.start()
-        self.user_edit(lambda cols: cols[0].update(width=500))
-        record = LATE_RECORD["overlay"]["columns"]
-        expected = [record[0], record[1], dict(record[2], width=500), record[3]]
-        self.assertTrue(wait_until(lambda: self.saved_overlay() == expected), self.saved_overlay())
-
-    def test_closed_restored_window_is_not_kept_by_autosave(self):
-        self.start()
-        slack = self.niri.places[ov("DP-1")]["columns"][1]["ids"][0]
-        self.niri.close_window(slack)
-        record = LATE_RECORD["overlay"]["columns"]
-        self.assertTrue(wait_until(lambda: self.saved_overlay() == record[:3]), self.saved_overlay())
-
-    def test_late_window_leaves_user_reordering_and_widths_alone(self):
-        self.start()
-
-        def swap(cols):
-            cols[0]["width"] = 500
-            cols.reverse()
-
-        self.user_edit(swap)
-        self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
-        expected = [(("slack",), "Normal", 600), (("org.quickshell",), "Normal", 880), (("draft",), "Normal", 500)]
-        self.assertTrue(wait_until(lambda: self.overlay() == expected), self.overlay())
-        self.assert_work_untouched()
-
-    def test_window_opened_between_restore_and_saver_is_placed(self):
-        original = MOD.enabled_names
-
-        def open_hub_first(path):
-            self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
-            return original(path)
-
-        expected = [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
-        with mock.patch.object(MOD, "enabled_names", side_effect=open_hub_first):
-            self.start(restored=expected)
-
-
-class LoginOverlayNotGatedTest(unittest.TestCase):
-    """通常のワークスペースのアプリを待っている間も、オーバーレイは開いている分から並べる。"""
-
-    def setUp(self):
-        self.niri = FakeNiri({"DP-1": DELL}, [("DP-1", 1, None)])
-        self.niri.add_column(ov("DP-1"), [("slack", None)], width=300)
-        self.niri.add_column(ov("DP-1"), [("draft", None)], width=300)
-        self.env = Env(self.niri)
-        firefox = {"idx": 1, "name": None, "columns": [
-            {"display": "normal", "width": 1100, "windows": [{"app_id": "firefox", "launch_command": ["firefox"], "height": 1000}]},
-        ], "floating": []}
-        self.env.write_state([dict(LATE_RECORD, normal_workspaces=[firefox])])
-        # firefox は起動しても開かないので、通常のワークスペースの待ち合わせは --wait-timeout まで続く。
-
-        def target():
-            with mock.patch.dict(os.environ, self.env.env()):
-                MOD.main([
-                    "niri-session-restore", "--config", str(self.env.config), "run",
-                    "--wait-timeout", "4", "--settle", "0", "--debounce", "0.2",
-                ])
-
-        self.thread = threading.Thread(target=target, daemon=True)
-        self.thread.start()
-
-    def tearDown(self):
-        self.env.close()
-        self.thread.join(10)
-        self.assertFalse(self.thread.is_alive())
-
-    def overlay(self):
-        with self.niri.lock:
-            return self.niri.layout(ov("DP-1"))[0]
-
-    def test_overlay_is_arranged_and_late_windows_placed_during_the_normal_wait(self):
-        self.assertTrue(wait_until(lambda: self.overlay() == [(("draft",), "Normal", 700), (("slack",), "Normal", 600)], timeout=2), self.overlay())
-        self.niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
-        expected = [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700), (("slack",), "Normal", 600)]
-        self.assertTrue(wait_until(lambda: self.overlay() == expected, timeout=2), self.overlay())
-        # まだ通常のワークスペースを待っている（保存用の EventStream をつないでいない）。
+        # firefox と slack が開かないので、まだ待っている（保存用の EventStream をつないでいない）。
         self.assertEqual(self.env.server.subscriptions, 1)
 
-
-class LateOverlayBounceTest(unittest.TestCase):
-    """まだ開いていないオーバーレイの記録は、モニターが瞬断して同じ組に戻っても自動保存で消えない。"""
-
-    def test_brief_disconnect_keeps_unopened_record_and_still_places_it(self):
-        niri = two_monitor_niri()
-        hub = niri.places[ov("DP-1")]["columns"][0]["ids"][0]
-        niri.take(hub)
-        del niri.apps[hub]
-        env = Env(niri)
-        env.write_state([EXPECTED_DP1, EXPECTED_EDP1], [SINGLE_DP1])
-        result = {}
-
-        def target():
-            with mock.patch.dict(os.environ, env.env()):
-                result["code"] = MOD.main([
-                    "niri-session-restore", "--config", str(env.config), "run",
-                    "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2", "--topology-settle", "0.2",
-                ])
-
-        thread = threading.Thread(target=target, daemon=True)
-        thread.start()
-        try:
-            self.assertTrue(wait_until(lambda: env.server.subscriptions >= 2))
-            niri.disable_output("eDP-1")
-            niri.enable_output("eDP-1")
-            self.assertTrue(wait_until(lambda: niri.layout(ov("eDP-1")) == EDP1_OVERLAY))
-            # 並べ直したあとの保存を待つ。
-            time.sleep(0.8)
-            dual = {e["connector"]: e["overlay"] for e in env.topology("DP-1", "eDP-1")}
-            self.assertEqual(dual["DP-1"], EXPECTED_DP1["overlay"])
-            niri.open_window(ov("DP-1"), "org.quickshell", "Hub")
-            self.assertTrue(wait_until(lambda: niri.layout(ov("DP-1")) == DUAL_DP1_OVERLAY), niri.layout(ov("DP-1")))
-        finally:
-            env.close()
-            thread.join(5)
+    def test_restore_starts_after_the_monitor_set_settles(self):
+        self.env.write_state(
+            [self.record(DELL, "DP-1", ["firefox"]), self.record(BOE, "eDP-1")],
+            [self.record(DELL, "DP-1", ["kitty"])],
+        )
+        self.login("--login-settle", "0.5", "--wait-timeout", "2", "--settle", "0")
+        time.sleep(0.2)
+        self.niri.disable_output("eDP-1")
+        self.assertTrue(wait_until(self.spawned))
+        self.assertEqual(self.spawned(), ["kitty"])
 
 
 class AlignOverlayTest(unittest.TestCase):
+    def setUp(self):
+        self.niri = two_monitor_niri()
+        self.env = Env(self.niri)
+        self.client = MOD.Niri(self.env.server.path)
+
+    def tearDown(self):
+        self.client.close()
+        self.env.close()
+
     def test_matching_overlay_sends_no_actions(self):
-        niri = two_monitor_niri()
-        env = Env(niri)
-        try:
-            client = MOD.Niri(env.server.path)
-            try:
-                state = {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]}
-                self.assertEqual(MOD.align_overlay(client, state).slots, [])
-            finally:
-                client.close()
-            self.assertEqual(niri.actions, [])
-        finally:
-            env.close()
+        MOD.align_overlay(self.client, {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]})
+        self.assertEqual(self.niri.actions, [])
+
+    def test_normal_window_is_not_pulled_into_the_overlay(self):
+        overlay = {"columns": [{"display": "normal", "width": 500, "windows": [{"app_id": "firefox", "height": 1000}]}], "floating": []}
+        normal = {k: self.niri.layout(k) for k in (ws(1), ws(2), ws(3))}
+        MOD.align_overlay(self.client, {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, dict(EXPECTED_EDP1, overlay=overlay)]}]})
+        self.assertEqual({k: self.niri.layout(k) for k in normal}, normal)
 
 
 if __name__ == "__main__":

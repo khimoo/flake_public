@@ -1,6 +1,4 @@
 # Super 単押しのリリースバインドとオーバーレイ（niri_overlay）を持つ khimoo/niri の overlay ブランチを使う。
-# XDG Autostart（gui_apps の desktop ファイル）は、niri.service が Wants する xdg-desktop-autostart.target を
-# systemd が実行する。dex を足すと同じアプリが二重に起動するので入れない。
 # GNOME の部品（Nautilus、xdg-desktop-portal-gnome、gnome-keyring、polkit-gnome）は使わない。
 # portal の組は portals.nix が決める（programs.niri の既定を上書きするため mkForce が要り、Nix で書く）。
 # programs.niri は既定で Nautilus を D-Bus にだけ登録する（xdg-desktop-portal-gnome のファイル選択用）。
