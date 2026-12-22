@@ -6,10 +6,14 @@
   system = "x86_64-linux";
   state_version = "25.11";
   hostname = "test-outside-secret";
-  secrets = [
+  modules = [
     {
-      secret = "a";
-      path = "/home/another-user/x";
+      home-manager.users.test.local.personalFiles.secrets = [
+        {
+          secret = "a";
+          path = "/home/another-user/x";
+        }
+      ];
     }
   ];
   users = {

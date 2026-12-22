@@ -1,5 +1,10 @@
 # nixos-spin713 の実機の設定。
-{ config, host, lib, pkgs, modulesPath, ... }: {
+{ config, lib, pkgs, modulesPath, ... }:
+let
+  nixUuid = "35e48f86-290c-43f3-9567-f677f2f98a4e";
+  swapDevice = "/dev/disk/by-uuid/ad09652b-13f2-455f-8614-1488908f71dd";
+in
+{
   imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
 
   boot.initrd.availableKernelModules =
@@ -26,19 +31,19 @@
   };
 
   fileSystems."/nix" = {
-    device = "/dev/disk/by-uuid/" + host.nix_uuid;
+    device = "/dev/disk/by-uuid/" + nixUuid;
     fsType = "ext4";
     options = [ "noatime" ];
   };
 
-  swapDevices = [ { device = host.swap_device; } ];
+  swapDevices = [ { device = swapDevice; } ];
 
   # 復帰直後の media change で /nix が読めなくなるのを防ぎ（docs/architecture/spin713-sd-resume.md）、
   # usb-storage 既定の HDD 扱い（rotational=1）と 2 MiB 先読みをフラッシュ向けの値に直す。
   services.udev.extraRules =
     (
       "ACTION==\"add|change\", SUBSYSTEM==\"block\", ENV{DEVTYPE}==\"partition\", ENV{ID_FS_UUID}==\""
-      + host.nix_uuid
+      + nixUuid
     )
     + ''
       ", ATTRS{idVendor}=="05e3", ATTRS{idProduct}=="0747", ATTR{../device/scsi_disk/*/manage_system_start_stop}="1", ATTR{../queue/rotational}="0", ATTR{../queue/read_ahead_kb}="128"

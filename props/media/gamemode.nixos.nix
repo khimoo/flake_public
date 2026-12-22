@@ -1,18 +1,31 @@
 # 手段: ゲームや Blender の実行中のプロセス優先度、GPU 電力プロファイル、CPU コア固定と計測ツールを用意する。
 # gamemode グループに入れるのは、GameMode の polkit ルールがパスワードなしで GPU クロックや優先度を変えられるようにするため。
-{ lib, host, ... }:
+{ config, lib, ... }:
 let
-  gm = host.gamemode or { };
-  gpu = lib.filterAttrs (
-    name: _:
-    lib.elem name [
-      "gpu_device"
-      "amd_performance_level"
-    ]
-  ) gm;
+  cfg = config.local.gamemode;
+  gpu = lib.filterAttrs (_: value: value != null) {
+    inherit (cfg) gpu_device amd_performance_level;
+  };
 in
 {
-  programs.gamemode.settings = {
+  options.local.gamemode = {
+    gpu_device = lib.mkOption {
+      type = lib.types.nullOr lib.types.int;
+      default = null;
+      description = "GameMode の GPU 最適化に使う GPU の番号（device）。最適化しないなら null。";
+    };
+    amd_performance_level = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "AMDGPU の電力プロファイル（例 \"high\"）。使わないなら null。";
+    };
+    pin_cores = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "ゲーム実行中に固定する CPU コア（例 \"0-7,16-23\"）。固定しないなら null。";
+    };
+  };
+  config.programs.gamemode.settings = {
     general = {
       renice = 10;
     };
@@ -22,9 +35,9 @@ in
       apply_gpu_optimisations = "accept-responsibility";
     };
   }
-  // lib.optionalAttrs (gm ? pin_cores) {
+  // lib.optionalAttrs (cfg.pin_cores != null) {
     cpu = {
-      inherit (gm) pin_cores;
+      pin_cores = cfg.pin_cores;
     };
   };
 }

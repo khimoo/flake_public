@@ -3,7 +3,6 @@
 {
   config,
   lib,
-  host,
   ...
 }:
 let
@@ -17,13 +16,13 @@ let
   # user は config から決まる引数なので、重複はモジュールの形ではなく値の側で確かめる。
   uniquePaths =
     message: items: if lib.allUnique (map (item: item.path) items) then items else throw message;
-  repos = host.private_repos or [ ];
+  repos = config.local.personalFiles.repos;
   files = uniquePaths "personal_files: duplicate secret destination" (
     map (item: {
       inherit (item) secret;
       path = homePath item.path;
       mode = item.mode or "600";
-    }) ((config.local.owner.secrets or [ ]) ++ (host.secrets or [ ]))
+    }) ((config.local.owner.secrets or [ ]) ++ config.local.personalFiles.secrets)
   );
   keys = uniquePaths "personal_files: duplicate SSH key filename" (
     map (
@@ -41,10 +40,22 @@ let
   );
 in
 {
-  options.local.personalFiles.sshKeys = lib.mkOption {
-    type = lib.types.listOf lib.types.attrs;
-    default = [ ];
-    description = "SSH keys placed under ~/.ssh by personal_files ({ secret; name; }).";
+  options.local.personalFiles = {
+    repos = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      default = [ ];
+      description = "このホームに clone する非公開リポジトリ ({ url; dest; })。";
+    };
+    secrets = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      default = [ ];
+      description = "持ち主の秘密に加えてこのホームに置く秘密の宛先 ({ secret; path; mode ?; })。";
+    };
+    sshKeys = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      default = [ ];
+      description = "SSH keys placed under ~/.ssh by personal_files ({ secret; name; }).";
+    };
   };
   config = {
     local.private_repos.personal_files = map (repo: {
