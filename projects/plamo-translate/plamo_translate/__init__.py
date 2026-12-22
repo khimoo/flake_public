@@ -33,7 +33,7 @@ from .markdown_protect import (
     restore_markdown,
     split_chunks,
 )
-from .queue_client import HttpStatusError, TranslationError, request_json, translation_lease
+from .queue_client import HttpStatusError, Server, TranslationError, request_json, translation_lease
 
 logger = logging.getLogger("plamo_translate")
 
@@ -81,7 +81,9 @@ def load_config(path: Path = _CONFIG_PATH) -> dict[str, Any]:
         "glossary": [],
         "ctx_size": 2048,
         "request_timeout_seconds": 90,
+        "cpu_request_timeout_seconds": 300,
         "startup_timeout_seconds": 30,
+        "gpu_wait_seconds": 5,
         "max_chunk_chars": 1800,
     }
     if not path.is_file():
@@ -323,6 +325,7 @@ def _post_chat_completions(
     context_str: str,
     max_tokens: int,
     cfg: Mapping[str, Any],
+    server: Server,
 ) -> str:
     kwargs: dict[str, Any] = {"source_lang": "en", "target_lang": "ja"}
     form = cfg.get("form")
@@ -343,7 +346,7 @@ def _post_chat_completions(
         "stop": ["<|plamo:tag|>", "<|plamo:bos|>"],
     }
     body = request_json(
-        "POST", "/v1/chat/completions", cfg["request_timeout_seconds"], payload
+        server.port, "POST", "/v1/chat/completions", server.request_timeout, payload
     )
     try:
         translation = body["choices"][0]["message"]["content"]
@@ -357,6 +360,7 @@ def _post_chat_completions(
 def _translate_chunk(
     chunk: str,
     cfg: Mapping[str, Any],
+    server: Server,
     *,
     user_messages: list[str] | None = None,
     history_pairs: list[tuple[str, str]] | None = None,
@@ -365,19 +369,20 @@ def _translate_chunk(
     pairs = history_pairs or []
     messages, context_str, max_tokens = build_translation_request(chunk, u_msgs, pairs, cfg)
     try:
-        return _post_chat_completions(messages, context_str, max_tokens, cfg)
+        return _post_chat_completions(messages, context_str, max_tokens, cfg, server)
     except HttpStatusError as exc:
         if exc.status == 400 and (len(messages) > 1 or context_str):
             logger.warning("PLaMo HTTP 400 (likely context limit); retrying with trimmed history")
             trim_u = u_msgs[-1:] if u_msgs else []
             messages2, context2, max_tokens2 = build_translation_request(chunk, trim_u, [], cfg)
-            return _post_chat_completions(messages2, context2, max_tokens2, cfg)
+            return _post_chat_completions(messages2, context2, max_tokens2, cfg, server)
         raise
 
 
 def _translate_short_text(
     text: str,
     cfg: Mapping[str, Any],
+    server: Server,
     *,
     user_messages: list[str] | None = None,
     history_pairs: list[tuple[str, str]] | None = None,
@@ -391,6 +396,7 @@ def _translate_short_text(
     ja = _translate_chunk(
         protected.masked,
         cfg,
+        server,
         user_messages=user_messages,
         history_pairs=history_pairs,
     ).strip()
@@ -418,7 +424,7 @@ def translate_reply(
 
     max_chars = int(cfg.get("max_chunk_chars", 1800))
     chunks = split_chunks(protected.masked, max_chars=max_chars)
-    with translation_lease(cfg["startup_timeout_seconds"]):
+    with translation_lease(cfg) as server:
         translated_parts: list[str] = []
         for chunk in chunks:
             if looks_already_japanese(chunk):
@@ -427,6 +433,7 @@ def translate_reply(
             ja_chunk = _translate_chunk(
                 chunk,
                 cfg,
+                server,
                 user_messages=user_msgs,
                 history_pairs=running_pairs,
             )
@@ -479,7 +486,7 @@ def translate_clarify_args(
     new_questions: list[Any] = []
     changed = False
 
-    with translation_lease(cfg["startup_timeout_seconds"]):
+    with translation_lease(cfg) as server:
         for q in questions:
             if not isinstance(q, dict):
                 new_questions.append(q)
@@ -487,7 +494,7 @@ def translate_clarify_args(
             q_copy = dict(q)
             q_text = q_copy.get("question")
             if isinstance(q_text, str):
-                tr_q = _translate_short_text(q_text, cfg, user_messages=user_msgs, history_pairs=pairs)
+                tr_q = _translate_short_text(q_text, cfg, server, user_messages=user_msgs, history_pairs=pairs)
                 if tr_q != q_text:
                     q_copy["question"] = tr_q
                     changed = True
@@ -499,7 +506,7 @@ def translate_clarify_args(
                     if not isinstance(c, str):
                         new_choices.append(c)
                         continue
-                    tr_c = _translate_short_text(c, cfg, user_messages=user_msgs, history_pairs=pairs)
+                    tr_c = _translate_short_text(c, cfg, server, user_messages=user_msgs, history_pairs=pairs)
                     # Guard against duplicate/collapsed choice labels
                     if tr_c in seen:
                         tr_c = c

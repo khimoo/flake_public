@@ -140,7 +140,7 @@ class TestPlamoTranslate(unittest.TestCase):
         cfg = mod.load_config()
         captured = []
 
-        def fake_post(messages, context_str, max_tokens, c):
+        def fake_post(messages, context_str, max_tokens, c, server):
             captured.append((messages, context_str))
             return f"訳:{messages[-1]['content']}"
 
@@ -310,29 +310,18 @@ class TestPlamoTranslate(unittest.TestCase):
                 )
             )
 
-    def start_servers(self, replies, *, health=(200,)):
-        self.queue_requested = threading.Event()
-        self.release_queue = threading.Event()
-        self.queue_result = threading.Event()
-        self.queue_messages = []
-        self.http_calls = []
-        queue_path = Path(self._tmpdir.name) / "gpu-queue.sock"
-        test = self
+    def serve(self, server):
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def start_llama(self, port_name, replies, health=(200,)):
+        """Serve the llama-server API on the port that the plugin reads from port_name. Return the received calls."""
+        calls = []
         statuses = iter(health)
         responses = iter(replies)
-
-        class QueueHandler(socketserver.StreamRequestHandler):
-            def handle(self):
-                self.request.settimeout(2)
-                test.queue_messages.append(self.rfile.readline())
-                test.queue_requested.set()
-                if not test.release_queue.wait(2):
-                    return
-                # A stream may split even a short frame across reads.
-                self.wfile.write(b"re")
-                self.wfile.write(b"ady\n")
-                test.queue_messages.append(self.rfile.readline())
-                test.queue_result.set()
 
         class HttpHandler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -347,13 +336,13 @@ class TestPlamoTranslate(unittest.TestCase):
                 self.wfile.write(data)
 
             def do_GET(self):
-                test.http_calls.append(self.path)
+                calls.append(self.path)
                 status = next(statuses, 200)
                 self.send_json(status, {"status": "ok" if status == 200 else "loading"})
 
             def do_POST(self):
                 payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                test.http_calls.append((self.path, payload["messages"][-1]["content"]))
+                calls.append((self.path, payload["messages"][-1]["content"]))
                 reply = next(responses)
                 if isinstance(reply, threading.Event):
                     reply.wait(2)
@@ -363,16 +352,36 @@ class TestPlamoTranslate(unittest.TestCase):
                     return
                 self.send_json(200, {"choices": [{"message": {"content": reply}}]})
 
-        queue = socketserver.UnixStreamServer(str(queue_path), QueueHandler)
         http = ThreadingHTTPServer(("127.0.0.1", 0), HttpHandler)
-        for server in (queue, http):
-            thread = threading.Thread(
-                target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-            )
-            thread.start()
-            self.addCleanup(thread.join)
-            self.addCleanup(server.server_close)
-            self.addCleanup(server.shutdown)
+        self.serve(http)
+        port = mock.patch.object(queue_client, port_name, http.server_port)
+        port.start()
+        self.addCleanup(port.stop)
+        return calls
+
+    def start_servers(self, replies, *, health=(200,)):
+        self.queue_requested = threading.Event()
+        self.release_queue = threading.Event()
+        self.queue_result = threading.Event()
+        self.queue_messages = []
+        self.http_calls = self.start_llama("_GPU_PORT", replies, health)
+        queue_path = Path(self._tmpdir.name) / "gpu-queue.sock"
+        test = self
+
+        class QueueHandler(socketserver.StreamRequestHandler):
+            def handle(self):
+                self.request.settimeout(2)
+                test.queue_messages.append(self.rfile.readline())
+                test.queue_requested.set()
+                if not test.release_queue.wait(2):
+                    return
+                # A stream may split even a short frame across reads.
+                self.wfile.write(b"re")
+                self.wfile.write(b"ady\n")
+                test.queue_messages.append(self.rfile.readline())
+                test.queue_result.set()
+
+        self.serve(socketserver.UnixStreamServer(str(queue_path), QueueHandler))
 
         self.addCleanup(self.release_queue.set)
         env = mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": str(queue_path.parent)})
@@ -382,9 +391,6 @@ class TestPlamoTranslate(unittest.TestCase):
         config["request_timeout_seconds"] = 0.1
         config["startup_timeout_seconds"] = 1
         config["max_chunk_chars"] = 50
-        port = mock.patch.object(queue_client, "_SERVER_PORT", http.server_port)
-        port.start()
-        self.addCleanup(port.stop)
         return config
 
     def test_reply_waits_for_queue_and_health_then_translates_all_chunks_on_one_lease(self):
@@ -397,7 +403,7 @@ class TestPlamoTranslate(unittest.TestCase):
             )
             try:
                 self.assertTrue(self.queue_requested.wait(1))
-                self.assertEqual(self.queue_messages, [b"plamo\n"])
+                self.assertEqual(self.queue_messages, [b"lease\n"])
                 self.assertEqual(self.http_calls, [])
                 self.assertFalse(self.release_queue.wait(0.18))
                 self.assertFalse(future.done())
@@ -408,7 +414,7 @@ class TestPlamoTranslate(unittest.TestCase):
                 "最初に `settings.toml` を開きます。\n\n次に値を変更します。",
             )
         self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"plamo\n", b"done\n"])
+        self.assertEqual(self.queue_messages, [b"lease\n", b"done\n"])
         self.assertEqual(self.http_calls[:2], ["/health", "/health"])
         self.assertEqual([call[0] for call in self.http_calls[2:]], ["/v1/chat/completions"] * 2)
 
@@ -422,7 +428,7 @@ class TestPlamoTranslate(unittest.TestCase):
         self.assertIn("PLaMo", result)
         self.assertIn(source, result)
         self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"plamo\n", b""])
+        self.assertEqual(self.queue_messages, [b"lease\n", b""])
 
     def test_openai_reply_reports_http_timeout_and_closes_without_done(self):
         finish_http = threading.Event()
@@ -437,7 +443,7 @@ class TestPlamoTranslate(unittest.TestCase):
         self.assertIn(source, result)
         self.assertFalse(finish_http.is_set())
         self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"plamo\n", b""])
+        self.assertEqual(self.queue_messages, [b"lease\n", b""])
 
     def test_clarify_question_and_choices_share_one_lease(self):
         cfg = self.start_servers(["確認しますか？", "確認する", "確認しない"])
@@ -451,11 +457,40 @@ class TestPlamoTranslate(unittest.TestCase):
             {"question": "確認しますか？", "choices": ["確認する", "確認しない"]}
         ])
         self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"plamo\n", b"done\n"])
+        self.assertEqual(self.queue_messages, [b"lease\n", b"done\n"])
 
-    def test_queue_unavailable_leaves_visible_notice_and_preserves_english(self):
-        source = "The original reply."
+    def test_busy_gpu_translates_on_cpu(self):
+        cfg = self.start_servers([])
+        cfg["gpu_wait_seconds"] = 0.2
+        cpu_calls = self.start_llama("_CPU_PORT", ["確認してください。"])
+        with mock.patch.object(mod, "load_config", return_value=cfg):
+            result = mod._on_transform_llm_output(response_text="Please review it.", model="gpt-5")
+        self.assertEqual(result, "確認してください。")
+        self.assertEqual(self.http_calls, [])
+        self.assertEqual(cpu_calls[-1], ("/v1/chat/completions", "Please review it."))
+
+    def test_gpu_server_that_never_starts_translates_on_cpu(self):
+        cfg = self.start_servers([], health=(503,) * 100)
+        self.release_queue.set()
+        self.start_llama("_CPU_PORT", ["確認してください。"])
+        with mock.patch.object(mod, "load_config", return_value=cfg):
+            result = mod._on_transform_llm_output(response_text="Please review it.", model="gpt-5")
+        self.assertEqual(result, "確認してください。")
+        self.assertTrue(self.queue_result.wait(1))
+        self.assertEqual(self.queue_messages, [b"lease\n", b""])
+
+    def test_missing_queue_translates_on_cpu(self):
+        self.start_llama("_CPU_PORT", ["確認してください。"])
         with mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": self._tmpdir.name}):
+            result = mod._on_transform_llm_output(response_text="Please review it.", model="gpt-5")
+        self.assertEqual(result, "確認してください。")
+
+    def test_no_server_leaves_visible_notice_and_preserves_english(self):
+        source = "The original reply."
+        self.start_llama("_CPU_PORT", [], health=(503,) * 100)
+        cfg = {**mod.load_config(), "startup_timeout_seconds": 0.3}
+        with mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": self._tmpdir.name}), \
+             mock.patch.object(mod, "load_config", return_value=cfg):
             result = mod._on_transform_llm_output(response_text=source, model="gpt-5", session_id="failure")
         self.assertIsInstance(result, str)
         self.assertIn("PLaMo", result)

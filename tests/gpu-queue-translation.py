@@ -28,7 +28,7 @@ import importlib, sys
 from pathlib import Path
 plugin = importlib.import_module("plamo-translate")
 transport = importlib.import_module("plamo-translate.queue_client")
-transport._SERVER_PORT = int(sys.argv[1])
+transport._GPU_PORT = int(sys.argv[1])
 Path(sys.argv[2]).touch()
 reply = plugin._on_transform_llm_output(
     response_text="Here is the answer.", model=sys.argv[2], session_id=sys.argv[2])

@@ -27,7 +27,9 @@ def active():
         while Path("pause").exists():
             time.sleep(0.005)
     return Path("game").exists()
-gpu_queue.serve([sys.executable, '-c', sys.argv[1]], active, idle=1)
+def release():
+    return not Path("resident").exists()
+gpu_queue.serve([sys.executable, '-c', sys.argv[1]], active, release, idle=1, turns=b'\\0' + sys.argv[2].encode())
 """
 
 
@@ -46,7 +48,8 @@ class QueueTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.path = self.root / "gpu-queue.sock"
         self.servers = self.root / "servers"
-        self.daemon = self.spawn(DAEMON, SERVER)
+        self.turns = f"\0gpu-queue-turn-{self.root}"
+        self.daemon = self.spawn(DAEMON, SERVER, self.turns[1:])
         until(self.path.exists)
 
     def spawn(self, code, *args):
@@ -65,7 +68,14 @@ class QueueTests(unittest.TestCase):
         self.addCleanup(client.close)
         client.connect(str(self.path))
         client.settimeout(5)
-        client.sendall(b"plamo\n")
+        client.sendall(b"lease\n")
+        return client
+
+    def turn(self):
+        client = socket.socket(socket.AF_UNIX)
+        self.addCleanup(client.close)
+        client.connect(self.turns)
+        client.settimeout(5)
         return client
 
     def finish(self, client):
@@ -169,6 +179,77 @@ with open("orphan", "w") as log:
         client.close()
         pause.unlink()
         self.assertEqual(self.batch("pass").wait(5), 0)
+
+    def test_job_waits_until_resident_releases_gpu(self):
+        resident = self.root / "resident"
+        resident.touch()
+        child = self.batch("import os; assert not os.path.exists('resident')")
+        time.sleep(0.5)
+        self.assertIsNone(child.poll())
+        resident.unlink()
+        self.assertEqual(child.wait(5), 0)
+
+    def test_lease_client_can_leave_while_resident_holds_gpu(self):
+        resident = self.root / "resident"
+        resident.touch()
+        client = self.request()
+        client.settimeout(0.5)
+        with self.assertRaises(TimeoutError):
+            client.recv(6)
+        client.close()
+        resident.unlink()
+        self.assertEqual(self.batch("pass").wait(5), 0)
+        self.assertFalse(self.servers.exists())
+
+    def test_turn_follows_running_job_and_precedes_waiting_job(self):
+        running = self.batch("""
+from pathlib import Path
+import time
+Path("running").touch()
+while not Path("finish").exists():
+    time.sleep(0.01)
+""")
+        until((self.root / "running").exists)
+        waiting = self.batch("import os; assert os.path.exists('loaded') and not os.path.exists('resident')")
+        turn = self.turn()
+        turn.settimeout(0.5)
+        with self.assertRaises(TimeoutError):
+            turn.recv(6)
+        turn.settimeout(5)
+        (self.root / "finish").touch()
+        self.assertEqual(turn.recv(6), b"ready\n")
+        turn.close()
+        self.assertEqual(running.wait(5), 0)
+        # The resident is still loading, so the next job must not start.
+        time.sleep(0.5)
+        self.assertIsNone(waiting.poll())
+        resident = self.root / "resident"
+        resident.touch()
+        (self.root / "loaded").touch()
+        time.sleep(1.5)
+        self.assertIsNone(waiting.poll())
+        resident.unlink()
+        self.assertEqual(waiting.wait(5), 0)
+
+    def test_turn_passes_job_that_waits_for_game(self):
+        game = self.root / "game"
+        game.touch()
+        child = self.batch("pass")
+        time.sleep(0.3)
+        turn = self.turn()
+        self.assertEqual(turn.recv(6), b"ready\n")
+        (self.root / "resident").touch()
+        self.assertIsNone(child.poll())
+
+    def test_turn_displaces_idle_server(self):
+        client = self.request()
+        self.assertEqual(client.recv(6), b"ready\n")
+        until(self.servers.exists)
+        pid = self.servers.read_text().strip()
+        turn = self.turn()
+        self.finish(client)
+        self.assertEqual(turn.recv(6), b"ready\n")
+        self.assertFalse(Path("/proc", pid).exists())
 
     def test_finished_job_is_not_restarted_after_game(self):
         child = self.batch("""

@@ -10,14 +10,19 @@ Hermes Agent のプラグインです。Claude と OpenAI のモデルが英語�
 
 ## 前提
 
-- GPU Queue のデーモンが `$XDG_RUNTIME_DIR/gpu-queue.sock` で動いていること。プラグインは訳す前に GPU Queue からサーバを借ります。
-- GPU Queue に渡すサーバが、`127.0.0.1:18080` で llama.cpp の `llama-server` 互換の API を出すこと。モデル名は `plamo-3-translate` です。
+llama.cpp の `llama-server` 互換のサーバを使います。モデル名は `plamo-3-translate` です。
 
-`llama-server` を使うサーバの例です。
+- GPU のサーバは `127.0.0.1:18080` です。GPU Queue のデーモンに渡します。プラグインは訳す前に、`$XDG_RUNTIME_DIR/gpu-queue.sock` からこのサーバを借ります。
+- CPU のサーバは `127.0.0.1:18081` です。GPU のサーバを `gpu_wait_seconds`（既定は 5 秒）以内に借りられないとき、または借りたサーバが起動しないときに使います。常に動かしておきます。
+
+`llama-server` を使う例です。CPU では、小さい 2B のモデルを使います。
 
 ```sh
 gpu-queue daemon llama-server -m plamo-3-translate-8b-Q4_K_M.gguf -c 2048 -np 1 \
   --host 127.0.0.1 --port 18080 --alias plamo-3-translate --jinja --no-prefill-assistant
+llama-server -m plamo-3-translate-2b-Q4_K_M.gguf -c 2048 -np 1 --device none \
+  --sleep-idle-seconds 300 \
+  --host 127.0.0.1 --port 18081 --alias plamo-3-translate --jinja --no-prefill-assistant
 ```
 
 ## 入れる
@@ -31,7 +36,7 @@ python3 plamo_translate/configure.py ~/.hermes/config.yaml
 
 `configure.py` は `plugins.enabled` に `plamo-translate` を足し、`plugins.disabled` から外し、`plugins.hook_callback_timeout` を 0 にします。設定ファイルのほかの値とコメントは残します。ruamel.yaml が要ります。
 
-訳し方は、プラグインのディレクトリに置く `config.yaml` で変えられます。キーは `form`、`glossary`、`ctx_size`、`request_timeout_seconds`、`startup_timeout_seconds`、`max_chunk_chars` です。既定値は [\_\_init\_\_.py](plamo_translate/__init__.py) の `load_config` にあります。
+訳し方は、プラグインのディレクトリに置く `config.yaml` で変えられます。キーは `form`、`glossary`、`ctx_size`、`request_timeout_seconds`、`cpu_request_timeout_seconds`、`gpu_wait_seconds`、`startup_timeout_seconds`、`max_chunk_chars` です。既定値は [\_\_init\_\_.py](plamo_translate/__init__.py) の `load_config` にあります。
 
 ## ビルド
 
