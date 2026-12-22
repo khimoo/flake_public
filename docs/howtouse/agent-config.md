@@ -52,7 +52,7 @@ Claude Code や Codex が新しい種別の設定ディレクトリを読み込�
 - pstack-t3 のカタログへのリンク：T3 Code を使うユーザーにだけ、Home Manager が張ります（[t3code.md](./t3code.md)）。
 - Claude Code が直接作ったスキル：そのホストに残り、`agent-sync` は触りません。ほかのホストでも使うなら `shared/skills/` へ移します。
 
-Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定リポジトリの `codex/skills/`）から読みます。pstack-t3 のカタログは `~/.codex/skills` に入ります。
+Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定リポジトリの `codex/skills/`）から読みます。pstack-t3 のカタログは `~/.codex/skills` に入ります。Antigravity には個人スキルを配らず、カタログだけが `~/.gemini/config/skills` に入ります。
 
 `agent-sync` が個人スキルのリンクを外すのは、名前が `~/.local/state/agent-sync/claude-skill-links` に記録され、今も `shared/skills/<同じ名前>` を指し、その先が消えた場合だけです。記録にないリンクや、別の場所を指すように変更したリンクは残します。
 

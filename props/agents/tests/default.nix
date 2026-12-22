@@ -77,7 +77,7 @@
         test -d "$HOME/.claude/skills/mine"
         fails "mkdir -p .claude && ln -s $TMPDIR/repo .claude/skills"
         # A link among the ancestors would send the write elsewhere.
-        for link in .claude .local .local/share .local/share/agent-skills $D .codex .codex/skills; do
+        for link in .claude .local .local/share .local/share/agent-skills $D .codex .codex/skills .gemini .gemini/config .gemini/config/skills; do
           destination="$TMPDIR/target$n"
           fails "mkdir -p $destination \$(dirname $link) && ln -s $destination $link"
           test -d "$destination" && test -z "$(ls -A "$destination")"

@@ -159,6 +159,7 @@ in
           target == ".claude/skills"
           || lib.hasPrefix ".local/share/agent-skills/" target
           || lib.hasPrefix ".codex/skills/" target
+          || lib.hasPrefix ".gemini/config/skills/" target
         ) (lib.attrNames u.user.home.file)
       )
     )
