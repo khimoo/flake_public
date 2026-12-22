@@ -40,7 +40,7 @@ xsaved は、取得と計算を `nixos-desktop`（`collect_xsaved`）、DB と�
 
 [hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix) は nixpkgs 26.11（`ddb397f`）の `nixos/modules/virtualisation/google-compute-config.nix` を読み込んだうえで、このリポジトリの管理方式と食い違う既定値を上書きする。
 
-- `security.googleOsLogin.enable = lib.mkForce false`: `google-compute-config.nix` が有効にする OS Login を止め、[factory](../../lib/configurations.nix) と `authorize_lan_key` による宣言的なアカウント・公開鍵管理に揃える。
+- `security.googleOsLogin.enable = lib.mkForce false`: `google-compute-config.nix` が有効にする OS Login を止め、[flake.nix](../../flake.nix) の組み立てと `authorize_lan_key` による宣言的なアカウント・公開鍵管理に揃える。
 - `security.sudo.wheelNeedsPassword = false` と `nix.settings.trusted-users = [ "@wheel" ]`: パスワードを持たない `pomu` が `id_lan` でログインして `sudo tailscale up` や初回の `--target-host` switch を行えるようにする。
 - `system.build.diskoScript`: 外部の `disko` flake input を増やさずに `nixos-anywhere --flake .#nixos-gce` を実行できるよう、GCE のブート用永続ディスク（`/dev/disk/by-id/google-persistent-disk-0`）を優先して GPT（`ESP` と `nixos` ラベル）で初期化する。
 

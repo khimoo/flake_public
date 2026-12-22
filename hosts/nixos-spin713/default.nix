@@ -1,103 +1,108 @@
+# nixos-spin713: このマシンの値とアカウント。利用目的の選択は hosts/purposes.dsl。
 {
-  modules = [
-    ./hardware.nix
-    {
-      # 内蔵キーボードのデバイス ID と、外付けとは別の配列（props/hardware/internal_keyboard.nixos.nix）。
-      local.internalKeyboard = {
-        ids = [
-          "k:0001:0001"
-          "k:18d1:5044"
-          "k:18d1:5052"
-          "k:0000:0000"
-          "k:18d1:5050"
-          "k:18d1:504c"
-          "k:18d1:503c"
-          "k:18d1:5030"
-          "k:18d1:503d"
-          "k:18d1:505b"
-          "k:18d1:5057"
-          "k:18d1:502b"
-          "k:18d1:5061"
-        ];
-        settings = {
-          main = {
-            leftcontrol = "layer(meta)";
-            leftmeta = "layer(control)";
-            f1 = "back";
-            f2 = "forward";
-            f3 = "refresh";
-            f4 = "f11";
-            f5 = "scale";
-            f6 = "brightnessdown";
-            f7 = "brightnessup";
-            f8 = "mute";
-            f9 = "volumedown";
-            f10 = "volumeup";
-            back = "back";
-            forward = "forward";
-            refresh = "refresh";
-            zoom = "f11";
-            scale = "scale";
-            brightnessdown = "brightnessdown";
-            brightnessup = "brightnessup";
-            mute = "mute";
-            volumedown = "volumedown";
-            volumeup = "volumeup";
-            sleep = "coffee";
-          };
-          meta = {
-            f1 = "f1";
-            f2 = "f2";
-            f3 = "f3";
-            f4 = "f4";
-            f5 = "f5";
-            f6 = "f6";
-            f7 = "f7";
-            f8 = "f8";
-            f9 = "f9";
-            f10 = "f10";
-            back = "f1";
-            forward = "f2";
-            refresh = "f3";
-            zoom = "f4";
-            scale = "f5";
-            brightnessdown = "f6";
-            brightnessup = "f7";
-            mute = "f8";
-            volumedown = "f9";
-            volumeup = "f10";
-            sleep = "f12";
-          };
-          alt = {
-            backspace = "delete";
-            brightnessdown = "kbdillumdown";
-            brightnessup = "kbdillumup";
-            f6 = "kbdillumdown";
-            f7 = "kbdillumup";
-          };
-          control = {
-            f5 = "print";
-            scale = "print";
-          };
-          controlalt = {
-            backspace = "C-A-delete";
-          };
-        };
+  lib,
+  ...
+}:
+{
+  imports = [ ./hardware.nix ];
+
+  networking.hostName = "nixos-spin713";
+  system.stateVersion = "25.05";
+
+  users.users.pomu = {
+    isNormalUser = true;
+    description = "pomu";
+  };
+
+  home-manager.users.pomu.home.stateVersion = lib.mkDefault "25.05";
+
+  # 内蔵キーボードのデバイス ID と、外付けとは別の配列（props/hardware/internal_keyboard.nixos.nix）。
+  local.internalKeyboard = {
+    ids = [
+      "k:0001:0001"
+      "k:18d1:5044"
+      "k:18d1:5052"
+      "k:0000:0000"
+      "k:18d1:5050"
+      "k:18d1:504c"
+      "k:18d1:503c"
+      "k:18d1:5030"
+      "k:18d1:503d"
+      "k:18d1:505b"
+      "k:18d1:5057"
+      "k:18d1:502b"
+      "k:18d1:5061"
+    ];
+    settings = {
+      main = {
+        leftcontrol = "layer(meta)";
+        leftmeta = "layer(control)";
+        f1 = "back";
+        f2 = "forward";
+        f3 = "refresh";
+        f4 = "f11";
+        f5 = "scale";
+        f6 = "brightnessdown";
+        f7 = "brightnessup";
+        f8 = "mute";
+        f9 = "volumedown";
+        f10 = "volumeup";
+        back = "back";
+        forward = "forward";
+        refresh = "refresh";
+        zoom = "f11";
+        scale = "scale";
+        brightnessdown = "brightnessdown";
+        brightnessup = "brightnessup";
+        mute = "mute";
+        volumedown = "volumedown";
+        volumeup = "volumeup";
+        sleep = "coffee";
       };
-      # 持ち主の個人リポジトリを pomu のホームに clone する（props/personal/personal_files.home.nix）。
-      home-manager.users.pomu.local.personalFiles.repos = [
-        {
-          url = "git@github.com:khimoo/llm-wikis.git";
-          dest = "sagyo/llm-wikis";
-        }
-      ];
+      meta = {
+        f1 = "f1";
+        f2 = "f2";
+        f3 = "f3";
+        f4 = "f4";
+        f5 = "f5";
+        f6 = "f6";
+        f7 = "f7";
+        f8 = "f8";
+        f9 = "f9";
+        f10 = "f10";
+        back = "f1";
+        forward = "f2";
+        refresh = "f3";
+        zoom = "f4";
+        scale = "f5";
+        brightnessdown = "f6";
+        brightnessup = "f7";
+        mute = "f8";
+        volumedown = "f9";
+        volumeup = "f10";
+        sleep = "f12";
+      };
+      alt = {
+        backspace = "delete";
+        brightnessdown = "kbdillumdown";
+        brightnessup = "kbdillumup";
+        f6 = "kbdillumdown";
+        f7 = "kbdillumup";
+      };
+      control = {
+        f5 = "print";
+        scale = "print";
+      };
+      controlalt = {
+        backspace = "C-A-delete";
+      };
+    };
+  };
+  # 持ち主の個人リポジトリを pomu のホームに clone する（props/personal/personal_files.home.nix）。
+  home-manager.users.pomu.local.personalFiles.repos = [
+    {
+      url = "git@github.com:khimoo/llm-wikis.git";
+      dest = "sagyo/llm-wikis";
     }
   ];
-  hostname = "nixos-spin713";
-  system = "x86_64-linux";
-  kind = "nixos";
-  state_version = "25.05";
-  users = {
-    pomu = { };
-  };
 }

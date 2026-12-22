@@ -93,8 +93,48 @@
   outputs =
     inputs@{ nixpkgs, ... }:
     let
-      configurations = import ./lib/configurations.nix { inherit inputs; };
+      inherit (nixpkgs) lib;
       overlays = import ./overlays/all.nix { inherit inputs; };
+      # 全ホストが同じ源からコンパイルする: props/ の規則、hosts/ の選択と機械の事実、
+      # props/ の外にあるリポジトリのアセット（projects/、暗号化済みファイル、CI スクリプト）。
+      sources = [
+        ./props
+        ./hosts/purposes.dsl
+        ./hosts/facts.dsl
+        ./projects
+        ./secrets
+        ./scripts/ci/flake-deploy.py
+        ./scripts/ci/gcs-object.py
+      ];
+      # ホストが動く system ごとの plan。nixos-oci は auto_upgrade で aarch64-linux 上で自身を
+      # 評価するので、そのコンパイラも native に aarch64-linux で動く。
+      plans = lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+      ] (system: (inputs.purposes.lib.forSystem system).compile { from = sources; });
+      # ホストと、そのホストが動く system。
+      hostSystems = {
+        nixos-desktop = "x86_64-linux";
+        nixos-spin713 = "x86_64-linux";
+        nixos-work-wsl = "x86_64-linux";
+        nixos-oci = "aarch64-linux";
+      };
+      mkHost =
+        name: system:
+        nixpkgs.lib.nixosSystem {
+          specialArgs = { inherit inputs; };
+          modules = [
+            ./hosts/common.nix
+            ./hosts/${name}/default.nix
+            (plans.${system}.nixos name)
+            {
+              nixpkgs = {
+                hostPlatform = system;
+                inherit overlays;
+              };
+            }
+          ];
+        };
     in
     {
       packages.x86_64-linux = {
@@ -104,9 +144,7 @@
         };
       };
 
-      inherit (configurations.configurationsFor null) nixosConfigurations homeConfigurations;
-
-      lib = { inherit (configurations) homeConfiguration configurationsFor; };
+      nixosConfigurations = lib.mapAttrs mkHost hostSystems;
 
       checks = import ./tests { inherit inputs; };
 

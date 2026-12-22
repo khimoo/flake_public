@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from any directory. This never switches a system or a home generation.
 #
-#   check.sh          every host's assertions and package set, every home, every check of this system,
+#   check.sh          every host's assertions and package set, every check of this system,
 #                     the configurations that must stop (tests/rejections.nix), and the whitespace
 #                     of the diff
 #   check.sh --full   also the toplevel of every host and the checks of every system (nix flake check)
@@ -34,7 +34,6 @@ nix_eval .#nixosConfigurations --apply 'hosts: builtins.mapAttrs (name: h:
       throw ("Host " + name + " failed assertions:\n" + builtins.concatStringsSep "\n" failed)
     else h.config.system.path.drvPath
 ) hosts'
-nix_eval .#homeConfigurations --apply 'homes: builtins.mapAttrs (_: h: h.activationPackage.drvPath) homes'
 
 system=$(nix eval --impure --raw --expr builtins.currentSystem)
 names=$(nix eval --raw --no-update-lock-file ".#checks.$system" \

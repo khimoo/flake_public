@@ -1,7 +1,7 @@
 # ホストとユーザープロファイルの境界
 
 使い方: [ユーザー管理](../howtouse/users.md) / [検証](../howtouse/validation.md)
-実装: [factory](../../lib/configurations.nix) / [持ち主の値](../../hosts/owner.nix)
+実装: [flake.nix](../../flake.nix) / [hosts/common.nix](../../hosts/common.nix) / [持ち主の値](../../hosts/owner.nix)
 
 ## 責務
 
@@ -88,7 +88,7 @@ Nix store に配置する内容とテストは分ける。`pkgs.callPackage ./hh
 |---|---|
 | `projects/<名前>/` | 単独で使える自作ソフトウェア（[README の方針](../../README.md#自作ソフトウェアはいつ独立させるか)）。各ディレクトリは `callPackage` で呼べる `default.nix`、使い方の README、そのプログラムだけのテストを持ち、flake_public のほかのファイルを参照しない。個人の値、マシン固有のパス、住人の顔ぶれのような選択、どのホストでどう動かすかは `props/` に置き、パッケージの引数、コマンドの引数、環境変数で渡す |
 | `overlays/` | nixpkgs のパッケージの差し替えと互換性パッチ。パッチを外せる条件を記録する |
-| `lib/` | ホストの宣言の検査と正規化、purposes のコンパイル、ホストとホームの組み立て、アカウントの作成、全 NixOS ホストに必須の設定と検査、ほかの flake に渡す `homeConfiguration`（[configurations.nix](../../lib/configurations.nix)） |
+| `lib/` | 起動順序の検査（[systemd-ordering.nix](../../lib/systemd-ordering.nix)） |
 | `tests/` | 一つの機能に属さない検査と、テストの共通部分。複数ユーザーの分離と不正な設定の拒否（`invariants.nix`、`rejections.nix` と架空のホスト `hosts/`）、文書・コマンド・プロジェクト・複数のプロジェクトの組み合わせ（GPU Queue と PLaMo Translate の翻訳など）・overlay のパッチ（`repository.nix`） |
 | `scripts/` | リポジトリを扱うコマンド（`check.sh`、文書の検査）と、CI とキャッシュ配布（`scripts/ci/`） |
 | `devShells/` | flake の開発環境 |

@@ -60,4 +60,4 @@ plan = (inputs.purposes.lib.forSystem system).compile {
 
 - `nixos.<option>(m)` はマシン `m` の NixOS option、`account.<option>(m, u)` は `users.users.<u>.<option>`、`home.<option>(m, u)` は `home-manager.users.<u>.<option>` に対応します。
 - `facts` を使うと、Nix 側で持っている値を DSL の事実として渡せます。
-- `home.*` を使うには、Home Manager の NixOS モジュールも `modules` に加えます。このリポジトリでの使い方は [configurations.nix](../../lib/configurations.nix) にあります。
+- `home.*` を使うには、Home Manager の NixOS モジュールも `modules` に加えます。このリポジトリでの使い方は [hosts/common.nix](../../hosts/common.nix) にあります。

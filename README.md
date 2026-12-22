@@ -152,7 +152,7 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
    }
    ```
 
-`modules` には `hardware.nix` だけを挙げます（会社 PC は `isolation.nix` も）。ホスト名、アカウント、flake の有効化は [lib/configurations.nix](lib/configurations.nix) が全 NixOS ホストに入れます。時刻帯と言語、Nix store の手入れ、管理者の権限は自動では入らないので、上の例のように選びます（[共通の規則](docs/howtouse/purpose-config.md#運用と権限の規則)）。個人用 PC では、`network_manager` の代わりに `personal_pc(my-new-host)` を選ぶと音声や印刷などシステム側の土台が入り、ホームに入るデスクトップや日本語入力の設定はユーザー向けに選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
+`modules` には `hardware.nix` だけを挙げます（会社 PC は `isolation.nix` も）。ホスト名とアカウントは [hosts/](hosts/) の各ホストのファイルにあり、flake の有効化と Home Manager の統合は [hosts/common.nix](hosts/common.nix) が全 NixOS ホストに入れます。時刻帯と言語、Nix store の手入れ、管理者の権限は自動では入らないので、上の例のように選びます（[共通の規則](docs/howtouse/purpose-config.md#運用と権限の規則)）。個人用 PC では、`network_manager` の代わりに `personal_pc(my-new-host)` を選ぶと音声や印刷などシステム側の土台が入り、ホームに入るデスクトップや日本語入力の設定はユーザー向けに選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
 Home Manager だけで管理するホストは `kind = "home"` にします。ユーザーは一人だけ書き、`modules` は Home Manager のモジュールになります。`home-manager switch --flake .#<構成名>` で適用します。`nixos.*` や `account.*` の要求が含まれると [purposes](docs/architecture/purpose-config.md#ホームだけの構成) が評価を止めます。
 

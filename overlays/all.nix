@@ -1,5 +1,5 @@
-# Packages every consumer evaluates the same way: flake.nix (devShells), the host factory
-# (lib/configurations.nix) and the test fixtures (tests/). One list keeps a package identical
+# Packages every consumer evaluates the same way: flake.nix (nixosConfigurations and devShells)
+# and the test fixtures (tests/). One list keeps a package identical
 # wherever it is built.
 { inputs }:
 import ./default.nix
