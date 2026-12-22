@@ -14,7 +14,7 @@
   '';
 
   aiboard = pkgs.callPackage ../projects/aiboard {
-    inherit (inputs.llm-agents.packages.x86_64-linux) hermes-agent;
+    hermes-agent = inputs.hermes-agent.packages.x86_64-linux.default;
   };
 
   flake-deploy = python "flake-deploy" ../scripts/ci/tests/flake-deploy.py {

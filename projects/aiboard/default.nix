@@ -9,8 +9,8 @@
 let
   python = python3.withPackages (ps: [ ps.pyyaml ]);
   # Hermes 自身の Python とモジュールを使い、CLI ラッパーの生成形式には依存しない。
-  hermesRuntime = hermes-agent.withPythonPackages (_: [ ]);
-  hermesModules = "${hermesRuntime.unwrapped}/${hermesRuntime.pythonEnv.sitePackages}";
+  # upstream flake の hermes-agent は、モジュール入りの venv を passthru.hermesVenv で公開する。
+  hermesVenv = hermes-agent.hermesVenv;
 in
 stdenvNoCC.mkDerivation {
   pname = "aiboard";
@@ -35,8 +35,7 @@ stdenvNoCC.mkDerivation {
     cp ${agents} "$out/lib/aiboard/agents.json"
     cp -r static "$out/lib/aiboard/"
     ln -s "$out/lib/aiboard/agents.json" "$out/share/aiboard/agents.json"
-    makeWrapper ${hermesRuntime.pythonEnv}/bin/python3 "$out/bin/aiboard-hermes-rpc" \
-      --set PYTHONPATH ${lib.escapeShellArg hermesModules} \
+    makeWrapper ${hermesVenv}/bin/python3 "$out/bin/aiboard-hermes-rpc" \
       --add-flags "$out/lib/aiboard/gateway_rpc.py"
     makeWrapper ${python}/bin/python3 "$out/bin/aiboard" \
       --add-flags "$out/lib/aiboard/aiboard.py" \

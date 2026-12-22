@@ -44,6 +44,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     llm-agents.url = "github:numtide/llm-agents.nix";
+    # Hermes Agent 本体だけは upstream の main から取る（llm-agents.nix のリリース追従より先に
+    # 新モデル対応を入れるため）。overlays/llm-agents.nix で hermes-agent を差し替える。
+    hermes-agent.url = "github:NousResearch/hermes-agent";
     # T3 Code 上で動かす pstack（poteto の作業手順スキル集）の移植版。revision を固定し、
     # props/agents/t3code.home.nix が ~/.local/share/pstack-t3 にリンクする。
     pstack-t3 = {
