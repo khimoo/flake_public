@@ -47,8 +47,8 @@ nixos-desktop（RX 6600 8 GB、Threadripper 1950X、RAM 47 GiB）での実測目
 
 ### Colab Glimmer 1.5 優先・自動フォールバック（ポート 8082）
 
-1. `colab-glimmer notebook` が表示する [glimmer-1.5-colab.ipynb](../../props/agents/llm-fallback-router/glimmer-1.5-colab.ipynb) を Google Colab にアップロードし、L4（24 GB）または A100（40/80 GB）ランタイムでセル 1〜4 を実行します。
-2. セル 4 末尾に出るコマンドを端末で実行します（T3 Code の再起動は不要です）。
+1. `colab-glimmer notebook` が表示する [glimmer-1.5-colab.ipynb](../../props/agents/llm-fallback-router/glimmer-1.5-colab.ipynb) を Google Colab にアップロードし、L4（24 GB）または A100（40/80 GB）ランタイムで「すべて実行」（セル 1〜2、プリビルド CUDA 版 `llama.cpp` `b13602` を使用・Google Drive 不要）を実行します。
+2. セル 2 末尾に出るコマンドを端末で実行します（T3 Code の再起動は不要です）。
 
 ```sh
 colab-glimmer set 'https://xxxx.trycloudflare.com' 'sk-glimmer-...'
