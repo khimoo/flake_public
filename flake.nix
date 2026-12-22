@@ -94,7 +94,7 @@
     inputs@{ nixpkgs, ... }:
     let
       configurations = import ./lib/configurations.nix { inherit inputs; };
-      inherit (configurations) overlays;
+      overlays = import ./overlays/all.nix { inherit inputs; };
     in
     {
       packages.x86_64-linux = {

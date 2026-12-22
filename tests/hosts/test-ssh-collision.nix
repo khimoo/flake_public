@@ -1,19 +1,13 @@
+{ ... }:
 {
-  from = [
-    ../../props
-    ./test-ssh-collision.dsl
-  ];
-  system = "x86_64-linux";
-  state_version = "25.11";
-  hostname = "test-ssh-collision";
-  users = {
-    test-ssh-collision = {
-      ssh_keys = [
-        {
-          secret = "git_ssh_key";
-          name = "id_github";
-        }
-      ];
-    };
+  users.users.test-ssh-collision = {
+    isNormalUser = true;
   };
+  # The key name collides with the owner's LAN key: secrets stops this.
+  home-manager.users.test-ssh-collision.local.personalFiles.sshKeys = [
+    {
+      secret = "git_ssh_key";
+      name = "id_github";
+    }
+  ];
 }

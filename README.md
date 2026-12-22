@@ -91,8 +91,8 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 | [lib/](lib/) | purposes のコンパイル、ホストとホームの組み立て、アカウントの作成、ほかの flake から使う `homeConfiguration` |
 | [projects/](projects/) | 単独で使える自作ソフトウェア。プロジェクトごとのディレクトリに実装、使い方、テストを置く |
 | [overlays/](overlays/) | nixpkgs のパッケージの差し替えと互換性パッチ |
-| [tests/](tests/) | 一つの機能に属さない検査（ユーザーの分離、DSL とモジュールの境界、文書、プロジェクトの組み合わせ）と、テストの共通部分 |
-| [scripts/](scripts/) | リポジトリを扱うコマンド（検証、`purposes`）と CI |
+| [tests/](tests/) | 一つの機能に属さない検査（ユーザーの分離、不正な設定の拒否、文書、プロジェクトの組み合わせ）と、テストの共通部分 |
+| [scripts/](scripts/) | リポジトリを扱うコマンド（検証）と CI |
 
 [使い方](docs/howtouse/README.md) · [設計判断](docs/architecture/README.md) · [構成の境界](docs/architecture/configuration.md) · [AI作業規約](AGENTS.md)
 

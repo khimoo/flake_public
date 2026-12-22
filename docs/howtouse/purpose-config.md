@@ -106,26 +106,16 @@ in
 
 [Kitty の実装](../../props/gui/kitty.home.nix) のように、通常のモジュール引数を使います。補助ファイルは入口から相対パスで読みます。`props/` の中のファイルなら、DSL に列挙する必要はありません。`props/` の外のファイルは、[`from` に含まれるもの](../architecture/purpose-config.md#from-が読む範囲)だけを読めます。手書きの設定が別の機能を必要とする場合、その規則を右辺に加えます。`config` から値を読んでも、その機能は選択されません。
 
-## 変更の影響範囲を確認する
+## 利用目的の根拠を調べる
+
+このリポジトリは調査用の CLI を持たない。上流の purposes フレークがする CLI が、DSL を読んで根拠グラフの JSON レポートを出す。
 
 ```sh
-scripts/purposes.sh why nixos-desktop 'personal_pc("nixos-desktop")'
-scripts/purposes.sh why nixos-desktop pomu 'kitty("nixos-desktop", "pomu")'
-scripts/purposes.sh explain nixos-desktop 'kitty("nixos-desktop", "pomu")'
-scripts/purposes.sh affected props/gui/kitty.home.nix
+nix run github:khimoo/purposes#default -- --props props --props hosts
+nix run github:khimoo/purposes#default -- --props props --props hosts --candidate 'kitty("nixos-desktop", "pomu")'
 ```
 
-`why` は、ユーザー名を省略するとホスト自身の選択を、指定するとそのユーザーの選択を調べます。最短経路の一つと、その選択に対応する option を表示します。`explain` は宣言位置、要求する規則、逆向きの参照を表示します。引数のある `unsafe` は、選んだ人ごとに引数の数を表示し、値は表示しません。どのホストからも選ばれない規則は DSL を検索してください。
-
-`affected` はファイル参照から関連する規則とホストを推定します。DSL やホスト宣言の変更、参照元が分からない変更では `ALL` を返します。結果だけでテストを省略しないでください。
-
-## 命題のつながりと option をグラフで見る
-
-```sh
-scripts/purposes.sh graph /tmp/purposes.html
-```
-
-生成したファイルをブラウザで開き、ホストとユーザーを選びます。モジュールの定義とマージ後の設定値を区別してください。HTML にはローカルの構成とファイル内容が入るため、公開しないでください。
+`--props PATH` は 1 つのファイルまたはディレクトリ配下の全 .dsl を読む。`--candidate CALL` は選べずに呼びを分析に加える。レポートは select ブロックの選び（`roots`）、プロジェクト全体で根拠づいた呼び（`closure`）、矛盾（`conflicts`）を含む。調査だけでテストを省略しないでください。どのホストからも選ばれない規則は DSL を検索してください。
 
 ## テストと検証
 

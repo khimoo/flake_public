@@ -19,7 +19,7 @@ Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-de
 
 ## 一時的な検証と恒久テスト
 
-変更の確認は、既定で一時的な検証として行います。恒久テストは、リポジトリに置いて繰り返し実行するテストです（flake の check、[scripts/purposes-cli](../../scripts/purposes-cli/) のテスト、[props/editor/neovim/tests/parser-merge.lua](../../props/editor/neovim/tests/parser-merge.lua) など）。恒久テストは [恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。恒久テストを足さない変更でも、前節の表で選んだ確認はすべて行います。
+変更の確認は、既定で一時的な検証として行います。恒久テストは、リポジトリに置いて繰り返し実行するテストです（flake の check、[props/editor/neovim/tests/parser-merge.lua](../../props/editor/neovim/tests/parser-merge.lua) など）。恒久テストは [恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。恒久テストを足さない変更でも、前節の表で選んだ確認はすべて行います。
 
 ### 一時的な検証
 
@@ -47,7 +47,6 @@ Nix の評価・ビルドと `scripts/check.sh` は `gce-ts` または `nixos-de
 
 次の例は条件を満たします。
 
-- `adapter-wiring` は、同じ目的を選んだ二人に共通のシステム設定が一度だけ入り、ホームの要求はその人にだけ入ることを確かめます。
 - `unsafe` のファイルが持つ実行時の動作と副作用：`activation` は、clone に失敗した後に再実行でき、既存の checkout を変えないことを確かめます。
 - ほかの要件から独立した不変条件：ユーザーの分離です。`tests/rejections.nix` は、取り込み先が別のユーザーの home を指す構成を止めることを確かめます。
 
@@ -90,10 +89,9 @@ bash scripts/check.sh --full   # さらに toplevel と全システムの check 
 引数なしでは、次を順に実行します。変更したファイルから対象を選ぶことはしません。入力が変わっていない check は Nix が前回のビルド結果を使うので、変更に関係する check だけが実際に動きます。
 
 1. 全 NixOS ホストの assertions と `system.path` の drvPath、全 `homeConfigurations` の activation の drvPath を評価します。
-2. 実行中の system の check をすべてビルドします（`--keep-going`）。文書検証（`docs`）と [scripts/purposes-cli](../../scripts/purposes-cli/) の単体テスト（`purposes-cli`）も check に含まれます。
+2. 実行中の system の check をすべてビルドします（`--keep-going`）。文書検証（`docs`）も check に含まれます。
 3. [tests/rejections.nix](../../tests/rejections.nix) の構成を個別に評価し、指定した理由で評価が止まることを確かめます。
-4. `scripts/purposes.sh graph-options` で、purposes CLI が実在の全ホストの plan を読めることを確かめます。CLI が使う [diagnostics.nix](../../scripts/purposes-cli/diagnostics.nix) は、ほかの check では評価しません。
-5. `git diff --check` で差分の空白を検査します。
+4. `git diff --check` で差分の空白を検査します。
 
 `--full` は、さらに `nix flake check --all-systems --no-build` を実行します。各ホストの `system.build.toplevel` と、aarch64-darwin を含む全システムの check を評価します。Darwin のテスト用ホストは独自の利用目的を持つため、先に `darwin-home.drvPath` を評価して DSL のコンパイル結果を用意します。Darwin 用のホームはビルドしません。
 
@@ -101,7 +99,7 @@ bash scripts/check.sh --full   # さらに toplevel と全システムの check 
 
 ```sh
 nix build --no-link .#checks.x86_64-linux.privacy        # 1つの check
-nix build --no-link .#checks.x86_64-linux.adapter-wiring
+nix build --no-link .#checks.x86_64-linux.docs
 nix eval --json .#checks.x86_64-linux --apply builtins.attrNames   # check の一覧
 ```
 
@@ -109,18 +107,17 @@ nix eval --json .#checks.x86_64-linux --apply builtins.attrNames   # check の�
 
 ### check の置き場所
 
-check は、[恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。まず同じ要件を確かめる既存の check を探し、そこに条件を足します。check は [tests/default.nix](../../tests/default.nix) が集めます。一つの機能だけの check は、その機能のディレクトリの `tests/default.nix`（[props/desktop/niri/tests/default.nix](../../props/desktop/niri/tests/default.nix) など）に置き、テストのスクリプトも同じ `tests/` に置きます。tests/default.nix は `props/` の下の `tests/default.nix` をすべて読みます。一つの機能に属さない check は、次の3つのファイルに分けます。2つのファイルが同じ名前の check を定義すると、評価が止まります。
+check は、[恒久テストを残す条件](#恒久テストを残す条件) を満たす要件にだけ追加します。まず同じ要件を確かめる既存の check を探し、そこに条件を足します。check は [tests/default.nix](../../tests/default.nix) が集めます。一つの機能だけの check は、その機能のディレクトリの `tests/default.nix`（[props/desktop/niri/tests/default.nix](../../props/desktop/niri/tests/default.nix) など）に置き、テストのスクリプトも同じ `tests/` に置きます。tests/default.nix は `props/` の下の `tests/default.nix` をすべて読みます。一つの機能に属さない check は、次の2つのファイルに分けます。2つのファイルが同じ名前の check を定義すると、評価が止まります。
 
 | ファイル | 確かめること |
 |---|---|
-| [tests/adapter.nix](../../tests/adapter.nix) | [テスト用構成](../../tests/adapter/) でホストと各ユーザーへの振り分けを検証します（`adapter-wiring`）。本人の flake のホームが、NixOS 側がすでに同じホームを管理しているときに何も書かずに止まることを、生成した activation の実行で検証します（`standalone-home`）。 |
 | [tests/invariants.nix](../../tests/invariants.nix) | 利用目的の選び方によらない要件。ユーザーの分離と、会社 PC・クラウドの VM・画面共有へ私的なデータを出さないこと（`privacy`）、起動とファイルの安全（`boot-safety`、`home-safety`）、2つの生成ファイルの一致（`config-consistency`）。 |
-| [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`purposes-cli`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）、overlay のパッチ（`smart-splits-kitty`）。 |
+| [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）、overlay のパッチ（`smart-splits-kitty`）。 |
 
 要件の条件は、`holds` に「要件の説明 = 真偽値」の attrset として渡します。偽になった要件の説明が、ビルドの失敗として表示されます。生成を止める構成は `tests/rejections.nix` で確かめます。
 
 - 実在のホストで成り立つ要件は、flake の `nixosConfigurations` を読みます。機能を選んだ実在のホスト・ユーザーをすべて確かめ、ホスト名で対象を決めません。
-- 複数のユーザーの違いが要る要件（ユーザーの分離）と、生成を止める構成は、架空のホスト `tests/hosts/<名前>.nix`（実在のホストと同じ形の attribute set を書いたファイル）を使います。架空のホストは、持ち主の値として [tests/owner.nix](../../tests/owner.nix) を読みます。持ち主の値を差し替えて生成が止まることを確かめるときは、`tests/configurations.nix` の `owner` に attrset を渡します。
+- 複数のユーザーの違いが要る要件（ユーザーの分離）と、生成を止める構成は、架空のホスト `tests/hosts/<名前>.dsl`（利用目的の選び）と `tests/hosts/<名前>.nix`（アカウントと機能の入力）を使います。架空のホストは、持ち主の値として [tests/owner.nix](../../tests/owner.nix) を読みます。持ち主の値を差し替えて生成が止まることを確かめるときは、[tests/configurations.nix](../../tests/configurations.nix) を `owner` に差し替えた attrset を渡して読みます。
 - `nixos-desktop` などのホスト名を、check の対象を選ぶために書きません。
 
 ### 評価の範囲

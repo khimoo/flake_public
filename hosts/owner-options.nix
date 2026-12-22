@@ -1,5 +1,5 @@
 # 持ち主の値（hosts/owner.nix）を、選ばれたモジュールが読める option として宣言する。
-# adapter がホストごとに値をセットするため、default は option 単体でも成り立つ shared の値になる。
+# 構成がホストごとに値をセットするため、default は option 単体でも成り立つ shared の値になる。
 { lib, ... }:
 {
   options.local.owner = lib.mkOption {

@@ -1,23 +1,17 @@
+{ ... }:
 {
-  from = [
-    ../../props
-    ./test-ssh-duplicate.dsl
-  ];
-  system = "x86_64-linux";
-  state_version = "25.11";
-  hostname = "test-ssh-duplicate";
-  users = {
-    test-ssh-duplicate = {
-      ssh_keys = [
-        {
-          secret = "a";
-          name = "id_test";
-        }
-        {
-          secret = "b";
-          name = "id_test";
-        }
-      ];
-    };
+  users.users.test-ssh-duplicate = {
+    isNormalUser = true;
   };
+  # Two keys with the same filename: personal_files stops this.
+  home-manager.users.test-ssh-duplicate.local.personalFiles.sshKeys = [
+    {
+      secret = "a";
+      name = "id_test";
+    }
+    {
+      secret = "b";
+      name = "id_test";
+    }
+  ];
 }

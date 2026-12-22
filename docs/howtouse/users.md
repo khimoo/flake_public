@@ -79,7 +79,7 @@ home-manager.users.alice.programs.git.settings.user = {
 ```
 
 ### LAN内 SSH共有鍵の配置
-宅内ホスト間の SSH 接続に使用する共有鍵（`~/.ssh/id_lan`）は、他ホストへ SSH 接続を行う規則（`use_xsaved`、`remote_build`、`ssh_route` など）が有効な場合、`lan_ssh_key` を通じてホームディレクトリに配置されます。どの規則が鍵を要求しているかは、`scripts/purposes.sh explain <ホスト> 'lan_ssh_key("<ホスト>", "<ユーザー>")'` で確認してください（詳細は [利用目的ごとの設定](purpose-config.md#変更の影響範囲を確認する) を参照）。
+宅内ホスト間の SSH 接続に使用する共有鍵（`~/.ssh/id_lan`）は、他ホストへ SSH 接続を行う規則（`use_xsaved`、`remote_build`、`ssh_route` など）が有効な場合、`lan_ssh_key` を通じてホームディレクトリに配置されます。鍵を要求する規則は DSL から調べられます。例えば `ssh_route`（[ssh.dsl](../../props/network/ssh.dsl)）と `sshfs_editing`（[sshfs.dsl](../../props/editor/sshfs/sshfs.dsl)）が `lan_ssh_key` を要求します。
 
 ※ 共有鍵を持つユーザーは他のマシンへもログイン可能になるため、割り当てる利用目的には注意してください。なお、`remote_build` を選んだユーザーにも共有鍵が配置されます。
 

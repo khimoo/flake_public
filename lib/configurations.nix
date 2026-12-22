@@ -15,20 +15,7 @@
 let
   inherit (inputs) nixpkgs home-manager;
   inherit (nixpkgs) lib;
-  overlays =
-    import ../overlays
-    ++ [ (import ../overlays/unstable-packages.nix inputs) ]
-    ++ [ (import ../overlays/neovim-tools.nix inputs) ]
-    ++ [ (import ../overlays/zen-browser-mods.nix inputs) ]
-    ++ [ (import ../overlays/llm-agents.nix inputs) ]
-    ++ [ (import ../overlays/claude-history.nix inputs) ]
-    ++ [ (import ../overlays/pstack-t3.nix inputs) ]
-    ++ [ (import ../overlays/claude-code-node.nix) ]
-    ++ [
-      (_final: prev: {
-        memex-vault-skeleton = inputs.memex-nix.packages.${prev.stdenv.hostPlatform.system}.vault-skeleton;
-      })
-    ];
+  overlays = import ../overlays/all.nix { inherit inputs; };
   relative = path: lib.removePrefix "${toString ../.}/" (toString path);
 
   # Each directory of hosts/ with a default.nix declares the host of its name.

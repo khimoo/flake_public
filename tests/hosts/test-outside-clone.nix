@@ -1,22 +1,13 @@
+{ ... }:
 {
-  from = [
-    ../../props
-    ./test-outside-clone.dsl
-  ];
-  system = "x86_64-linux";
-  state_version = "25.11";
-  hostname = "test-outside-clone";
-  modules = [
+  users.users.test = {
+    isNormalUser = true;
+  };
+  # A clone destination above the home: personal_files stops this.
+  home-manager.users.test.local.personalFiles.repos = [
     {
-      home-manager.users.test.local.personalFiles.repos = [
-        {
-          url = "one";
-          dest = "../another-user/repo";
-        }
-      ];
+      url = "one";
+      dest = "../another-user/repo";
     }
   ];
-  users = {
-    test = { };
-  };
 }

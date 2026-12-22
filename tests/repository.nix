@@ -3,7 +3,6 @@
 {
   pkgs,
   inputs,
-  fixtures,
   python,
   ...
 }:
@@ -11,11 +10,6 @@
   # The repository's documents: links, anchors and indexes.
   docs = pkgs.runCommand "docs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
     python ${../scripts/check-docs.py} ${../.}
-    touch "$out"
-  '';
-
-  purposes-cli = pkgs.runCommand "purposes-cli" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-    PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s ${../scripts/purposes-cli} -p 'test_*.py'
     touch "$out"
   '';
 
@@ -56,7 +50,7 @@
       '';
       overlaid = import inputs.nixpkgs {
         system = "x86_64-linux";
-        inherit (fixtures) overlays;
+        overlays = import ../overlays/all.nix { inherit inputs; };
       };
     in
     python "smart-splits-kitty" ./smart-splits-kitty.py {

@@ -1,5 +1,4 @@
 # The flake's checks. Each check guards one lasting requirement (docs/howtouse/validation.md#恒久テストを残す条件):
-#   adapter.nix                 the local adapter: how plans become modules
 #   invariants.nix              requirements of the real hosts and of the multi-user fixture that hold for any purposes
 #   repository.nix              checks that belong to no feature: documents, repository commands, projects, overlays
 #   props/**/tests/default.nix  the checks of the features beside them: their scripts, packages and generated files
@@ -8,14 +7,10 @@ let
   inherit (inputs.nixpkgs) lib;
   pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
   owner = import ./owner.nix;
-  inherit (import ./configurations.nix { inherit inputs; }) fixtures adapter;
+  inherit (import ./configurations.nix { inherit inputs owner; }) mkFixtureSystem mkDarwinHome;
 
   # The multi-user fixture host.
-  usersHost =
-    (fixtures.mkSystem {
-      hostname = "test-agents-users";
-      modules = [ ./fixtures/new-host.nix ];
-    }).config;
+  usersHost = (mkFixtureSystem "test-agents-users").config;
 
   # A check that fails with the name of every requirement whose condition is false.
   holds =
@@ -76,9 +71,6 @@ let
       pkgs
       inputs
       owner
-      fixtures
-      adapter
-      usersHost
       holds
       real
       hosts
@@ -106,12 +98,8 @@ let
     package =
       user: name:
       lib.findFirst (p: (p.name or "") == name) (throw "${name} is not installed") user.home.packages;
-    # The single home of tests/hosts/test-agents.nix, and the users of the multi-user fixture host.
-    agentsHome =
-      (fixtures.mkSystem {
-        hostname = "test-agents";
-        modules = [ ./fixtures/new-host.nix ];
-      }).config.home-manager.users.test;
+    # The single home of tests/hosts/test-agents.dsl, and the users of the multi-user fixture host.
+    agentsHome = (mkFixtureSystem "test-agents").config.home-manager.users.test;
     fixtureUsers = usersHost.home-manager.users;
   };
 
@@ -148,7 +136,6 @@ in
   x86_64-linux = merge (
     map (file: import file args) (
       [
-        ./adapter.nix
         ./invariants.nix
         ./repository.nix
       ]
@@ -156,11 +143,7 @@ in
     )
   );
 
-  # The shared CLI purposes of tests/hosts/test-darwin.nix evaluate as an aarch64-darwin home, for the
-  # Mac host that is not declared yet (docs/architecture/purpose-config.md). Linux builders only evaluate it.
-  aarch64-darwin.darwin-home =
-    (fixtures.mkHome {
-      name = "test-darwin";
-      executionSystem = "x86_64-linux";
-    }).activationPackage;
+  # The purposes of tests/hosts/test-darwin.dsl evaluate as an aarch64-darwin home, for the Mac host
+  # that is not declared yet (docs/architecture/purpose-config.md). Linux builders only evaluate it.
+  aarch64-darwin.darwin-home = mkDarwinHome.activationPackage;
 }

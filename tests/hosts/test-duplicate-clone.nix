@@ -1,26 +1,17 @@
+{ ... }:
 {
-  from = [
-    ../../props
-    ./test-duplicate-clone.dsl
-  ];
-  system = "x86_64-linux";
-  state_version = "25.11";
-  hostname = "test-duplicate-clone";
-  modules = [
+  users.users.test = {
+    isNormalUser = true;
+  };
+  # Two clones of the same destination: private_repos stops this.
+  home-manager.users.test.local.personalFiles.repos = [
     {
-      home-manager.users.test.local.personalFiles.repos = [
-        {
-          url = "one";
-          dest = "repo";
-        }
-        {
-          url = "two";
-          dest = "repo";
-        }
-      ];
+      url = "one";
+      dest = "repo";
+    }
+    {
+      url = "two";
+      dest = "repo";
     }
   ];
-  users = {
-    test = { };
-  };
 }

@@ -1,22 +1,13 @@
+{ ... }:
 {
-  from = [
-    ../../props
-    ./test-outside-secret.dsl
-  ];
-  system = "x86_64-linux";
-  state_version = "25.11";
-  hostname = "test-outside-secret";
-  modules = [
+  users.users.test = {
+    isNormalUser = true;
+  };
+  # A secret destination above the home: personal_files stops this.
+  home-manager.users.test.local.personalFiles.secrets = [
     {
-      home-manager.users.test.local.personalFiles.secrets = [
-        {
-          secret = "a";
-          path = "/home/another-user/x";
-        }
-      ];
+      secret = "a";
+      path = "/home/another-user/x";
     }
   ];
-  users = {
-    test = { };
-  };
 }

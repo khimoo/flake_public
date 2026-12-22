@@ -1,12 +1,7 @@
+# The standalone home of this fixture (mkDarwinHome in tests/configurations.nix) has no account to
+# derive the user from, so it names the user and its home itself.
 {
-  from = [
-    ../../props
-    ./test-darwin.dsl
-  ];
-  system = "aarch64-darwin";
-  state_version = "25.11";
-  users = {
-    # tests/default.nix の架空のユーザーが使う。
-    test = { };
-  };
+  home.username = "test";
+  home.homeDirectory = "/Users/test";
+  home.stateVersion = "25.11";
 }

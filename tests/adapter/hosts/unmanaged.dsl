@@ -1,3 +1,0 @@
-select {
-  mine(unmanaged, carol)
-}

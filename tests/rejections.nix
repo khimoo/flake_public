@@ -9,87 +9,48 @@
 let
   inherit ((builtins.getFlake (toString ../.))) inputs;
   owner = import ./owner.nix;
-  inherit (import ./configurations.nix { inherit inputs; }) fixtures adapter;
+  configurations = import ./configurations.nix { inherit inputs owner; };
+  # The toplevel of a fixture pulls in its whole configuration, so a feature's throw surfaces here.
   system =
     configurations: host:
-    (configurations.mkSystem {
-      hostname = host;
-      modules = [ ./fixtures/new-host.nix ];
-    }).config.system.build.toplevel.drvPath;
-  assertions =
-    configurations: host:
-    builtins.deepSeq
-      (configurations.mkSystem {
-        hostname = host;
-        modules = [ ./fixtures/new-host.nix ];
-      }).config.assertions
-      "";
-  standaloneSystemSelect =
-    /.
-    + builtins.unsafeDiscardStringContext (
-      builtins.toFile "standalone-system.dsl" ''
-        select {
-          shared(local)
-        }
-      ''
-    );
+    (configurations.mkFixtureSystem host).config.system.build.toplevel.drvPath;
   cases = {
-    # The adapter stops a plan it cannot place.
-    home-rule-for-a-user-without-home-manager = {
-      value = assertions adapter "unmanaged";
-      message = "user carol: home_manager = false, but selected rules configure a home";
-    };
-    two-users-in-a-standalone-home = {
-      value = (adapter.mkHome { name = "pair"; }).activationPackage.drvPath;
-      message = "host pair: a standalone home has exactly one user";
-    };
-    nixos-requirement-in-a-standalone-home = {
-      value =
-        (adapter.homeConfiguration {
-          system = "x86_64-linux";
-          user.name = "carol";
-          props = [ ./adapter/props ];
-          from = standaloneSystemSelect;
-          modules = [ { home.stateVersion = "25.11"; } ];
-        }).activationPackage.drvPath;
-      message = "has requirements outside home-manager.users.carol";
-    };
     # Features stop a configuration that would overwrite files, write into another user's home or
     # configure a service that cannot work, instead of generating it.
     duplicate-clone-destination = {
-      value = system fixtures "test-duplicate-clone";
+      value = system configurations "test-duplicate-clone";
       message = "private_repos: duplicate clone destination";
     };
     clone-outside-home = {
-      value = system fixtures "test-outside-clone";
+      value = system configurations "test-outside-clone";
       message = "personal_files: destinations must live below";
     };
     duplicate-secret-destination = {
-      value = system fixtures "test-duplicate-secret";
+      value = system configurations "test-duplicate-secret";
       message = "personal_files: duplicate secret destination";
     };
     secret-outside-home = {
-      value = system fixtures "test-outside-secret";
+      value = system configurations "test-outside-secret";
       message = "personal_files: destinations must live below";
     };
     duplicate-ssh-key-name = {
-      value = system fixtures "test-ssh-duplicate";
+      value = system configurations "test-ssh-duplicate";
       message = "personal_files: duplicate SSH key filename";
     };
     ssh-key-name-collision = {
-      value = system fixtures "test-ssh-collision";
+      value = system configurations "test-ssh-collision";
       message = "secrets: duplicate SSH key filename";
     };
     quaderno-archive-in-another-home = {
-      value = system fixtures "test-quaderno-other-home";
+      value = system configurations "test-quaderno-other-home";
       message = "quaderno: archive points to another user's home";
     };
     remote-build-to-itself = {
-      value = system fixtures "test-remote-build-self";
+      value = system configurations "test-remote-build-self";
       message = "remote_build: this host is the home server";
     };
     two-xsaved-servers-on-a-host = {
-      value = system fixtures "test-xsaved-two-users";
+      value = system configurations "test-xsaved-two-users";
       message = "conflicting requirements for local.xsaved.owner";
     };
     agent-config-outside-home = {
@@ -100,7 +61,7 @@ let
             owner = owner // {
               agent_config_root = "../another-user/config";
             };
-          }).fixtures
+          })
           "test-agents";
       message = "agent_links: mutable checkouts must belong";
     };

@@ -1,26 +1,17 @@
+{ ... }:
 {
-  from = [
-    ../../props
-    ./test-duplicate-secret.dsl
-  ];
-  system = "x86_64-linux";
-  state_version = "25.11";
-  hostname = "test-duplicate-secret";
-  modules = [
+  users.users.test = {
+    isNormalUser = true;
+  };
+  # Two secrets at the same destination: personal_files stops this.
+  home-manager.users.test.local.personalFiles.secrets = [
     {
-      home-manager.users.test.local.personalFiles.secrets = [
-        {
-          secret = "a";
-          path = ".config/x";
-        }
-        {
-          secret = "b";
-          path = ".config/x";
-        }
-      ];
+      secret = "a";
+      path = ".config/x";
+    }
+    {
+      secret = "b";
+      path = ".config/x";
     }
   ];
-  users = {
-    test = { };
-  };
 }

@@ -1,7 +1,7 @@
 # Tailscale（LAN 外からのデスクトップ利用）
 
 自宅 LAN の外から tailnet 経由でデスクトップに SSH 接続したり、ビルド処理をデスクトップに委任したりするための設定です。
-`tailscaled` は、[tailnet.dsl](../../props/network/tailnet.dsl) の `tailscale(m)` を要求する利用目的を選んだホストで有効になります。無効にするには、[personal_pc](../../props/system/base.dsl) の右辺から `tailscale` を外し、`tailscale` を要求する利用目的（`remote_build`、`ssh_route`、自分用サーバのクライアントなど）も [hosts/purposes.dsl](../../hosts/purposes.dsl) から外します。残っている要求は `scripts/purposes.sh explain <ホスト> 'tailscale("<ホスト>")'` の `required by` で調べます。
+`tailscaled` は、[tailnet.dsl](../../props/network/tailnet.dsl) の `tailscale(m)` を要求する利用目的を選んだホストで有効になります。無効にするには、[personal_pc](../../props/system/base.dsl) の右辺から `tailscale` を外し、`tailscale` を要求する利用目的（`remote_build`、`ssh_route`、自分用サーバのクライアントなど）も [hosts/purposes.dsl](../../hosts/purposes.dsl) から外します。残っている要求は、DSL から `tailscale` を検索して調べます。
 
 設計ドキュメント: [Tailscale の設計](../architecture/tailscale.md)
 
