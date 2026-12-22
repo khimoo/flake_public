@@ -14,6 +14,8 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 - pstack-t3 の全スキル（[pstack-t3-catalog.nix](../../props/agents/pstack-t3-catalog.nix)）。スキルごとのリンクを、Claude Code 用は `~/.local/share/agent-skills/claude/<名前>`（`~/.claude/skills` の向け先、[スキルの置き場](./agent-config.md#スキルの置き場)）に、Codex 用は `~/.codex/skills/<名前>` に張る
 - `~/.local/share/pstack-t3`：flake の入力 `pstack-t3` へのリンク
 - `~/.config/pstack-t3` → 設定 repo の `pstack-t3/`：`$setup-pstack` が書く役割ごとのモデルの表（`roles.json`）を全ホストで共有する
+- `~/.config/opencode/opencode.json`：ローカル PolyStrata（`8080`）とフォールバックルーター（`8082`）の OpenCode プロバイダ定義
+- `llm-fallback-router.service`（`127.0.0.1:8082`）と `colab-glimmer` CLI（[ローカル LLM](./local-llm.md)）
 
 リポジトリごとの準備は要らない。pstack-t3 の `install.py` は使わない。
 

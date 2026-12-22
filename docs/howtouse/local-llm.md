@@ -91,64 +91,12 @@ model:
 
 ## OpenCode と T3 Code から使う
 
-`~/.config/opencode/opencode.json`（OpenCode 2 書式）にローカル PolyStrata（`8080`）とフォールバックルーター（`8082`）を登録します。
+[t3code.home.nix](../../props/agents/t3code.home.nix) が `~/.config/opencode/opencode.json`（OpenCode 2 書式）を宣言的に配置し、以下の 2 つのプロバイダと `agents.title`（`polystrata/qwen4-35b-a3b-gsq-rco-iq3_xxs#low`）を登録します。
 
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "providers": {
-    "polystrata": {
-      "name": "PolyStrata (local)",
-      "package": "@ai-sdk/openai-compatible",
-      "settings": {
-        "baseURL": "http://127.0.0.1:8080/v1",
-        "timeout": false,
-        "headerTimeout": false,
-        "chunkTimeout": false
-      },
-      "models": {
-        "qwen4-35b-a3b-gsq-rco-iq3_xxs": {
-          "name": "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)",
-          "capabilities": {
-            "tools": true,
-            "input": ["text"],
-            "output": ["text"],
-            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
-          },
-          "limit": { "context": 131072, "output": 32768 }
-        }
-      }
-    },
-    "local-router": {
-      "name": "Colab Glimmer -> Local Qwen4 Router",
-      "package": "@ai-sdk/openai-compatible",
-      "settings": {
-        "baseURL": "http://127.0.0.1:8082/v1",
-        "timeout": false,
-        "headerTimeout": false,
-        "chunkTimeout": false
-      },
-      "models": {
-        "glimmer-or-qwen4": {
-          "name": "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)",
-          "capabilities": {
-            "tools": true,
-            "input": ["text"],
-            "output": ["text"],
-            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
-          },
-          "limit": { "context": 131072, "output": 32768 }
-        }
-      }
-    }
-  },
-  "agents": {
-    "title": { "model": "polystrata/qwen4-35b-a3b-gsq-rco-iq3_xxs#low" }
-  }
-}
-```
+- `polystrata`（`http://127.0.0.1:8080/v1`）: `qwen4-35b-a3b-gsq-rco-iq3_xxs`（ローカル PolyStrata 直接）
+- `local-router`（`http://127.0.0.1:8082/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）
 
-[T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）では、作業者ロールに `opencode/local-router/glimmer-or-qwen4` を割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。
+[T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）では、作業者ロールに `opencode/local-router/glimmer-or-qwen4` を割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。プロバイダ定義を変えた後は `systemctl --user restart t3code` で T3 Code に再読み込みさせます。
 
 ## やめる
 

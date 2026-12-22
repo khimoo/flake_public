@@ -12,6 +12,55 @@ let
     root = config.local.owner.agent_config_root;
     home = config.home.homeDirectory;
   };
+  polystrataPort = 8080;
+  routerPort = 8082;
+  polystrataModel = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
+  routerModel = "glimmer-or-qwen4";
+  openAiCompatSettings = port: {
+    baseURL = "http://127.0.0.1:${toString port}/v1";
+    timeout = false;
+    headerTimeout = false;
+    chunkTimeout = false;
+  };
+  localModelSpec = name: {
+    inherit name;
+    capabilities = {
+      tools = true;
+      input = [ "text" ];
+      output = [ "text" ];
+      reasoning = {
+        supported = true;
+        effort = [
+          "low"
+          "medium"
+          "high"
+          "xhigh"
+        ];
+      };
+    };
+    limit = {
+      context = 131072;
+      output = 32768;
+    };
+  };
+  opencodeConfig = {
+    "$schema" = "https://opencode.ai/config.json";
+    providers = {
+      polystrata = {
+        name = "PolyStrata (local)";
+        package = "@ai-sdk/openai-compatible";
+        settings = openAiCompatSettings polystrataPort;
+        models.${polystrataModel} = localModelSpec "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)";
+      };
+      local-router = {
+        name = "Colab Glimmer -> Local Qwen4 Router";
+        package = "@ai-sdk/openai-compatible";
+        settings = openAiCompatSettings routerPort;
+        models.${routerModel} = localModelSpec "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)";
+      };
+    };
+    agents.title.model = "polystrata/${polystrataModel}#low";
+  };
   colabGlimmer = pkgs.writeShellApplication {
     name = "colab-glimmer";
     runtimeInputs = [
@@ -35,12 +84,21 @@ in
   xdg.configFile.pstack-t3.source = config.lib.file.mkOutOfStoreSymlink (
     agent_links.root + "/pstack-t3"
   );
+  # OpenCode が読むローカルプロバイダ定義（PolyStrata 直接 / Colab 優先フォールバックルーター）。
+  # ポートやモデル ID を llm-fallback-router と 1 箇所で揃えて宣言的に管理する。
+  xdg.configFile."opencode/opencode.json".text = builtins.toJSON opencodeConfig;
   systemd.user.services.llm-fallback-router = {
     Unit = {
       Description = "OpenAI 互換フォールバックルーター（Colab Glimmer 1.5 優先 -> ローカル PolyStrata Qwen4）";
     };
     Service = {
       ExecStart = "${lib.getExe pkgs.python3} ${./llm-fallback-router/router.py}";
+      Environment = [
+        "LLM_ROUTER_PORT=${toString routerPort}"
+        "LOCAL_QWEN4_BASE=http://127.0.0.1:${toString polystrataPort}"
+        "LOCAL_QWEN4_MODEL=${polystrataModel}"
+        "LLM_ROUTER_MODEL_ID=${routerModel}"
+      ];
       Restart = "on-failure";
       RestartSec = 5;
     };
