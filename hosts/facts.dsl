@@ -19,10 +19,6 @@ internal_output(nixos-spin713) = "eDP-1"
 # デスクトップに繋がらないときに黙って手元でビルドさせず、失敗させて人が判断する（remote_build）。
 local_builds(nixos-spin713) = false
 
-# local_llm が GPU に載せる層の数。RX 6600（VRAM 8GB）では 11 層で計算用の作業領域が VRAM からあふれ、
-# プロンプトの処理が 5 分の 1 に落ちた（docs/howtouse/local-llm.md の「GPU に載せる層の数」）。
-local_llm_gpu_layers(nixos-desktop) = 8
-
 mimikopi_data_subvolume(nixos-desktop) = "@mimikopi"
 mimikopi_hsa_override(nixos-desktop) = "10.3.0"
 

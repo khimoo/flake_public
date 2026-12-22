@@ -85,6 +85,10 @@
         touch "$out"
       '';
 
+  llm-fallback-router = python "llm-fallback-router" ./llm-fallback-router.py {
+    env.ROUTER_UNDER_TEST = ../llm-fallback-router/router.py;
+  };
+
   remote-agent-dispatch = python "remote-agent-dispatch" ./remote-agent-dispatch.py {
     tools = [ pkgs.bash ];
     env = {

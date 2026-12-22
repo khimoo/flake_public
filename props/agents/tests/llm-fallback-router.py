@@ -1,0 +1,132 @@
+import importlib.util
+import json
+import os
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("router", os.environ["ROUTER_UNDER_TEST"])
+router = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(router)
+
+
+def start_mock(handler_cls):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+class FallbackRouterTest(unittest.TestCase):
+    def test_primary_colab_used_when_healthy(self):
+        seen = {}
+
+        class ColabMock(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen["auth"] = self.headers.get("Authorization")
+                seen["model"] = body.get("model")
+                out = json.dumps({"ok": True, "backend": "colab"}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+        class QwenMock(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.send_response(500)
+                self.end_headers()
+
+        colab_srv, colab_url = start_mock(ColabMock)
+        qwen_srv, qwen_url = start_mock(QwenMock)
+        with tempfile.TemporaryDirectory() as td:
+            ep = Path(td) / "endpoint.json"
+            ep.write_text(json.dumps({"base_url": colab_url, "api_key": "sk-test", "model": "muse-glimmer-1.5"}))
+            state = router.RouterState(endpoint_file=ep, fallback_base=qwen_url, fallback_model="qwen4-local")
+            r_srv, r_url = start_mock(router.make_handler(state))
+            try:
+                req = urllib.request.Request(
+                    f"{r_url}/v1/chat/completions",
+                    data=json.dumps({"model": "glimmer-or-qwen4", "messages": []}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.headers.get("X-LLM-Backend"), "colab-glimmer")
+                    data = json.loads(resp.read())
+                    self.assertEqual(data["backend"], "colab")
+                self.assertEqual(seen["auth"], "Bearer sk-test")
+                self.assertEqual(seen["model"], "muse-glimmer-1.5")
+            finally:
+                r_srv.shutdown()
+                colab_srv.shutdown()
+                qwen_srv.shutdown()
+
+    def test_falls_back_to_local_qwen4_on_colab_502_and_streams(self):
+        seen = {}
+
+        class BrokenColab(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.send_response(502)
+                self.end_headers()
+                self.wfile.write(b"bad gateway")
+
+        class StreamingQwen(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen["model"] = body.get("model")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                for chunk in (b"data: {\"delta\":\"hi\"}\n\n", b"data: [DONE]\n\n"):
+                    self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
+                    self.wfile.flush()
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+
+        colab_srv, colab_url = start_mock(BrokenColab)
+        qwen_srv, qwen_url = start_mock(StreamingQwen)
+        with tempfile.TemporaryDirectory() as td:
+            ep = Path(td) / "endpoint.json"
+            ep.write_text(json.dumps({"base_url": colab_url, "api_key": "sk-test", "model": "muse-glimmer-1.5"}))
+            state = router.RouterState(endpoint_file=ep, fallback_base=qwen_url, fallback_model="qwen4-local")
+            r_srv, r_url = start_mock(router.make_handler(state))
+            try:
+                req = urllib.request.Request(
+                    f"{r_url}/v1/chat/completions",
+                    data=json.dumps({"model": "glimmer-or-qwen4", "stream": True, "messages": []}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.headers.get("X-LLM-Backend"), "local-qwen4")
+                    body = resp.read().decode()
+                    self.assertIn("data: [DONE]", body)
+                self.assertEqual(seen["model"], "qwen4-local")
+            finally:
+                r_srv.shutdown()
+                colab_srv.shutdown()
+                qwen_srv.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()

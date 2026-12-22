@@ -25,7 +25,7 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 スキルは、プロバイダがセッションを始めるときに読み込まれる。switch の後は新しいスレッドを開く。
 
-同じマシンで動かす Muse Glimmer 1.5 は、OpenCode のプロバイダとして使う（[ローカル LLM](./local-llm.md#opencode-と-t3-code-から使う)）。
+同じマシンで動かす PolyStrata（Qwen4）および Colab Muse Glimmer 1.5 優先のフォールバックルーター（`llm-fallback-router.service` / `colab-glimmer`）は、OpenCode のプロバイダとして使う（[ローカル LLM](./local-llm.md#opencode-と-t3-code-から使う)）。
 
 ## Hermes から使う
 

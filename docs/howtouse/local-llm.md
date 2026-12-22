@@ -1,97 +1,104 @@
-# ローカル LLM（Muse Glimmer 1.5）
+# ローカル LLM（PolyStrata Qwen4 + Colab Glimmer フォールバック）
 
-実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [llama-cpp-glimmer](../../props/agents/llama-cpp-glimmer/default.nix)
+実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [polystrata](../../props/agents/polystrata/default.nix) / [llm-fallback-router](../../props/agents/llm-fallback-router/router.py)
 
-Muse Glimmer 1.5 30B を llama.cpp の `llama-server` で動かし、OpenAI 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `local_llm` を選んだマシンで、システムのサービス `llama-cpp` として常駐します。API は同じマシンからだけ使えます。
+[PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.16` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** を常駐させ、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。
+
+あわせて [t3code](../../props/agents/t3code.home.nix) がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が未設定・停止・枠切れのときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
 
 ## 有効にする
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `local_llm(<ホスト>)` を加え、GPU に載せる層の数を [hosts/facts.dsl](../../hosts/facts.dsl) の事実 `local_llm_gpu_layers(<ホスト>)` に書きます。規則が `unsafe` の引数で値を渡します。値の決め方は[設計](#gpu-に載せる層の数)にあります。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `local_llm(<ホスト>)` を加えて switch します。
 
 ```
 # hosts/purposes.dsl の選択（抜粋）
 local_llm(nixos-desktop)
-
-# hosts/facts.dsl の事実
-local_llm_gpu_layers(nixos-desktop) = 8
 ```
 
-モデルは 3 ファイルで 19GB あります。switch のときに `fetchurl` が Hugging Face から取得します。ダウンロード済みのファイルがあるときは、先に Nix store へ入れると再取得を避けられます。ファイル名を変えずに追加すると、`fetchurl` と同じストアパスになります。
+モデル（`Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS` shard 1: 15.5 GB ＋ `Q8_0` PLE table shard 2: 21.8 GB、計 37.3 GB）は `/nix/store` を圧迫しないよう、サービス起動前の `polystrata-fetch-models` が固定の URL と SHA-256 で `/var/lib/polystrata/models/` へ配置・検証します。
+
+すでにダウンロード済みのファイルが手元にある場合は、switch 前に移しておくと再ダウンロードを避けられます。
 
 ```sh
-nix-store --add-fixed sha256 Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+sudo install -d -m 0750 -o polystrata -g polystrata /var/lib/polystrata/models
+sudo mv /home/pomu/.cache/polystrata-tmp/models/*.gguf /var/lib/polystrata/models/
+sudo chown -R polystrata:polystrata /var/lib/polystrata/models
 ```
-
-追加したファイルは、switch するまでどの世代からも参照されません。週次の GC に消される前に switch してください。
 
 ## API を呼ぶ
 
+### ローカル PolyStrata Qwen4 直接（ポート 8080）
+
 ```sh
 curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
-  "model": "muse-glimmer-1.5",
-  "messages": [{"role": "user", "content": "17×23 は？"}],
-  "reasoning_effort": "low"
+  "model": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+  "messages": [{"role": "user", "content": "17×23 は？"}]
 }' | jq -r '.choices[0].message.content'
 ```
 
-- API キーは不要です。キーを必須にするクライアントには適当な文字列を渡します。
-- `reasoning_effort` は `low`、`medium`、`high`、`xhigh` です。省略すると `xhigh` になり、答えが出るまで長くかかります。
-- 画像入力とツール呼び出しに対応します。
-- ブラウザで開いたページからの要求は拒否します。
-- 要求は 1 件ずつ処理します。同じ書き出しのプロンプトは保存した文脈から復元し、差分だけを処理します。
-
-nixos-desktop（RX 6600 8GB、Threadripper 1950X）での速さの目安です。
+nixos-desktop（RX 6600 8 GB、Threadripper 1950X、RAM 47 GiB）での実測目安です。
 
 | 動作 | 速さ |
 |---|---|
-| 休止後の最初の要求（モデルの読み込み） | 30〜50 秒。ほかの負荷と重なると 2 分半 |
-| プロンプトの処理 | 1,024 トークンごとに約 9 秒（100 トークン/秒前後）。短いプロンプトでも約 9 秒、6 万トークンで約 10 分 |
-| 生成、コードやツール呼び出し | 2.3〜4.2 トークン/秒 |
-| 生成、日本語の文章 | 1.4〜2.7 トークン/秒 |
+| 初回読み込み | 約 32 秒（131,072 コンテキスト、VRAM に約 3,800 experts 常駐） |
+| 初回プロンプト処理（18.6K トークン） | 約 200 トークン/秒 |
+| 2 ターン目以降の KV 再利用 | 数百 ms（差分のみ処理） |
+| 生成（コード・ツール呼び出し） | 35〜54 トークン/秒（97K トークン時でも 42〜49 トークン/秒） |
+
+### Colab Glimmer 1.5 優先・自動フォールバック（ポート 8082）
+
+1. `colab-glimmer notebook` が表示する [glimmer-1.5-colab.ipynb](../../props/agents/llm-fallback-router/glimmer-1.5-colab.ipynb) を Google Colab にアップロードし、L4（24 GB）または A100（40/80 GB）ランタイムでセル 1〜4 を実行します。
+2. セル 4 末尾に出るコマンドを端末で実行します（T3 Code の再起動は不要です）。
+
+```sh
+colab-glimmer set 'https://xxxx.trycloudflare.com' 'sk-glimmer-...'
+colab-glimmer status
+```
+
+3. 使い終わったら Colab のランタイムを切断して CU 消費を止め、必要なら `colab-glimmer clear` を実行します。Colab が停止・応答不能になると、`llm-fallback-router` は 30 秒クールダウン付きで自動的にローカル Qwen4（`127.0.0.1:8080`）へ切り替わります。
 
 ## 動いているか確かめる
 
 ```sh
-systemctl status llama-cpp
-curl -s http://127.0.0.1:8080/v1/models | jq -r '.data[].id'
-journalctl -u llama-cpp -f
+systemctl status polystrata
+journalctl -u polystrata -f
+curl -s http://127.0.0.1:8080/health | jq .
+
+systemctl --user status llm-fallback-router
+colab-glimmer status
 ```
-
-`/v1/models` が `muse-glimmer-1.5` を返せば、サーバーは要求を受け付けています。モデルは最初の要求で読み込まれます。
-
-数千トークンのプロンプトの処理が 20 トークン/秒を下回るときは、計算用の作業領域かモデルが VRAM からあふれています。ほかのプログラムが VRAM を使っているか、`local_llm_gpu_layers` が多すぎます。短いプロンプトは 1,024 トークンに満たなくても約 9 秒かかるので、この目安には使えません。
 
 ## GPU の共用
 
-2 分使わないとモデルを降ろし、VRAM を空けます。そのときの文脈は `/var/cache/llama-cpp` に 4GB まで残り、次の要求で復元されます。この中身は会話の平文です。
-
-`gpu-queue` のジョブ（`xsaved` など）やゲームが同時に GPU を使うと、モデルが VRAM から追い出され、プロンプトの処理が 10 分の 1 まで遅くなります。相手が終わっても自然には戻りません。2 分待って降ろすか、`sudo systemctl restart llama-cpp` で戻します。`gpu-queue` は、このサーバーが GPU を使っていることを知りません。
+`polystrata` は RX 6600 の VRAM の大部分（約 7.8 GB）をエキスパートキャッシュに確保して常駐します。`gpu-queue` のジョブ（`xsaved` の画像処理など）やゲーム、あるいは別 VLM と同時に GPU を使う場合は、一時的に `sudo systemctl stop polystrata` で止めるか、`xsaved-process.timer` / `xsaved-frames.timer` と時間をずらして運用します。
 
 ## Hermes から使う
 
-`~/.hermes/config.yaml` の `model` を次のようにします。`llamacpp` は、Hermes の custom provider の別名です。
+`polystrata` は 8080 番で OpenAI 互換 API（コンテキスト 131,072）を出すため、設定を変えずに以下で接続できます。
+
+```sh
+hermes --provider llamacpp -m qwen4-35b-a3b-gsq-rco-iq3_xxs
+```
+
+常時使う場合は `~/.hermes/config.yaml` に書きます。
 
 ```yaml
 model:
   provider: llamacpp
-  default: muse-glimmer-1.5
+  default: qwen4-35b-a3b-gsq-rco-iq3_xxs
   base_url: http://127.0.0.1:8080/v1
 ```
 
-普段のモデルを変えずに一時的に使うときは、設定を変えずに `hermes --provider llamacpp -m muse-glimmer-1.5` を実行します。Hermes が 8080 番のサーバーを自分で見つけます。
-
-Hermes はコンテクストが 64,000 トークン未満のモデルを拒否します。このサーバーは 131,072 と答えるので、`context_length` を書く必要はありません。
-
 ## OpenCode と T3 Code から使う
 
-`~/.config/opencode/opencode.json` に次を書きます。OpenCode 2 の書式です。OpenCode 1 の `provider` キーは無視されます。
+`~/.config/opencode/opencode.json`（OpenCode 2 書式）にローカル PolyStrata（`8080`）とフォールバックルーター（`8082`）を登録します。
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "providers": {
-    "llamacpp": {
-      "name": "llama.cpp (local)",
+    "polystrata": {
+      "name": "PolyStrata (local)",
       "package": "@ai-sdk/openai-compatible",
       "settings": {
         "baseURL": "http://127.0.0.1:8080/v1",
@@ -100,11 +107,33 @@ Hermes はコンテクストが 64,000 トークン未満のモデルを拒否�
         "chunkTimeout": false
       },
       "models": {
-        "muse-glimmer-1.5": {
-          "name": "Muse Glimmer 1.5 30B (local)",
+        "qwen4-35b-a3b-gsq-rco-iq3_xxs": {
+          "name": "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)",
           "capabilities": {
             "tools": true,
-            "input": ["text", "image"],
+            "input": ["text"],
+            "output": ["text"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
+          },
+          "limit": { "context": 131072, "output": 32768 }
+        }
+      }
+    },
+    "local-router": {
+      "name": "Colab Glimmer -> Local Qwen4 Router",
+      "package": "@ai-sdk/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8082/v1",
+        "timeout": false,
+        "headerTimeout": false,
+        "chunkTimeout": false
+      },
+      "models": {
+        "glimmer-or-qwen4": {
+          "name": "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
             "output": ["text"],
             "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
           },
@@ -114,46 +143,23 @@ Hermes はコンテクストが 64,000 トークン未満のモデルを拒否�
     }
   },
   "agents": {
-    "title": { "model": "llamacpp/muse-glimmer-1.5#low" }
+    "title": { "model": "polystrata/qwen4-35b-a3b-gsq-rco-iq3_xxs#low" }
   }
 }
 ```
 
-`headerTimeout` と `chunkTimeout` の既定値は 5 分です。長いプロンプトの処理はそれを超えるので、`false` にします。
-`agents.title` は、セッションの題名づくりの推論を軽くします。OpenCode は本題より先に題名を作るので、指定しないと最初の返事が約 3 分遅れます。
-
-端末では `opencode -m llamacpp/muse-glimmer-1.5` で起動します。[T3 Code](t3code.md) では、設定の Providers で OpenCode を有効にし、モデルに `llamacpp/muse-glimmer-1.5` を選びます。T3 Code は OpenCode を自分で起動し、上の設定ファイルを読ませます。
+[T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）では、作業者ロールに `opencode/local-router/glimmer-or-qwen4` を割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。
 
 ## やめる
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択から `local_llm(nixos-desktop)` を消し、[hosts/facts.dsl](../../hosts/facts.dsl) の事実 `local_llm_gpu_layers(nixos-desktop)` も外して switch します。モデルは、参照する世代がなくなった後の GC で消えます。会話の保存データは残るので、要らなければ `sudo rm -rf /var/cache/private/llama-cpp` で消します。
-
-## llama.cpp の差し替えを外す
-
-nixpkgs の `llama-cpp` が Muse Glimmer 1.5 を読めるようになったら、[llama-cpp-glimmer](../../props/agents/llama-cpp-glimmer/default.nix) を消し、`local_llm.nixos.nix` の `package` を `../llama-cpp-vulkan` に替えます。外せる条件は、そのファイルの先頭にあります。switch した後、API で画像入力とツール呼び出しを試します。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択から `local_llm(nixos-desktop)` を消して switch します。`/var/lib/polystrata` のモデルファイル（37.3 GB）は自動では消えないので、不要なら `sudo rm -rf /var/lib/polystrata` で削除します。
 
 ## 設計
 
-### システムのサービスにする
+### モデル本体を `/var/lib/polystrata` に置く
 
-nixpkgs の `services.llama-cpp` を使い、`DynamicUser` と systemd のサンドボックスの中で動かします。モデルはストアパスとして渡すので、サービスはホームを読みません。
+37.3 GB の GGUF を `fetchurl` で `/nix/store` へ入れると、モデル更新のたびに 74 GB 以上の空き容量が必要になり、ルートディスクを圧迫します。そのためバイナリ・Python 環境・起動スクリプトだけを Nix store で宣言的に固定し、モデル本体は `polystrata-fetch-models` が固定 URL と SHA-256 検証付きで `/var/lib/polystrata/models` に管理します。
 
-GPU を順番に使う仕組みの `gpu-queue` には載せていません。`gpu-queue` が貸し出せるサーバーは一つで、PLaMo の翻訳が使っています。貸し出しは 15 分で止まるので、長いプロンプトの処理（6 万トークンで約 10 分、GPU を取り合うと 20 分以上）が途中で切れます。その代わり、上の[GPU の共用](#gpu-の共用)の制約があります。
+### フォールバックをルーター層で吸収する
 
-### モデルを fetchurl で固定する
-
-モデルの取得元を Hugging Face の revision と sha256 で固定し、ほかのホストでも同じファイルを取得できるようにしています。ユーザーが選んだ方式です。代わりに、初めての switch で 19GB を取得し、モデルを替えた世代を残す間は古いモデルもストアに残ります。
-
-### llama.cpp を差し替える
-
-nixpkgs 26.11（`d33083e`）の `llama-cpp` は b12359 で、Muse Glimmer 1.5 のトークナイザ inkling2 を読めず、このモデルの画像入力にも対応していません。このため上流の `f863e43` を、nixpkgs のパッケージ定義のまま Vulkan を有効にしてビルドします。
-
-### GPU に載せる層の数
-
-モデルは 52 層あり、8GB の VRAM には全部を載せられません。層を増やすほど生成は速くなりますが、プロンプトの処理に使う作業領域（約 740 MiB）が VRAM に入らなくなります。作業領域がメインメモリにあふれると、プロンプトの処理は 93 から 17 トークン/秒に落ち、その後も戻りません。RX 6600 では、8 層なら収まり、11 層ではあふれました。ドラフターの ubatch を 64 に小さくしているのも、この作業領域を VRAM に残すためです。
-
-別の GPU では、`local_llm_gpu_layers` を増やしながら、長いプロンプトの処理の速さを確かめて決めます。ホストごとの値はこの層の数だけです。CPU のスレッド数は、llama.cpp の既定値（物理コアの数）に任せます。
-
-### DFlash-2 のドラフターを使う
-
-ドラフターなしの生成は、15 層を載せても 1.2 トークン/秒前後でした。ドラフターで先の 4 トークンを予測すると、コードで 2.3〜4.2 トークン/秒になります。日本語の文章は予測が当たりにくく、1.4〜2.7 トークン/秒にとどまります。
+`pstack-t3` の `roles.json` の `backups` は usage limit エラー時かつ別プロバイダ間でのみ動作するため、Colab ランタイム切断や同一 OpenCode プロバイダ内での切替には使えません。ローカルの `llm-fallback-router`（`127.0.0.1:8082`）で Colab → ローカル Qwen4 の優先順位と動的 URL 切替を吸収することで、T3 Code を再起動せずに安全に切り替えられます。

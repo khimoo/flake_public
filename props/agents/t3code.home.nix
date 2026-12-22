@@ -12,9 +12,22 @@ let
     root = config.local.owner.agent_config_root;
     home = config.home.homeDirectory;
   };
+  colabGlimmer = pkgs.writeShellApplication {
+    name = "colab-glimmer";
+    runtimeInputs = [
+      pkgs.python3
+      pkgs.curl
+      pkgs.coreutils
+    ];
+    runtimeEnv = {
+      COLAB_GLIMMER_NOTEBOOK = "${./llm-fallback-router/glimmer-1.5-colab.ipynb}";
+    };
+    text = builtins.readFile ./llm-fallback-router/colab-glimmer.sh;
+  };
 in
 {
   imports = [ ./pstack-t3-catalog.nix ];
+  home.packages = [ colabGlimmer ];
   # pstack-t3 は flake の入力で revision を固定する。スキルのリンクは pstack-t3-catalog.nix が張る。
   home.file.".local/share/pstack-t3".source = pkgs.pstack-t3;
   # $setup-pstack が書く役割ごとのモデルの表（roles.json）を、設定 repo に置いて全ホストで共有する。
@@ -22,6 +35,19 @@ in
   xdg.configFile.pstack-t3.source = config.lib.file.mkOutOfStoreSymlink (
     agent_links.root + "/pstack-t3"
   );
+  systemd.user.services.llm-fallback-router = {
+    Unit = {
+      Description = "OpenAI 互換フォールバックルーター（Colab Glimmer 1.5 優先 -> ローカル PolyStrata Qwen4）";
+    };
+    Service = {
+      ExecStart = "${lib.getExe pkgs.python3} ${./llm-fallback-router/router.py}";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+    Install = {
+      WantedBy = [ "default.target" ];
+    };
+  };
   systemd.user.services.t3code = {
     Unit = {
       Description = "T3 Code のサーバー（エージェントのスレッドを動かし、http://127.0.0.1:3773 に画面を出す）";

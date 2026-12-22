@@ -10,11 +10,10 @@ gh_oneshot_token(m, u) <= {
   secrets(m, u)
 }
 local_llm(m) <= {
-  nixos.unsafe(m, local_llm_gpu_layers(m)) ```nix
+  nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
   ```,
-  nixos.hardware.graphics.enable(m) = true,
-  nixos.services.llama-cpp.enable(m) = true
+  nixos.hardware.graphics.enable(m) = true
 }
 oci_agent(m, u) <= {
   home.unsafe(m, u) ```nix
