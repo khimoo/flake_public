@@ -1,314 +1,60 @@
-import importlib.util
-import json
-import socketserver
-import threading
-from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import sys
-import tempfile
-import unittest
+import io
+import json
+import os
 from pathlib import Path
-from contextlib import nullcontext
+import socketserver
+import subprocess
+import tempfile
+import threading
+import unittest
 from unittest import mock
 
-PLUGIN_DIR = Path(__file__).resolve().parents[1] / "plamo_translate"
-spec = importlib.util.spec_from_file_location(
-    "plamo_translate",
-    PLUGIN_DIR / "__init__.py",
-    submodule_search_locations=[str(PLUGIN_DIR)],
-)
-assert spec and spec.loader
-mod = importlib.util.module_from_spec(spec)
-sys.modules["plamo_translate"] = mod
-spec.loader.exec_module(mod)
-
-mp = sys.modules["plamo_translate.markdown_protect"]
-hs = sys.modules["plamo_translate.history_store"]
-queue_client = sys.modules["plamo_translate.queue_client"]
+from plamo_translate import __main__ as hook, markdown, queue_client
 
 
-class TestPlamoTranslate(unittest.TestCase):
+class MarkdownTest(unittest.TestCase):
+    def test_kept_parts_survive_a_translation_that_moves_them(self):
+        text = "Run `nix build` and read [the `docs`](https://example.com/a) at https://example.com/b."
+        protected, kept = markdown.protect(text)
+        self.assertNotIn("nix build", protected)
+        self.assertNotIn("example.com", protected)
+        self.assertEqual(markdown.restore(protected, kept), text)
+        self.assertIsNone(markdown.restore("訳文", kept))
+
+    def test_chunks_join_to_the_text(self):
+        text = "\n\nOne.\n\n\n- two\n- three\n\n" + "A long line.\n" * 20 + "\nEnd.\n"
+        chunks = list(markdown.split_chunks(text, 60))
+        self.assertEqual("".join(chunks), text)
+        self.assertLessEqual(max(map(len, chunks)), 60)
+
+    def test_only_english_prose_needs_translation(self):
+        for text, expected in (("It works.", True), ("動きます。", False), ("Nix の flake を直しました。", False), ("---\n1. ", False)):
+            self.assertEqual(markdown.needs_translation(text), expected, text)
+
+
+class HookTest(unittest.TestCase):
     def setUp(self):
-        mod._SESSION_USER_MSGS.clear()
-        mod._SESSION_PAIRS.clear()
-        mod._SESSION_MODELS.clear()
-        mod._SESSION_ORDER.clear()
-        mod._SKIP_TURN_IDS.clear()
-        self._tmpdir = tempfile.TemporaryDirectory()
-        self._db_path = Path(self._tmpdir.name) / "history_map.sqlite3"
-        self._p_store = mock.patch.object(
-            mod,
-            "store_mapping",
-            side_effect=lambda sid, ja, en: hs.store_mapping(sid, ja, en, db_path=self._db_path),
+        self.runtime = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": str(self.runtime)}))
+        self.claude("cli")
+        self.enterContext(mock.patch.object(queue_client, "_STARTUP_TIMEOUT", 0.6))
+        self.enterContext(mock.patch.object(queue_client, "_GPU_WAIT", 0.2))
+        self.lease = []
+        self.requests = []
+        self.transcript = self.runtime / "transcript.jsonl"
+        self.transcript.touch()
+        self.released = threading.Event()
+
+    def claude(self, entrypoint, **started_with):
+        """Run the next hooks as children of a Claude Code process that was started with these variables."""
+        process = subprocess.Popen(["sleep", "60"], env={"PATH": os.environ["PATH"]} | started_with)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        self.enterContext(
+            mock.patch.dict("os.environ", {"CLAUDE_CODE_ENTRYPOINT": entrypoint, "CLAUDE_PID": str(process.pid)})
         )
-        self._p_lookup = mock.patch.object(
-            mod,
-            "lookup_english",
-            side_effect=lambda sid, ja: hs.lookup_english(sid, ja, db_path=self._db_path),
-        )
-        self._p_store.start()
-        self._p_lookup.start()
-
-    def tearDown(self):
-        self._p_store.stop()
-        self._p_lookup.stop()
-        self._tmpdir.cleanup()
-
-    def test_model_targeting(self):
-        self.assertTrue(mod.is_target_model("claude-opus-4-5", "anthropic"))
-        self.assertTrue(mod.is_target_model("gpt-5", "openai-codex"))
-        self.assertTrue(mod.is_target_model("o3-mini", "openai"))
-        self.assertFalse(mod.is_target_model("google/gemini-4-neon", "vertexcloud"))
-        self.assertFalse(mod.is_target_model("gemini-3.8-flash", "custom"))
-        self.assertFalse(mod.is_target_model("deepseek-r1", "openrouter"))
-
-    def test_markdown_protect_and_restore(self):
-        src = (
-            "I updated `config.yaml` and ran tests.\n\n"
-            "```bash\n"
-            "pytest tests/test_auth.py\n"
-            "```\n\n"
-            "See [the docs](https://example.com/a/b?x=1) or https://example.org/raw.\n"
-            "MEDIA:/tmp/out.png\n"
-            '::preview{file="/tmp/chart.html"}\n'
-        )
-        protected = mp.protect_markdown(src)
-        self.assertNotIn("pytest tests/test_auth.py", protected.masked)
-        self.assertNotIn("config.yaml", protected.masked)
-        self.assertNotIn("https://example.com/a/b?x=1", protected.masked)
-        self.assertNotIn("https://example.org/raw", protected.masked)
-        self.assertNotIn("MEDIA:/tmp/out.png", protected.masked)
-        self.assertNotIn('::preview{file="/tmp/chart.html"}', protected.masked)
-
-        restored, missing = mp.restore_markdown(protected.masked, protected.tokens)
-        self.assertEqual(missing, [])
-        self.assertEqual(restored, src)
-
-    def test_looks_already_japanese(self):
-        self.assertTrue(mp.looks_already_japanese("これはすでに日本語の応答です。`config.yaml` も含みます。"))
-        self.assertFalse(mp.looks_already_japanese("This is an English reply with `config.yaml` inside."))
-        self.assertTrue(mp.looks_already_japanese("[[PLAMO_KEEP_0000]]"))
-
-    def test_system_prompt_only_for_target_models(self):
-        self.assertTrue(mod._system_prompt_section({"model": "gpt-6.2-sol", "provider": "openai-codex"}))
-        self.assertTrue(mod._system_prompt_section({"model": "claude-sonnet-4", "provider": "anthropic"}))
-        self.assertEqual(mod._system_prompt_section({"model": "google/gemini-4-neon", "provider": "vertexcloud"}), "")
-
-    def test_translate_reply_fallback_on_dropped_placeholder(self):
-        cfg = mod.load_config()
-        with mock.patch.object(mod, "translation_lease", return_value=nullcontext()), \
-             mock.patch.object(mod, "_translate_chunk", return_value="プレースホルダを消した訳文"):
-            with self.assertRaises(queue_client.TranslationError):
-                mod.translate_reply("Check `config.yaml` please.", cfg)
-
-    def test_record_user_messages_skips_internal_notifications(self):
-        history = [
-            {"role": "user", "content": "古い設定を消していい？"},
-            {"role": "assistant", "content": "はい、消せます。"},
-            {"role": "user", "content": "[INTERNAL NOTIFICATION — generated by gateway]"},
-            {"role": "user", "content": "Review the conversation above and update the skill library"},
-        ]
-        mod.record_user_messages("s1", user_message="じゃあ消して", conversation_history=history)
-        u_msgs, _ = mod.get_session_context_and_pairs("s1")
-        self.assertEqual(u_msgs, ["古い設定を消していい？", "じゃあ消して"])
-
-    def test_build_translation_request_packs_context_and_recent_pairs(self):
-        cfg = mod.load_config()
-        cfg["ctx_size"] = 600
-        u_msgs = ["最初の質問です", "2番目の質問です"]
-        pairs = [
-            (f"Old sentence number {i}. " * 6, f"古い文章 {i} 番目。" * 5)
-            for i in range(10)
-        ]
-        messages, context_str, max_tokens = mod.build_translation_request(
-            "Final short sentence to translate.",
-            u_msgs,
-            pairs,
-            cfg,
-        )
-        self.assertIn("最初の質問です", context_str)
-        self.assertIn("2番目の質問です", context_str)
-        self.assertEqual(messages[0]["role"], "user")
-        self.assertEqual(messages[-1], {"role": "user", "content": "Final short sentence to translate."})
-        for idx in range(len(messages) - 1):
-            self.assertNotEqual(messages[idx]["role"], messages[idx + 1]["role"])
-        self.assertGreaterEqual(len(messages), 3)
-        self.assertIn("Old sentence number 9", messages[-3]["content"])
-        self.assertGreaterEqual(max_tokens, 256)
-
-    def test_multi_turn_state_accumulates(self):
-        cfg = mod.load_config()
-        captured = []
-
-        def fake_post(messages, context_str, max_tokens, c, server):
-            captured.append((messages, context_str))
-            return f"訳:{messages[-1]['content']}"
-
-        with mock.patch.object(mod, "translation_lease", return_value=nullcontext()), \
-             mock.patch.object(mod, "_post_chat_completions", side_effect=fake_post):
-            mod.record_user_messages("s2", user_message="質問1")
-            out1 = mod.translate_reply("First reply in English.", cfg, session_id="s2")
-            mod.record_user_messages("s2", user_message="質問2", conversation_history=[{"role": "user", "content": "質問1"}])
-            out2 = mod.translate_reply("Second reply in English.", cfg, session_id="s2")
-
-        self.assertEqual(out1, "訳:First reply in English.")
-        self.assertEqual(out2, "訳:Second reply in English.")
-        msgs2, ctx2 = captured[1]
-        self.assertIn("質問1", ctx2)
-        self.assertIn("質問2", ctx2)
-        self.assertEqual(len(msgs2), 3)
-        self.assertEqual(msgs2[0], {"role": "user", "content": "First reply in English."})
-        self.assertEqual(msgs2[1], {"role": "assistant", "content": "訳:First reply in English."})
-
-    def test_history_restore_chat_anthropic_and_responses_api(self):
-        cfg = mod.load_config()
-        with mock.patch.object(mod, "translation_lease", return_value=nullcontext()), \
-             mock.patch.object(mod, "_translate_chunk", return_value="問題ありません。そのまま進めてください。"):
-            ja = mod.translate_reply("No problem. Go ahead.", cfg, session_id="sess-opus")
-        self.assertEqual(ja, "問題ありません。そのまま進めてください。")
-
-        # 1. Chat Completions / Anthropic string + block list
-        req_chat = {
-            "messages": [
-                {"role": "user", "content": "続けていい？"},
-                {"role": "assistant", "content": ja},
-                {"role": "assistant", "content": [{"type": "text", "text": ja}]},
-                {"role": "user", "content": "次はどうする？"},
-            ]
-        }
-        res_chat = mod._on_llm_request(
-            request=req_chat,
-            model="claude-opus-5-5",
-            provider="anthropic",
-            session_id="sess-opus",
-            turn_id="t2",
-        )
-        self.assertIsNotNone(res_chat)
-        # Original request must remain unmutated
-        self.assertEqual(req_chat["messages"][1]["content"], ja)
-        self.assertEqual(res_chat["request"]["messages"][1]["content"], "No problem. Go ahead.")
-        self.assertEqual(res_chat["request"]["messages"][2]["content"][0]["text"], "No problem. Go ahead.")
-
-        # 2. OpenAI Responses API (Codex) input list
-        req_resp = {
-            "input": [
-                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "続けていい？"}]},
-                {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": ja}]},
-            ]
-        }
-        res_resp = mod._on_llm_request(
-            request=req_resp,
-            model="gpt-6.2-sol",
-            provider="openai-codex",
-            session_id="sess-opus",
-            turn_id="t2",
-        )
-        self.assertIsNotNone(res_resp)
-        self.assertEqual(res_resp["request"]["input"][1]["content"][0]["text"], "No problem. Go ahead.")
-
-        # 3. Gemini model passes through untouched
-        self.assertIsNone(
-            mod._on_llm_request(
-                request=req_chat,
-                model="google/gemini-4-neon",
-                provider="vertexcloud",
-                session_id="sess-opus",
-                turn_id="t2",
-            )
-        )
-
-    def test_clarify_tool_request_translates_questions_and_choices(self):
-        mod._on_pre_llm_call(
-            model="claude-opus-5-5",
-            session_id="sess-clarify",
-            turn_id="t1",
-            user_message="設定変えて",
-        )
-        mod._on_pre_llm_call(
-            model="google/gemini-4-neon",
-            session_id="sess-gemini",
-            turn_id="t2",
-            user_message="設定変えて",
-        )
-
-        fake_map = {
-            "Which mode do you want?": "どのモードにしますか？",
-            "Automatic startup": "自動起動",
-            "Manual startup": "手動起動",
-        }
-        args = {
-            "questions": [
-                {
-                    "question": "Which mode do you want?",
-                    "choices": ["Automatic startup", "Manual startup"],
-                }
-            ]
-        }
-        with mock.patch.object(mod, "translation_lease", return_value=nullcontext()), \
-             mock.patch.object(mod, "_translate_chunk", side_effect=lambda txt, *a, **k: fake_map[txt]):
-            res = mod._on_tool_request(
-                tool_name="clarify",
-                args=args,
-                session_id="sess-clarify",
-                turn_id="t1",
-            )
-        self.assertIsNotNone(res)
-        self.assertEqual(res["args"]["questions"][0]["question"], "どのモードにしますか？")
-        self.assertEqual(res["args"]["questions"][0]["choices"], ["自動起動", "手動起動"])
-        # Original args untouched
-        self.assertEqual(args["questions"][0]["question"], "Which mode do you want?")
-
-        # Gemini session must not translate clarify
-        self.assertIsNone(
-            mod._on_tool_request(
-                tool_name="clarify",
-                args=args,
-                session_id="sess-gemini",
-                turn_id="t2",
-            )
-        )
-        # Non-clarify tools pass through
-        self.assertIsNone(
-            mod._on_tool_request(
-                tool_name="terminal",
-                args={"command": "echo hi"},
-                session_id="sess-clarify",
-                turn_id="t1",
-            )
-        )
-
-    def test_background_review_is_skipped(self):
-        with mock.patch.object(mod, "translate_reply") as mock_tr:
-            mod._on_pre_llm_call(
-                model="claude-opus-5-5",
-                session_id="sess-bg",
-                turn_id="turn-bg-1",
-                user_message="Review the conversation above and update the skill library...",
-            )
-            res = mod._on_transform_llm_output(
-                response_text="No skill updates needed.",
-                model="claude-opus-5-5",
-                session_id="sess-bg",
-                turn_id="turn-bg-1",
-            )
-            self.assertIsNone(res)
-            mock_tr.assert_not_called()
-
-            # Also skips combined review prompt
-            mod._on_pre_llm_call(
-                model="claude-opus-5-5",
-                session_id="sess-bg",
-                turn_id="turn-bg-2",
-                user_message="Review the conversation above and update two things:\n\n**Memory**",
-            )
-            self.assertIsNone(
-                mod._on_transform_llm_output(
-                    response_text="Nothing to save.",
-                    model="claude-opus-5-5",
-                    session_id="sess-bg",
-                    turn_id="turn-bg-2",
-                )
-            )
 
     def serve(self, server):
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
@@ -317,189 +63,186 @@ class TestPlamoTranslate(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-    def start_llama(self, port_name, replies, health=(200,)):
-        """Serve the llama-server API on the port that the plugin reads from port_name. Return the received calls."""
-        calls = []
-        statuses = iter(health)
-        responses = iter(replies)
+    def llama(self, port_name, translate, healthy=True, size=8192):
+        """Run a llama-server on the port that the client reads from port_name. Return the texts it was given."""
+        texts = []
+        test = self
 
-        class HttpHandler(BaseHTTPRequestHandler):
+        class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
-            def send_json(self, status, body):
-                data = json.dumps(body, ensure_ascii=False).encode()
+            def reply(self, status, body):
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(data)
+                self.wfile.write(json.dumps(body).encode())
 
             def do_GET(self):
-                calls.append(self.path)
-                status = next(statuses, 200)
-                self.send_json(status, {"status": "ok" if status == 200 else "loading"})
+                self.reply(200 if healthy else 503, {"status": "ok", "default_generation_settings": {"n_ctx": size}})
 
             def do_POST(self):
-                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                calls.append((self.path, payload["messages"][-1]["content"]))
-                reply = next(responses)
-                if isinstance(reply, threading.Event):
-                    reply.wait(2)
-                    return
-                if isinstance(reply, int):
-                    self.send_json(reply, {})
-                    return
-                self.send_json(200, {"choices": [{"message": {"content": reply}}]})
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                messages = request["messages"]
+                test.requests.append(request)
+                texts.append(messages[-1]["content"])
+                reply = translate(messages[-1]["content"])
+                if reply is None:
+                    self.reply(500, {})
+                else:
+                    self.reply(200, {"choices": [{"message": {"content": reply}, "finish_reason": "stop"}]})
 
-        http = ThreadingHTTPServer(("127.0.0.1", 0), HttpHandler)
-        self.serve(http)
-        port = mock.patch.object(queue_client, port_name, http.server_port)
-        port.start()
-        self.addCleanup(port.stop)
-        return calls
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.serve(server)
+        self.enterContext(mock.patch.object(queue_client, port_name, server.server_port))
+        return texts
 
-    def start_servers(self, replies, *, health=(200,)):
-        self.queue_requested = threading.Event()
-        self.release_queue = threading.Event()
-        self.queue_result = threading.Event()
-        self.queue_messages = []
-        self.http_calls = self.start_llama("_GPU_PORT", replies, health)
-        queue_path = Path(self._tmpdir.name) / "gpu-queue.sock"
+    def queue(self, grant=True):
         test = self
 
-        class QueueHandler(socketserver.StreamRequestHandler):
+        class Handler(socketserver.StreamRequestHandler):
             def handle(self):
-                self.request.settimeout(2)
-                test.queue_messages.append(self.rfile.readline())
-                test.queue_requested.set()
-                if not test.release_queue.wait(2):
-                    return
-                # A stream may split even a short frame across reads.
-                self.wfile.write(b"re")
-                self.wfile.write(b"ady\n")
-                test.queue_messages.append(self.rfile.readline())
-                test.queue_result.set()
+                test.lease.append(self.rfile.readline())
+                if grant:
+                    # A stream may split even a short frame across reads.
+                    self.wfile.write(b"re")
+                    self.wfile.write(b"ady\n")
+                test.lease.append(self.rfile.readline())
+                test.released.set()
 
-        self.serve(socketserver.UnixStreamServer(str(queue_path), QueueHandler))
+        self.serve(socketserver.ThreadingUnixStreamServer(str(self.runtime / "gpu-queue.sock"), Handler))
 
-        self.addCleanup(self.release_queue.set)
-        env = mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": str(queue_path.parent)})
-        env.start()
-        self.addCleanup(env.stop)
-        config = mod.load_config()
-        config["request_timeout_seconds"] = 0.1
-        config["startup_timeout_seconds"] = 1
-        config["max_chunk_chars"] = 50
-        return config
+    def run_hook(self, **event):
+        event |= {"session_id": "session", "transcript_path": str(self.transcript)}
+        output = io.StringIO()
+        with mock.patch("sys.stdin", io.StringIO(json.dumps(event))), redirect_stdout(output):
+            hook.main()
+        return json.loads(output.getvalue())["hookSpecificOutput"] if output.getvalue() else None
 
-    def test_reply_waits_for_queue_and_health_then_translates_all_chunks_on_one_lease(self):
-        cfg = self.start_servers(["最初に [[PLAMO_KEEP_0000]] を開きます。", "次に値を変更します。"], health=(503, 200))
-        # The translator echoes the opaque placeholder, without adding markdown.
-        source = "First, open `settings.toml` to review it.\n\nThen change the settings to match."
-        with mock.patch.object(mod, "load_config", return_value=cfg), ThreadPoolExecutor() as pool:
-            future = pool.submit(
-                mod._on_transform_llm_output, response_text=source, model="claude-sonnet-4"
-            )
-            try:
-                self.assertTrue(self.queue_requested.wait(1))
-                self.assertEqual(self.queue_messages, [b"lease\n"])
-                self.assertEqual(self.http_calls, [])
-                self.assertFalse(self.release_queue.wait(0.18))
-                self.assertFalse(future.done())
-            finally:
-                self.release_queue.set()
-            self.assertEqual(
-                future.result(timeout=2),
-                "最初に `settings.toml` を開きます。\n\n次に値を変更します。",
-            )
-        self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"lease\n", b"done\n"])
-        self.assertEqual(self.http_calls[:2], ["/health", "/health"])
-        self.assertEqual([call[0] for call in self.http_calls[2:]], ["/v1/chat/completions"] * 2)
-
-    def test_openai_reply_reports_http_failure_and_closes_without_done(self):
-        cfg = self.start_servers([500])
-        self.release_queue.set()
-        source = "Review the uploaded document."
-        with mock.patch.object(mod, "load_config", return_value=cfg):
-            result = mod._on_transform_llm_output(response_text=source, model="gpt-5")
-        self.assertIsInstance(result, str)
-        self.assertIn("PLaMo", result)
-        self.assertIn(source, result)
-        self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"lease\n", b""])
-
-    def test_openai_reply_reports_http_timeout_and_closes_without_done(self):
-        finish_http = threading.Event()
-        cfg = self.start_servers([finish_http])
-        self.addCleanup(finish_http.set)
-        self.release_queue.set()
-        source = "Review the uploaded document."
-        with mock.patch.object(mod, "load_config", return_value=cfg):
-            result = mod._on_transform_llm_output(response_text=source, model="o3")
-        self.assertIsInstance(result, str)
-        self.assertIn("PLaMo", result)
-        self.assertIn(source, result)
-        self.assertFalse(finish_http.is_set())
-        self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"lease\n", b""])
-
-    def test_clarify_question_and_choices_share_one_lease(self):
-        cfg = self.start_servers(["確認しますか？", "確認する", "確認しない"])
-        self.release_queue.set()
-        args = {"questions": [{"question": "Do you want to review it?", "choices": ["Yes", "No"]}]}
-        with mock.patch.object(mod, "load_config", return_value=cfg):
-            mod._on_pre_llm_call(model="gpt-5", session_id="choice")
-            result = mod._on_tool_request(tool_name="clarify", args=args, session_id="choice")
-        self.assertIsNotNone(result)
-        self.assertEqual(result["args"]["questions"], [
-            {"question": "確認しますか？", "choices": ["確認する", "確認しない"]}
-        ])
-        self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"lease\n", b"done\n"])
-
-    def test_busy_gpu_translates_on_cpu(self):
-        cfg = self.start_servers([])
-        cfg["gpu_wait_seconds"] = 0.2
-        cpu_calls = self.start_llama("_CPU_PORT", ["確認してください。"])
-        with mock.patch.object(mod, "load_config", return_value=cfg):
-            result = mod._on_transform_llm_output(response_text="Please review it.", model="gpt-5")
-        self.assertEqual(result, "確認してください。")
-        self.assertEqual(self.http_calls, [])
-        self.assertEqual(cpu_calls[-1], ("/v1/chat/completions", "Please review it."))
-
-    def test_gpu_server_that_never_starts_translates_on_cpu(self):
-        cfg = self.start_servers([], health=(503,) * 100)
-        self.release_queue.set()
-        self.start_llama("_CPU_PORT", ["確認してください。"])
-        with mock.patch.object(mod, "load_config", return_value=cfg):
-            result = mod._on_transform_llm_output(response_text="Please review it.", model="gpt-5")
-        self.assertEqual(result, "確認してください。")
-        self.assertTrue(self.queue_result.wait(1))
-        self.assertEqual(self.queue_messages, [b"lease\n", b""])
-
-    def test_missing_queue_translates_on_cpu(self):
-        self.start_llama("_CPU_PORT", ["確認してください。"])
-        with mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": self._tmpdir.name}):
-            result = mod._on_transform_llm_output(response_text="Please review it.", model="gpt-5")
-        self.assertEqual(result, "確認してください。")
-
-    def test_no_server_leaves_visible_notice_and_preserves_english(self):
-        source = "The original reply."
-        self.start_llama("_CPU_PORT", [], health=(503,) * 100)
-        cfg = {**mod.load_config(), "startup_timeout_seconds": 0.3}
-        with mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": self._tmpdir.name}), \
-             mock.patch.object(mod, "load_config", return_value=cfg):
-            result = mod._on_transform_llm_output(response_text=source, model="gpt-5", session_id="failure")
-        self.assertIsInstance(result, str)
-        self.assertIn("PLaMo", result)
-        self.assertIn(source, result)
-        rewritten = mod._on_llm_request(
-            request={"messages": [{"role": "assistant", "content": result}]},
-            model="gpt-5", session_id="failure",
+    def show(self, delta, index=0, final=True, **event):
+        """Return what the user sees for one part of a message."""
+        output = self.run_hook(
+            hook_event_name="MessageDisplay", message_id="message", index=index, final=final, delta=delta, **event
         )
-        self.assertEqual(rewritten["request"]["messages"][0]["content"], source)
+        return output["displayContent"] if output else delta
+
+    def test_only_a_session_that_the_user_reads_is_translated(self):
+        self.llama("_CPU_PORT", lambda text: "できました。")
+        for name, entrypoint, started_with, translated in (
+            ("terminal", "cli", {}, True),
+            ("T3 Code", "t3-code", {}, True),
+            ("claude -p", "sdk-cli", {}, False),
+            ("claude -p in the shell of Claude", "t3-code", {"CLAUDECODE": "1"}, False),
+        ):
+            with self.subTest(name):
+                self.claude(entrypoint, **started_with)
+                self.assertEqual(self.show("Done."), "できました。" if translated else "Done.")
+                self.assertEqual(self.run_hook(hook_event_name="SessionStart", source="startup") is not None, translated)
+
+    def test_subagent_reply_stays_english(self):
+        self.llama("_CPU_PORT", lambda text: "できました。")
+        self.assertEqual(self.show("Done.", agent_id="agent"), "Done.")
+
+    def test_reply_is_translated_on_one_gpu_lease(self):
+        self.queue()
+        self.llama("_GPU_PORT", lambda text: text.replace("Open", "開く").replace("Then run it.", "次に実行します。"))
+        shown = self.show("Open `a.toml`.\n\n```sh\n# Open it\n```\n\nThen run it.\n")
+        self.assertEqual(shown, "開く `a.toml`.\n\n```sh\n# Open it\n```\n\n次に実行します。\n")
+        self.assertTrue(self.released.wait(1))
+        self.assertEqual(self.lease, [b"lease\n", b"done\n"])
+
+    def test_cpu_translates_when_the_gpu_is_unavailable(self):
+        self.llama("_CPU_PORT", lambda text: "できました。")
+        with self.subTest("no queue"):
+            self.assertEqual(self.show("Done."), "できました。")
+        self.queue(grant=False)
+        with self.subTest("busy"):
+            self.assertEqual(self.show("Done."), "できました。")
+
+    def test_cpu_translates_when_the_gpu_server_does_not_start(self):
+        self.queue()
+        self.llama("_GPU_PORT", lambda text: "", healthy=False)
+        self.llama("_CPU_PORT", lambda text: "できました。")
+        self.assertEqual(self.show("Done."), "できました。")
+
+    def test_english_stays_when_no_server_answers(self):
+        self.llama("_CPU_PORT", lambda text: "", healthy=False)
+        self.assertEqual(self.show("Done."), "Done.")
+
+    def test_only_the_failed_part_stays_english(self):
+        long = "This part fails. " * 106
+        self.llama("_CPU_PORT", lambda text: None if "fails" in text else "訳しました。")
+        self.assertEqual(self.show(f"First.\n\n{long}\n\nLast.\n"), f"訳しました。\n\n{long}\n\n訳しました。\n")
+
+    def test_translation_that_loses_code_is_not_shown(self):
+        self.llama("_CPU_PORT", lambda text: "実行します。")
+        self.assertEqual(self.show("Run `rm x`."), "Run `rm x`.")
+
+    def test_japanese_reply_does_not_wait_for_a_server(self):
+        self.queue()
+        self.assertEqual(self.show("終わりました。"), "終わりました。")
+        self.assertEqual(self.lease, [])
+
+    def test_code_block_that_spans_the_parts_of_a_streamed_message(self):
+        texts = self.llama("_CPU_PORT", lambda text: "訳文")
+        parts = ["Look.\n```sh\n", "echo hello world\n", "```\nThat is all.\n", ""]
+        shown = [self.show(part, index, index == 3) for index, part in enumerate(parts)]
+        self.assertEqual(shown, ["訳文\n```sh\n", "echo hello world\n", "```\n訳文\n", ""])
+        self.assertEqual(texts, ["Look.", "That is all."])
+
+    def test_conversation_is_context_for_the_next_reply(self):
+        self.llama("_CPU_PORT", lambda text: f"訳:{text}")
+        self.show("The worktree is clean.")
+        entries = [
+            {"message": {"content": "<command-name>/x</command-name><command-args>作業ツリーは？</command-args>"}},
+            {"message": {"content": "skill text"}, "isMeta": True},
+            {"message": {"content": [{"type": "tool_result", "content": "output"}]}},
+            {"message": {"content": "[Request interrupted by user]"}},
+        ]
+        self.transcript.write_text("".join(json.dumps({"type": "user"} | entry) + "\n" for entry in entries))
+        self.show("I removed it.")
+        self.assertEqual(self.requests[-1]["chat_template_kwargs"]["context"].strip(), "作業ツリーは？")
+        self.assertEqual([message["content"] for message in self.requests[-1]["messages"]], [
+            "The worktree is clean.", "訳:The worktree is clean.", "I removed it.",
+        ])
+
+    def test_long_conversation_leaves_room_for_the_reply(self):
+        size = 2048
+        self.llama("_CPU_PORT", lambda text: "訳文です。" * 60, size=size)
+        self.transcript.write_text(json.dumps({"type": "user", "message": {"content": "長い貼り付け" * 5000}}))
+        for number in range(12):
+            self.show(f"Reply {number}. " + "It works. " * 60)
+        request = self.requests[-1]
+        prompt = request["chat_template_kwargs"]["context"] + "".join(m["content"] for m in request["messages"])
+        # PLaMo needs about one token for 4.5 characters of English and for 2.2 of Japanese.
+        japanese = sum(not ch.isascii() for ch in prompt)
+        self.assertLess((len(prompt) - japanese) / 4.5 + japanese / 2.2 + request["max_tokens"], size)
+
+    def ask(self, *labels):
+        options = [{"label": label, "description": "Details."} for label in labels]
+        question = {"question": "Continue?", "header": "Next", "multiSelect": False, "options": options}
+        output = self.run_hook(
+            hook_event_name="PreToolUse", tool_name="AskUserQuestion", tool_input={"questions": [question]}
+        )
+        return output["updatedInput"]["questions"][0]
+
+    def test_question_and_choices_are_translated(self):
+        words = {"Continue?": "続けますか？", "Next": "次", "Yes": "はい", "No": "いいえ", "Details.": "詳細です。"}
+        self.llama("_CPU_PORT", words.get)
+        self.assertEqual(self.ask("Yes", "No"), {
+            "question": "続けますか？", "header": "次", "multiSelect": False,
+            "options": [{"label": "はい", "description": "詳細です。"}, {"label": "いいえ", "description": "詳細です。"}],
+        })
+
+    def test_choices_stay_distinct(self):
+        self.llama("_CPU_PORT", lambda text: "削除")
+        self.assertEqual([option["label"] for option in self.ask("Delete", "Remove")["options"]], ["Delete", "Remove"])
+
+    def test_message_sent_during_the_work_is_translated(self):
+        self.llama("_CPU_PORT", lambda text: "下書きです。")
+        event = {"hook_event_name": "PreToolUse", "tool_name": "mcp__t3-code__send_to_user"}
+        output = self.run_hook(**event, tool_input={"message": "A draft."})
+        self.assertEqual(output["updatedInput"], {"message": "下書きです。"})
+        self.assertIsNone(self.run_hook(**event, tool_input={"message": "下書きです。"}))
 
 
 if __name__ == "__main__":

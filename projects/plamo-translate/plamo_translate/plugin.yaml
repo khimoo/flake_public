@@ -1,7 +1,0 @@
-name: plamo-translate
-version: 0.1.0
-description: "Translate English replies from Claude/OpenAI models into natural Japanese via local PLaMo 3 Translate (llama.cpp) through the GPU queue."
-author: "pomu"
-provides_hooks:
-  - pre_llm_call
-  - transform_llm_output

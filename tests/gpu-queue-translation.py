@@ -1,6 +1,6 @@
-"""Two independent Hermes interpreters share the GPU queue daemon and one HTTP server.
+"""Two Claude Code hooks share the GPU queue daemon and one HTTP server.
 
-Arguments: the gpu-queue package and the plamo-translate plugin directory.
+Arguments: the gpu-queue package and the plamo-translate package.
 """
 
 import os
@@ -12,7 +12,7 @@ import time
 import unittest
 
 QUEUE = Path(sys.argv.pop(1)) / "lib" / "gpu-queue"
-PLUGIN = Path(sys.argv.pop(1))
+HOOK = Path(sys.argv.pop(1))
 
 
 def until(predicate):
@@ -24,15 +24,18 @@ def until(predicate):
 
 
 CLIENT = """
-import importlib, sys
+import io, json, sys
 from pathlib import Path
-plugin = importlib.import_module("plamo-translate")
-transport = importlib.import_module("plamo-translate.queue_client")
-transport._GPU_PORT = int(sys.argv[1])
+from plamo_translate import __main__ as hook, queue_client
+queue_client._GPU_PORT = int(sys.argv[1])
 Path(sys.argv[2]).touch()
-reply = plugin._on_transform_llm_output(
-    response_text="Here is the answer.", model=sys.argv[2], session_id=sys.argv[2])
-assert reply == "答えです。", reply
+sys.stdin = io.StringIO(json.dumps({
+    "hook_event_name": "MessageDisplay", "session_id": sys.argv[2], "message_id": "message",
+    "index": 0, "final": True, "delta": "Here is the answer.", "transcript_path": sys.argv[2]}))
+sys.stdout = io.StringIO()
+hook.main()
+shown = json.loads(sys.stdout.getvalue())["hookSpecificOutput"]["displayContent"]
+assert shown == "答えです。", shown
 """
 DAEMON = """
 import gpu_queue, sys
@@ -51,7 +54,7 @@ class HTTP(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(payload).encode())
 
     def do_GET(self):
-        self.respond({"status": "ok"})
+        self.respond({"status": "ok", "default_generation_settings": {"n_ctx": 8192}})
 
     def do_POST(self):
         with open("busy", "x"):
@@ -76,12 +79,9 @@ class TranslationTests(unittest.TestCase):
             probe.bind(("127.0.0.1", 0))
             port = str(probe.getsockname()[1])
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        # Hermes finds the plugin as ~/.hermes/plugins/plamo-translate.
-        plugins = root / "plugins"
-        plugins.mkdir()
-        (plugins / "plamo-translate").symlink_to(PLUGIN)
         env = dict(os.environ, HOME=str(root), XDG_RUNTIME_DIR=str(root),
-                   PYTHONPATH=os.pathsep.join((str(QUEUE), str(plugins), os.getenv("PYTHONPATH", ""))))
+                   CLAUDE_CODE_ENTRYPOINT="cli", CLAUDE_PID=str(os.getpid()),
+                   PYTHONPATH=os.pathsep.join((str(QUEUE), str(HOOK / "lib"), os.getenv("PYTHONPATH", ""))))
 
         def start(*args):
             proc = subprocess.Popen([sys.executable, "-B", "-c", *args], env=env, cwd=root)
@@ -93,9 +93,9 @@ class TranslationTests(unittest.TestCase):
         game.touch()
         start(DAEMON, SERVER, port)
         until((root / "gpu-queue.sock").exists)
-        models = ["claude-test", "gpt-test"]
-        clients = [start(CLIENT, port, model) for model in models]
-        until(lambda: all((root / model).exists() for model in models))
+        sessions = ["first", "second"]
+        clients = [start(CLIENT, port, session) for session in sessions]
+        until(lambda: all((root / session).exists() for session in sessions))
         time.sleep(0.4)
         self.assertTrue(all(c.poll() is None for c in clients))
         self.assertFalse((root / "starts").exists())

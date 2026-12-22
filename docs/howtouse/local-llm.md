@@ -85,7 +85,7 @@ colab-glimmer status
 
 ## GPU の共用
 
-`polystrata` は、最初の要求でモデルを読み込み、RX 6600 の VRAM の大部分（約 7 GB）を使います。`xsaved` の計算や Hermes の翻訳とは、[GPU Queue](../../projects/gpu-queue/README.md) を通して交代します。
+`polystrata` は、最初の要求でモデルを読み込み、RX 6600 の VRAM の大部分（約 7 GB）を使います。`xsaved` の計算や [Claude の返信の翻訳](../../projects/plamo-translate/README.md) とは、[GPU Queue](../../projects/gpu-queue/README.md) を通して交代します。
 
 - 最後の要求から 2 分たつと、待っている計算か翻訳に GPU を譲ります。待っているものがなければ、モデルを載せたままにします。
 - 計算の途中で LLM への要求が来ると、今の区切りが終わってからモデルを読み込みます。5 分待っても空かなければ、HTTP 503 を返します。

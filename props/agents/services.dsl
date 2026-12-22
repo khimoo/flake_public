@@ -45,11 +45,12 @@ serve_alook(m, u) <= {
     import ./serve_alook.home.nix
   ```
 }
-translate_hermes(m, u) <= {
+translate_claude(m, u) <= {
   home.unsafe(m, u) ```nix
-    import ./translate_hermes.home.nix
+    import ./translate_claude.home.nix
   ```,
-  hermes_agent(m, u),
+  claude_code(m, u),
+  agent_sync(m, u),
   gpu_queue(m, u)
 }
 use_aiboard(m, u) <= {
