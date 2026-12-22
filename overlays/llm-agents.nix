@@ -5,6 +5,7 @@ inputs: final: prev: {
     antigravity-cli
     hermes-desktop
     t3code
+    t3code-desktop
     pi
     ;
   # upstream main を flake input として固定したもの（flake.nix の hermes-agent）。

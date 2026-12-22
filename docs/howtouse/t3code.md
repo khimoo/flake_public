@@ -11,6 +11,7 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 - `t3`（llm-agents.nix の `t3code`）
 - `t3code.service`（systemd のユーザーサービス）：`t3 serve --host 127.0.0.1 --port 3773` を常駐させる
+- `t3code-desktop`（llm-agents.nix の `t3code-desktop`、[t3code_desktop.home.nix](../../props/agents/t3code_desktop.home.nix)）：常駐サーバーにつなぐデスクトップアプリ
 - pstack-t3 の全スキル（[pstack-t3-catalog.nix](../../props/agents/pstack-t3-catalog.nix)）。スキルごとのリンクを、Claude Code 用は `~/.local/share/agent-skills/claude/<名前>`（`~/.claude/skills` の向け先、[スキルの置き場](./agent-config.md#スキルの置き場)）に、Codex 用は `~/.codex/skills/<名前>` に、Antigravity 用は `~/.gemini/config/skills/<名前>` に張る
 - `~/.local/share/pstack-t3`：flake の入力 `pstack-t3` へのリンク
 - `~/.config/pstack-t3` → 設定 repo の `pstack-t3/`：`$setup-pstack` が書く役割ごとのモデルの表（`roles.json`）を全ホストで共有する
@@ -27,6 +28,19 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 3. 新しいスレッドでモデルを選び、`$poteto-mode <相談や作業>` と送る。同じスレッドで、相談から実装・検証まで続けられる。
 
 スキルは、プロバイダがセッションを始めるときに読み込まれる。switch の後は新しいスレッドを開く。
+
+### デスクトップアプリで使う
+
+アプリ一覧の「T3 Code (Beta)」か `t3code-desktop` で起動する。初回だけ、常駐サーバーとペアリングする。
+
+1. 利用者自身が `t3 pair` を実行する。
+2. アプリの **Settings → Environments → Add environment** を開き、出た Pairing URL を「Host」に貼る（コードの欄も埋まる）。
+
+鍵は Secret Service（`org.freedesktop.secrets`）に保存されるので、動いていないと登録に失敗する。
+
+スレッドはサーバーにあるので、ブラウザと同じものが出る。アプリを閉じても、実行中の作業は続く。
+
+アプリの **Settings → Environments → Local environment** はオフのまま使う。オンにすると、アプリは常駐サーバーと同じ `~/.t3` で自分のサーバーを立てようとし、「This T3 home is unavailable」と出して終了する。そのときは `~/.t3/userdata/desktop-settings.json` に `"localEnvironmentEnabled": false` を書いて起動し直す。switch は、このファイルが無いときだけオフの設定を置く。
 
 ## Pi でローカルモデルを使う
 
@@ -67,7 +81,7 @@ Antigravity のモデルを役に割り当てるときは、推論量を `though
 ## 版を上げる・外す
 
 ```bash
-nix flake update llm-agents   # t3
+nix flake update llm-agents   # t3 とデスクトップアプリ
 nix flake update pstack-t3    # pstack-t3
 ```
 

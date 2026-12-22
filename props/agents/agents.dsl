@@ -32,4 +32,4 @@ llm_agents(m, u) <= {
     import ./llm_agents.nixos.nix
   ```
 }
-use_ai_agents(m, u) <= { claude_code(m, u), codex(m, u), hermes_agent(m, u), hermes_desktop(m, u), agent_config(m, u), use_alook(m, u), t3code(m, u) }
+use_ai_agents(m, u) <= { claude_code(m, u), codex(m, u), hermes_agent(m, u), hermes_desktop(m, u), agent_config(m, u), use_alook(m, u), t3code(m, u), t3code_desktop(m, u) }
