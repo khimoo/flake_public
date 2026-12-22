@@ -9,7 +9,7 @@ Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通
 1. **Tailscale ACL で `tag:remote-agent-host` に Funnel を許可する**
    [props/network/tailnet-policy.hujson](../../props/network/tailnet-policy.hujson) の `nodeAttrs` に `funnel` 属性を定義し、GitOps（[.github/workflows/tailscale-acl.yml](../../.github/workflows/tailscale-acl.yml)）で適用します。Tailscale Admin Console の Machines で `nixos-desktop` に `tag:remote-agent-host` を付与しておきます。
 2. **`nixos-desktop` で有効化して Funnel を開ける**
-   - `hosts/nixos-desktop/default.nix` の `pomu` の `purposes` に `"remote_agent_dispatch"` を入れて rebuild すると、`remote-agent-dispatch.service`（`127.0.0.1:8785`）・`remote-agent-token`・`agent-quota` が入ります。
+   - [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `remote_agent_dispatch(nixos-desktop, pomu)` を入れて rebuild すると、`remote-agent-dispatch.service`（`127.0.0.1:8785`）・`remote-agent-token`・`agent-quota` が入ります。
    - 外部から受け付けるときだけ（または常時）Funnel を有効化します：
      ```sh
      sudo tailscale funnel --bg 8785

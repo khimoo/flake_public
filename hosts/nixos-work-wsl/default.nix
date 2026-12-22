@@ -1,5 +1,5 @@
 # nixos-work-wsl: このマシンの値とアカウント。利用目的の選択は hosts/purposes.dsl。
-# 会社 PC の隔离は ./isolation.nix の検査が守る。
+# 会社 PC の隔離は ./isolation.nix の検査が守る。
 {
   lib,
   ...

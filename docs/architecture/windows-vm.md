@@ -155,7 +155,7 @@ FreeRDP 3.31.1 の SDL のクライアント（`client/SDL/SDL3/sdl_input.cpp`�
 設定は `~/.config/freerdp/sdl-freerdp.json` から読まれる。FreeRDP はこのファイルに書き込まないので、Home Manager から置く。
 
 `SDL_KeyModMask` は `KMOD_MODE` にする。
-Niri に生成するキー配列は `us+altgr-intl`（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix)）で、右 Alt は AltGr（`ISO_Level3_Shift`）になる。
+Niri に生成するキー配列は `us+altgr-intl`（[xkb.nix](../../props/desktop/input/xkb.nix)）で、右 Alt は AltGr（`ISO_Level3_Shift`）になる。
 SDL 3.4.10 は `ISO_Level3_Shift` をキーコード `SDLK_MODE` に変換し（`src/events/SDL_keysym_to_keycode.c`）、`SDLK_MODE` が押されている間は `KMOD_RALT` ではなく `KMOD_MODE` を立てる（`src/events/SDL_keyboard.c`）。
 `KMOD_RALT` では、右 Alt が AltGr の配列（`us` に `lv3:ralt_switch` を足したもの）で押しても切り替わらなかった（2026-10-15）。
 右 Alt を AltGr のままにするのは、アクセント付きの文字とデッドキーを AltGr で打つためである。`lv3:ralt_switch` を外して `KMOD_RALT` に合わせる案は、AltGr がなくなるので退けた。

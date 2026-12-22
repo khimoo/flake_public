@@ -11,7 +11,7 @@ input: `flake.nix` の `nixpkgs-unstable`（利用者は [twindesk](../howtouse/
 外部のサービスのクライアントがサーバーの変更に追いつけない場合と、安定チャンネルの版に既知のバグがあって上流で直っている場合がこれに当たる。
 
 - 利用側は `pkgs.tinymist` と書くだけで、どのチャンネルから来たかを知らずに済む。取得元を変えても利用側は変わらない
-- overlay は `mkSystem` と `mkHome` の両方に適用されるので（`lib/configurations.nix` の `overlays`）、NixOS と standalone の Home Manager（macOS）で同じパッケージになる。devShell も同じ overlay を通る
+- overlay は [overlays/all.nix](../../overlays/all.nix) が一つのリストにまとめ、flake.nix の nixpkgs 設定（`nixosConfigurations` と `devShells`）とテストの fixture（[tests/](../../tests/)）の両方が同じリストを読むので、どこで評価しても同じパッケージになる
 - `overlays/default.nix` とはファイルを分ける。あちらは上流で直ったら消す一時的なパッチの置き場で、こちらは安定チャンネルが追いついたら外す差し替えなので、消す契機が違う
 
 代償として、nixpkgs を 2 つ評価する時間とメモリがかかり、closure に unstable の stdenv の依存が別に載る。

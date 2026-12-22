@@ -2,18 +2,18 @@
 
 実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [llama-cpp-glimmer](../../props/agents/llama-cpp-glimmer/default.nix)
 
-Muse Glimmer 1.5 30B を llama.cpp の `llama-server` で動かし、OpenAI 互換の API を `http://127.0.0.1:8080/v1` に出します。ホストの `purposes` で `local_llm` を選んだマシンで、システムのサービス `llama-cpp` として常駐します。API は同じマシンからだけ使えます。
+Muse Glimmer 1.5 30B を llama.cpp の `llama-server` で動かし、OpenAI 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `local_llm` を選んだマシンで、システムのサービス `llama-cpp` として常駐します。API は同じマシンからだけ使えます。
 
 ## 有効にする
 
-ホストの `default.nix` で、`purposes` に `local_llm` を加え、GPU に載せる層の数を `local_llm_gpu_layers` に書きます。値の決め方は[設計](#gpu-に載せる層の数)にあります。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `local_llm(<ホスト>)` を加え、GPU に載せる層の数を [hosts/facts.dsl](../../hosts/facts.dsl) の事実 `local_llm_gpu_layers(<ホスト>)` に書きます。規則が `unsafe` の引数で値を渡します。値の決め方は[設計](#gpu-に載せる層の数)にあります。
 
-```nix
-  local_llm_gpu_layers = 8;
-  purposes = [
-    # ...
-    "local_llm"
-  ];
+```
+# hosts/purposes.dsl の選択（抜粋）
+local_llm(nixos-desktop)
+
+# hosts/facts.dsl の事実
+local_llm_gpu_layers(nixos-desktop) = 8
 ```
 
 モデルは 3 ファイルで 19GB あります。switch のときに `fetchurl` が Hugging Face から取得します。ダウンロード済みのファイルがあるときは、先に Nix store へ入れると再取得を避けられます。ファイル名を変えずに追加すると、`fetchurl` と同じストアパスになります。
@@ -126,7 +126,7 @@ Hermes はコンテクストが 64,000 トークン未満のモデルを拒否�
 
 ## やめる
 
-ホストの `default.nix` から `local_llm` と `local_llm_gpu_layers` を消して switch します。モデルは、参照する世代がなくなった後の GC で消えます。会話の保存データは残るので、要らなければ `sudo rm -rf /var/cache/private/llama-cpp` で消します。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択から `local_llm(nixos-desktop)` を消し、[hosts/facts.dsl](../../hosts/facts.dsl) の事実 `local_llm_gpu_layers(nixos-desktop)` も外して switch します。モデルは、参照する世代がなくなった後の GC で消えます。会話の保存データは残るので、要らなければ `sudo rm -rf /var/cache/private/llama-cpp` で消します。
 
 ## llama.cpp の差し替えを外す
 

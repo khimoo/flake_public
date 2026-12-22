@@ -5,15 +5,15 @@
 
 ## 責務
 
-[hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの値の正本とし、`kind` が `nixos` なら `nixosConfigurations`、`home` なら `homeConfigurations` に構成を作る。宣言は関数ではない通常の attribute set なので、factory は構成を評価せずに system とユーザーを読める。利用目的の選択と環境全体の事実は [hosts/purposes.dsl](../../hosts/purposes.dsl) に置き、factory は [props/](../../props/) と一緒に purposes でコンパイルし、得たモジュール（`plan.nixos` / `plan.standalone`）を NixOS と Home Manager に渡す。共通引数とユーザーごとの値は[設定の適用範囲](purpose-config.md)に従って渡す。
+[hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの値の正本とし、通常の NixOS モジュールとして `nixosConfigurations` を作ります（`networking.hostName`、`system.stateVersion`、`users.users` などの標準のオプション）。利用目的の選択は [hosts/purposes.dsl](../../hosts/purposes.dsl)、機械ごとの事実は [hosts/facts.dsl](../../hosts/facts.dsl) に置き、[flake.nix](../../flake.nix) が host が動く system ごとに [props/](../../props/) と一緒に purposes でコンパイルした plan（`plan.nixos`）を、`hosts/common.nix` とともに NixOS 構成へ渡します。ユーザーごとの値はホストのファイルに[設定の適用範囲](purpose-config.md)に従って書きます。
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) の `select` が機械と各ユーザーの利用目的を選ぶ。[props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入るのは、factory が行う組み立て（ホスト名、アカウントの作成、flake の有効化、[起動順序の検査](disk-tiering.md#マウントの起動順序の循環は-toplevel-のビルドで止める)、`home_manager = false` の保護）と、ホストの `modules` に挙げた `hardware.nix` だけである。会社 PC は `isolation.nix` も挙げる。運用の方針と権限は規則にして選ぶ（[分担](purpose-config.md#利用目的とホストのモジュールの分担)）。値をホストのファイル、選択と事実を `hosts/purposes.dsl`、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の `select` が機械と各ユーザーの利用目的を選ぶ。[props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入るのは、ホストのファイルに挙げる `hardware.nix`、[hosts/common.nix](../../hosts/common.nix) が全ホストに入れるもの（Home Manager の統合、[起動順序の検査](disk-tiering.md#マウントの起動順序の循環は-toplevel-のビルドで止める)、持ち主の option）、ホストごとの assertion だけである。会社 PC は `isolation.nix` も挙げる。運用の方針と権限は規則にして選ぶ（[分担](purpose-config.md#利用目的とホストのモジュールの分担)）。値をホストのファイル、選択と事実を `hosts/purposes.dsl`、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
 
-リポジトリの持ち主の Git identity、秘密の配置先、エージェント設定の場所は `hosts/owner.nix` に置く。値を使うコンポーネントが選択されたユーザーの Home Manager にだけ反映し、同じホストの別のユーザーには渡さない。持ち主の Git identity を使うのは `git_identity` を選んだユーザーで、ほかの人の名前とメールはその人の Home Manager の設定に書く。NixOS にはホストと全ユーザーの要求を合わせ、`home_manager = false` の人にはホーム構成を作らない。その人は[自分の flake](../howtouse/users.md#自分の-flake-でホームを管理する)でホームを管理できる。
+リポジトリの持ち主の Git identity、秘密の配置先、エージェント設定の場所は `hosts/owner.nix` に置く。値は `local.owner` option（[hosts/owner-options.nix](../../hosts/owner-options.nix) が宣言し、既定が `hosts/owner.nix` の値）として、[hosts/common.nix](../../hosts/common.nix) の sharedModules で管理される全アカウントのホームまで届き、値を使うコンポーネントが選ばれたユーザーのホームにだけ反映し、同じホストの別のユーザーには渡さない。持ち主の Git identity を使うのは `git_identity` を選んだユーザーで、ほかの人の名前とメールはその人の Home Manager の設定に書く。Home Manager の管理外のユーザーにはホーム構成を作らず、ホストの assertion（`!(config.home-manager.users ? <name>)`）が選ばれた規則によるホームの構成を評価時に止めます。その人は[自分の flake](../howtouse/users.md#自分の-flake-でホームを管理する)でホームを管理できます。
 
 ## 機能の実装をたどる
 
-利用目的から DSL の規則の右辺をたどる。個人用 PC のシステム側の土台は `personal_pc` にあり、ホストの `purposes` で選ぶ。GUI アプリの基本は `gui`、Niri のセッションは `desktop`、日本語入力は `japanese_input` にある。WSLg は `gui` だけを選べるため、ローカルのログイン画面やコンポジタを導入せずにアプリを使える。セッションとユーザー設定の境界は [Niri の設計](niri.md) を参照する。
+利用目的から DSL の規則の右辺をたどる。個人用 PC のシステム側の土台は `personal_pc` にあり、[hosts/purposes.dsl](../../hosts/purposes.dsl) の `select` で選ぶ。GUI アプリの基本は `gui`、Niri のセッションは `desktop`、日本語入力は `japanese_input` にある。WSLg は `gui` だけを選べるため、ローカルのログイン画面やコンポジタを導入せずにアプリを使える。セッションとユーザー設定の境界は [Niri の設計](niri.md) を参照する。
 
 Neovim の道具と生成する Lua は `nvim_<名前>` のコンポーネントが機能ごとに持つ（[設計](neovim/features.md)）。Neovim の設定ディレクトリは `dotfiles-mode` 経由の symlink なので、生成するファイルは XDG data 配下に置く。Kitty は Home Manager の等幅フォントの先頭を使う。
 
@@ -38,13 +38,13 @@ Neovim の道具と生成する Lua は `nvim_<名前>` のコンポーネント
 
 clone の宛先と秘密の復号先はホーム配下に限定し、重複する宛先をコンポーネントの `fail` で拒否する。エージェント設定の URL には checkout の場所も必要になる。
 
-checkout の場所はホームからの相対パス `flake_root` とし、`checkout.root` が絶対パスを公開する。mutable checkout と秘密のパスの検査は設定ミスを防ぐもので、symlink や OS 権限を検証するセキュリティ境界ではない。
+checkout の場所は既定でホームからの相対パス `sagyo/flake_public`（[props/editor/checkout.nix](../../props/editor/checkout.nix)）とし、`checkout.root` が絶対パスを公開する。mutable checkout と秘密のパスの検査は設定ミスを防ぐもので、symlink や OS 権限を検証するセキュリティ境界ではない。
 
 ## 利用目的ごとの OS とホームの選択
 
 [音楽制作の規則](../../props/media/music.dsl) が選ばれると、[NixOS](../../props/media/music_production.nixos.nix) が musnix と低レイテンシー設定を読み込む。選んだ人は `account.extraGroups(m, u)` の要求で audio グループに入り、[Home Manager](../../props/media/music_production.home.nix) はその人のホームに JACK 対応の音楽アプリを入れる。
 
-[Windows VM の規則](../../props/windows/windows.dsl) のうち、`windows_vm` が選ばれたときだけ、[NixOS](../../props/windows/windows_vm.nixos.nix) がホストの `windows_vm_module` を読み込む。デスクトップでは [win11.nix](../../hosts/nixos-desktop/win11.nix) が仮想マシンの定義を管理する。USB リダイレクトの有効化だけでは、この定義は読み込まれない。
+[Windows VM の規則](../../props/windows/windows.dsl) では、`windows_vm` が選ばれたときだけ [NixOS](../../props/windows/windows_vm.nixos.nix) が libvirtd と USB リダイレクトの土台を読み込む。デスクトップでは、ホストのファイルが [win11.nix](../../hosts/nixos-desktop/win11.nix) を読み込み、こちらが仮想マシンの永続定義を管理する。土台モジュールだけでは VM は定義されない。
 
 `windows_vm_images` は VM 用の subvolume を `/var/lib/libvirt/images` にマウントする。`windows_vm` を選んだ人は、`account.extraGroups(m, u)` の要求で libvirtd グループに入る。`write_doc_with_windows` と `connect_to_ss` は `windows_vm_gui` を通じて VM と GUI を選び、[ランチャー](../../props/windows/windows_vm_gui.home.nix) に渡される `hosts/facts.dsl` の `windows_vm_domain` を読む。
 
@@ -74,7 +74,7 @@ activation を変更するときは、対応 OS、dry-run、再実行、中断�
 
 live symlink（エージェント設定、および [Dev モード](../howtouse/dotfiles-mode.md) ON 中の各設定）の内容はNix世代のロールバックでは戻らない。Gitで内容を復元する。
 
-検証は実際のfactoryで複数ユーザーを生成し、他人の鍵・private repo・Git identityが漏れないこと、OS制約と不正設定の拒否を確認する。NixOS本体・Home Manager全構成の評価と、実機でのactivationを区別して報告する。
+検証は実際のホストと複数ユーザーの fixture（[tests/](../../tests/)）で生成し、他人の鍵・private repo・Git identityが漏れないこと、OS制約と不正設定の拒否を確認する。NixOS本体・Home Manager全構成の評価と、実機でのactivationを区別して報告する。
 
 ## ファイルの置き場所
 

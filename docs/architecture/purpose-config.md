@@ -2,11 +2,11 @@
 
 [利用目的を変更する](../howtouse/purpose-config.md) · [ホストとユーザーの境界](configuration.md)
 
-[利用目的の選択と環境の事実](../../hosts/purposes.dsl)は、全ホストと各ユーザーの利用目的、および単一母艦サービスの所在を選ぶ。[flake.nix](../../flake.nix) は [props/](../../props/) と [hosts/purposes.dsl](../../hosts/purposes.dsl) を [purposes](https://github.com/khimoo/purposes) で一度にコンパイルし、得られた各ホスト向けのモジュール（`plan.nixos` / `plan.standalone`）を NixOS と Home Manager に渡す。設定値の合成には NixOS と Home Manager のモジュールを使う。
+[利用目的の選択と環境の事実](../../hosts/purposes.dsl)は、全ホストと各ユーザーの利用目的、および単一母艦サービスの所在を選ぶ。[flake.nix](../../flake.nix) は [props/](../../props/) と [hosts/purposes.dsl](../../hosts/purposes.dsl)、[hosts/facts.dsl](../../hosts/facts.dsl) を [purposes](https://github.com/khimoo/purposes) で host が動く system ごとにコンパイルし、得られた各ホスト向けのモジュール（`plan.nixos <ホスト名>`）を NixOS 構成へ渡す。単独のホームには同じ plan の `plan.standalone` を使います（[ホームだけの構成](#ホームだけの構成)）。設定値の合成には NixOS と Home Manager のモジュールを使う。
 
 ## 選択と適用範囲
 
-ホストごとの値（`system`、`state_version`、`users`、`modules` やデバイス固有の値）は `hosts/<ホスト>/default.nix` に通常の attribute set として書く。利用目的の選択とホスト間の事実は、DSL の [hosts/purposes.dsl](../../hosts/purposes.dsl) に書く。
+ホストごとの値（`networking.hostName`、`system.stateVersion`、`users.users` やデバイス固有の値など）は `hosts/<ホスト>/default.nix` に通常の NixOS モジュールとして書く。利用目的の選択は DSL の [hosts/purposes.dsl](../../hosts/purposes.dsl)、ホスト間の事実は [hosts/facts.dsl](../../hosts/facts.dsl) に書く。
 
 ```text
 service_host(xsaved) = nixos-oci
@@ -24,8 +24,8 @@ select {
 
 1. `props/` の規則は、対象のマシン `m` やユーザー `u` を引数で受け取る。具体的なホスト名やユーザー名は書かない。
 2. 要求の先頭（`nixos`・`home`・`account`）と先頭の引数で適用先が決まる。
-3. 全ホストの DSL を一度に `(inputs.purposes.lib.forSystem executionSystem).compile { from; facts; }` へ渡す。purposes が規則を展開し、ホストごとの具体的な Nix option に落として重複除去と矛盾検出を行う。`executionSystem` はコンパイラを実行する機械の system で、構成対象の system とは別に決まる。
-4. 得られた `plan.nixos <ホスト名>`（または `plan.standalone <ホスト名> <ユーザー名>`）を、`lib/configurations.nix` の組み立ての設定、ホストの宣言の `modules` と一緒に読み込む。
+3. 全ホストの DSL を、host が動く system ごとに `(inputs.purposes.lib.forSystem system).compile { from; }` へ渡す。purposes が規則を展開し、ホストごとの具体的な Nix option に落として重複除去と矛盾検出を行う。`forSystem` の system はコンパイラを実行する機械の system で、このリポジトリでは構成対象の system と同じにする（nixos-oci は auto_upgrade で aarch64-linux 上で自身を評価するので、そのコンパイラも native に aarch64-linux で動く）。
+4. 得られた `plan.nixos <ホスト名>` を、[hosts/common.nix](../../hosts/common.nix) とホストの `default.nix` と一緒に `nixosConfigurations` へ読み込む。単独のホームは同じ plan の `plan.standalone <マシン名> <ユーザー名>` を Home Manager の構成へ渡す。
 
 | 書き方 | 適用先 |
 |---|---|
@@ -43,13 +43,13 @@ select {
 
 ## コンパイラの実行環境
 
-通常の `nixosConfigurations` と `homeConfigurations` は各ホスト自身で更新できるように、対象の system と同じプラットフォームでコンパイラを動かす。別の環境から構成を評価する場合は、`lib.configurationsFor` にコンパイラを実行する system を渡す。診断 CLI もこの方法を使う。
+[flake.nix](../../flake.nix) の各 system の plan は、その system のコンパイラ（`forSystem`）で native にコンパイルされます。nixos-oci は auto_upgrade で aarch64-linux 上で自身を評価するので、そのコンパイラも native に aarch64-linux で動きます。aarch64 の構成を x86_64 の環境から評価するときは、対象の system と同じプラットフォームでコンパイラを動かす必要があります。実際のビルドには、対象のパッケージをキャッシュから取得するか、ビルドできる環境が要ります。
 
 ```sh
-nix eval --raw .#lib.configurationsFor --apply 'f: (f "x86_64-linux").nixosConfigurations.nixos-oci.config.system.build.toplevel.drvPath'
+nix eval --raw .#nixosConfigurations.nixos-oci.config.system.build.toplevel.drvPath
 ```
 
-この例で得られるのは aarch64-linux の構成である。実際にそのシステムをビルドするには、対象のパッケージをキャッシュから取得するか、ビルドできる環境が要る。
+診断では、リポジトリの外から同じ source に対してコンパイルを呼び出します（[purposes の CLI での診断](../howtouse/purpose-config.md#利用目的の根拠を調べる)）。
 
 ## 手書きのモジュールの適用先
 
@@ -74,28 +74,30 @@ Nix に渡るのは、括弧に書いた余剰引数だけである。purposes �
 
 `unsafe` の式が相対パスで読むファイルは、すべて `from` に含まれていなければならない。purposes は `from` のソースツリーごとに、相対位置を保ったまま Nix store に展開し、そこで式を評価する。`from` にないファイルは展開されないので、checkout に存在していても読めない。DSL ファイルを単独で指定したときは、そのファイルが import する `.nix` も指定する。
 
-通常の構成では、`lib/configurations.nix` が `props/` と `hosts/purposes.dsl` に加えて、`props/` の外にある `projects/`、暗号化済みファイルの `secrets/`、キャッシュ配布のスクリプト（`scripts/ci/`）を `from` に含める。展開したツリーと生成した Nix は store にだけあり、リポジトリにはコミットしない。
+通常の構成では、[flake.nix](../../flake.nix) が `props/` と `hosts/purposes.dsl`、`hosts/facts.dsl` に加えて、`props/` の外にある `projects/`、暗号化済みファイルの `secrets/`、キャッシュ配布のスクリプト（`scripts/ci/`）を `from` に含める。展開したツリーと生成した Nix は store にだけあり、リポジトリにはコミットしない。
 
 ## 利用目的とホストのモジュールの分担
 
-設定は、次の三か所のどれかに置く。
+設定は、次の四か所のどれかに置く。
 
 | 置き場所 | 置くもの |
 |---|---|
-| `hosts/purposes.dsl` | 全ホスト・全ユーザーの利用目的の `select`、単一母艦サービスの所在や能力などの事実 |
-| `hosts/<ホスト>/default.nix` の値 | 宣言の値（`system`、`state_version`、`users`、パスワードハッシュ、`home_manager`、デバイスやホスト固有の値など） |
+| `hosts/purposes.dsl` | 全ホスト・全ユーザーの利用目的の `select`、単一母艦サービスの所在などの事実 |
+| `hosts/facts.dsl` | 機械ごとの事実（`data_device`、`architecture` など） |
+| `hosts/<ホスト>/default.nix` | ホストの値（`networking.hostName`、`system.stateVersion`、`users.users`、パスワードハッシュ、デバイスやホスト固有の値など） |
 | `hosts/<ホスト>/hardware.nix` | 機械と platform に固有の設定。生成済みのハードウェア設定、ブートローダー、カーネルやスワップの調整、NixOS-WSL や OCI のモジュール |
-| `lib/configurations.nix` | 構成を組み立てるのに要る設定。ホスト名、アカウントの作成、Home Manager の統合、flake の有効化、起動順序の検査、`home_manager = false` の保護 |
 
-ホストの `modules` は `[ ./hardware.nix ]` とし、会社 PC だけは[隔離の検査](../../hosts/nixos-work-wsl/isolation.nix)も挙げる。この検査は、利用目的を足した結果を調べるものなので、選択で外せる場所に置かない。アカウントの有無は、誰かが利用目的を選んだかどうかに左右されない。
+共通の組み立て（Home Manager の統合、持ち主の option、起動順序の検査）は [hosts/common.nix](../../hosts/common.nix) が全 NixOS ホストに入れ、管理外のユーザーの保護は各ホストの assertion が担います。
+
+ホストの `imports` は `[ ./hardware.nix ]` とし、会社 PC だけは[隔離の検査](../../hosts/nixos-work-wsl/isolation.nix)も挙げる。この検査は、利用目的を足した結果を調べるものなので、選択で外せる場所に置かない。アカウントの有無は、誰かが利用目的を選んだかどうかに左右されない。
 
 残りの運用と権限は、全ホストで選ぶものでも規則にする。どのホストに何が入り、誰が管理者なのかが、[hosts/purposes.dsl](../../hosts/purposes.dsl) だけで読める。
 
-ホストの `modules` は、規則が選ばれたときだけ宣言される option（`local.keyd` など）に値を入れない。入れると、その利用目的を外しただけで評価が止まる。
+ホストの `default.nix` は、規則が選ばれたときだけ宣言される option（`local.keyd` など）に値を入れない。入れると、その利用目的を外しただけで評価が止まる。
 
 規則は、GPU、KVM、センサーのような実機の条件を持たない。評価からは実機が見えないので、DSL に条件を書いても、人が書いた別の宣言と照らし合わせるだけになる。その機械で動く利用目的や能力の事実を書くのは、構成を書く人の責任とする。具体的な入力は、使う場所で確かめる。たとえば `hosts/facts.dsl` の `data_device` がなければマウントの評価が止まり、対象外の system のパッケージは nixpkgs が拒む。書き込み先を間違えると取り返しのつかない処理は、[実行時に確かめる](minecraft-backup.md#マウントを確かめてからリポジトリを使う)。
 
-入れる先のない設定は捨てずに止める。`home_manager = false` のユーザーが `home.*` を使う規則を選ぶと、`lib/configurations.nix` の検査で評価が止まる。
+入れる先のない設定は捨てずに止める。Home Manager の管理外のユーザーがホームを構成する規則を選ぶと、そのホストの assertion（`!(config.home-manager.users ? <名前>)`）が評価を止める。
 
 ## 保証の範囲
 
@@ -103,13 +105,15 @@ purposes は宣言された要求の到達関係、重複除去、矛盾検出�
 
 ## ホームだけの構成
 
-Home Manager だけで適用する構成は二つある。`kind = "home"` のホストと、ユーザーが自分の flake で `lib.homeConfiguration` から作るホームである。どちらも同じ処理を通り、一つのホームにつき一人のユーザーを持つ。後者は、このリポジトリのホスト、ユーザー、持ち主の値を読まない。
+Home Manager だけで適用する構成は、ユーザーが自分の flake で standalone ホームを作るものです。このリポジトリは NixOS ホストだけを `nixosConfigurations` として組み立て、単独のホームのエントリポイントは出していません（[自分の flake でホームを管理する](../howtouse/users.md#自分の-flake-でホームを管理する)）。
 
 この構成では `plan.standalone <マシン名> <ユーザー名>` を使う。
 
 - `home.*` の要求と `home.unsafe` は、`home-manager.users.<名前>` を取り除き、自分の Home Manager モジュールに入れる。
-- 同じマシンに対する `nixos.*` や `account.*` の要求、または別ユーザーのホーム要求が 1 つでも含まれると、`plan.standalone` が評価を止める。
-- 適用時には、同じユーザーのホームを NixOS 側がすでに管理していないか（`home-manager-<名前>.service` の有無）を `writeBoundary` の前に確かめる。
+- 同じマシンに対する `nixos.*` や `account.*` の要求、または別ユーザーのホーム要求が 1 つでも含まれると、`plan.standalone` が評価を止めます（`has requirements outside home-manager.users.<名前>`）。
+- 同じホームを NixOS 側と standalone の Home Manager の両方で管理しないでください。このリポジトリは自動の検査を置きません（[注意](../howtouse/users.md#自分の-flake-でホームを管理する)）。
+
+Darwin の評価の fixture は [tests/hosts/test-darwin.nix](../../tests/hosts/test-darwin.nix) があり、[tests/configurations.nix](../../tests/configurations.nix) の `mkDarwinHome` が `plan.standalone` と `home-manager.lib.homeManagerConfiguration` で構成を組み立てます。
 
 ### Galois 接続で見る
 

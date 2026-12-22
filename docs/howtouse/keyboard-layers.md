@@ -16,7 +16,7 @@ HID の入力形式、keyd のキーコード変換、Niri の XKB とショー�
 keyd は物理キーボードの入力を直接キャッチし、変換後のキーコードを `keyd virtual keyboard` という仮想デバイスとしてシステムへ流し直します。
 xkb に届くのは変換済みの結果のみであるため、XKB の配列図には keyd による変換内容は反映されません。
 
-XKB の既定配列 `us+altgr-intl` は [xkb.nix](../../props/desktop/input/xkb.nix) が `layout = "us"` と `variant = "altgr-intl"` に分け、[niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix)（`generated.kdl`）と [greetd.nixos.nix](../../props/desktop/greetd.nixos.nix)（ログイン画面の仮想コンソール）へ供給します。右 Alt が AltGr になる配列です。例外ホストで配列を変える場合のみ [ホストのファイル](../../hosts/) に `xkb_layout` を指定します。コンポジタの割り当てと反映方法は [Niri](niri.md) を参照してください。
+XKB の既定配列 `us+altgr-intl` は [xkb.nix](../../props/desktop/input/xkb.nix) が `layout = "us"` と `variant = "altgr-intl"` に分け、[niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix)（`generated.kdl`）と [greetd.nixos.nix](../../props/desktop/greetd.nixos.nix)（ログイン画面の仮想コンソール）へ供給します。右 Alt が AltGr になる配列です。配列を変える場合は、この正本の xkb.nix を編集します。コンポジタの割り当てと反映方法は [Niri](niri.md) を参照してください。
 
 例として、spin713 では Alt+Backspace で Delete が入力されますが、xkb 側にはその定義は存在しません。`/etc/keyd/internal.conf` の `[alt]` セクションに記述された `backspace=delete` が実際の挙動を定義しています。
 

@@ -139,7 +139,7 @@ rsync に `--delete` は付けない。desktop のデータが欠けたときに
 - 次に `meta/` を送り、最後に gallery-dl の記録（sqlite3）を送る。一度に送ると、中断したときに記録だけが先に届き、その写しから復元しても画像が取り直されない（実測）。記録はサイズと更新時刻が同じまま中身が変わりうるので、`--checksum` を付ける。
 - desktop では、gallery-dl、`ingest`、`delete` を実行するサブコマンドが排他ロックを取る。今の共有ロックでは、`fetch likejs` が書いたファイルを、送る前に `sync` の `ingest` が登録しうる。OCR、埋め込み、タグ付けはロックを取らない。バックアップが別のホストに移るので、長く持っても困らない。
 
-`XSAVED_PUBLISH` は `xsaved-env`（FHS 環境）の中で動く。この環境には `/etc/ssh` がなく、`connect_ssh` の設定が読まれない（実測）。`xsaved-publish` には、`find_home_server.nix` と `lan_ssh_key.nix` の値から作った設定ファイルを `ssh -F` で渡す。中で `ssh -F` の設定が反映され、nixos-gce の名前を引けることを確かめた（実測、接続はしていない）。
+`XSAVED_PUBLISH` は `xsaved-env`（FHS 環境）の中で動く。この環境には `/etc/ssh` がなく、`connect_ssh` の設定が読まれない（実測）。`xsaved-publish` には、[ssh.nix](../../props/network/ssh.nix) の鍵パスと接続名から作った設定ファイルを `ssh -F` で渡す（[collect_xsaved.home.nix](../../props/xsaved/collect_xsaved.home.nix)）。中で `ssh -F` の設定が反映されることを確かめた（実測、接続はしていない）。
 
 同じ名前のメディアを本当に差し替えるときは、写しのファイルを `--remove` で消してから送り直す。この間にバックアップが取られると、そのファイルだけ DB のハッシュと合わない。手で行う操作に限られ、次のバックアップで揃うので許容する。
 
@@ -151,7 +151,7 @@ rsync に `--delete` は付けない。desktop のデータが欠けたときに
 | B. 公開 IP で常に開ける（鍵認証だけ） | tailnet の障害に影響されない | sshd が常に攻撃を受ける |
 | C. NixOS 側も tailscale0 だけに絞る | 二重に閉じる | tailscaled が壊れると、シリアルコンソールしか残らない |
 
-使う要素は nixos-gce と同じ `expose_services`（`ssh_server`、`authorize_lan_key`、`tailscale`）、`tailnet_gate` にする。`find_home_server` はクライアント側だけで、nixos-oci には入れない。自宅へ入れる `lan_ssh_key` を nixos-oci に置かないためである。
+使う要素は nixos-gce と同じ `expose_services`（`ssh_server`、`authorize_lan_key`、`tailscale`）、`tailnet_gate` にする。`lan_ssh_key` はクライアント側の規則で、nixos-oci には入れない。自宅へ入れる `lan_ssh_key` を nixos-oci に置かないためである。
 UDP 41641 はセキュリティリストで開ける。tailnet の直接接続になりやすい。
 Tailscale の管理画面で、nixos-oci の鍵の期限切れを無効にする。既定の期限で切れると、tailnet だけの構成では入れなくなる。
 
@@ -208,49 +208,19 @@ A を採る。パッケージは [nur-combined の itscrystalline/oracle-cloud-a
 
 nixos-oci は画面がないので `failure_notify` の通知が見えない。`xsaved-process` の最後に、nixos-oci の最新のバックアップが 48 時間以内かを ssh で確かめ、古ければ失敗にする。desktop で通知が出る。
 
-## flake_public の変更
+## flake_public の変更（実装済みの場所）
 
-要素:
+xsaved の構成は、実装済みで三か所に分かれています。
 
-| ファイル | 変更 |
+| 置き場所 | 内容 |
 |---|---|
-| `props/xsaved/xsaved_base.nix` | 新規。ユーザーの `xsaved` の検証、データと checkout の場所、`xsaved-env` の引数を返す。設定は出さない |
-| `props/xsaved/serve_xsaved.nix` | PostgreSQL、門番、読むだけの `xsaved` に絞る。定期実行と GPU のロックを外す。sshd の `ClientAlive*` と、`git push` を受けるための git（`environment.systemPackages`）を足す |
-| `props/xsaved/collect_xsaved.home.nix` | 新規。`collect_xsaved <= { find_home_server }`。DB の転送、`sync` / `process` / `frames`、GPU のロック、`xsaved-publish`、`xsaved-update` を持つ。接続先は `find_home_server` の `serve_xsaved`、データベース名は `machines` のサーバー側の表から読む |
-| `props/xsaved/xsaved_data.user.nix` | `serve_xsaved` の代わりに `xsaved_base.nix` を読む |
-| `props/xsaved/xsaved_backup.home.nix` | 秘密を `secrets/xsaved-backup.yaml` から読み、rclone の設定も置く |
-| `props/xsaved/xsaved_web_resident.home.nix` | `xsaved-update` を外す |
-| `config/elements/xsaved_web_socket.nix` | 使うホストがなくなるので消す |
-| `props/personal/secrets.home.nix` | `local.secrets` の項目に `file`（既定は `secrets/secrets.yaml`）を足す |
-| `props/system/oracle_cloud_agent.nixos.nix` | 新規。nixos-oci だけで選ぶ。NUR のパッケージと systemd のユニット、Compute Instance Monitoring の有効化 |
-| `props/agents/oci_agent.home.nix` | 変えない。OCI のポリシー（リポジトリの外）に `read metrics in tenancy` を足す |
-| `props/system/emulate_aarch64.nixos.nix` | 新規。`boot.binfmt.emulatedSystems = ["aarch64-linux"]` |
-| `hosts/nixos-oci/default.nix` | 新規。`modules` に `hardware.nix` を挙げ、ホストの `purposes` に `connect_ssh_tailnet` を入れる |
+| [hosts/purposes.dsl](../../hosts/purposes.dsl) | 母艦の事実 `service_host(xsaved) = nixos-oci`、`service_user(xsaved) = pomu`。選択は desktop に `collect_xsaved`、`xsaved_data`、oci に `xsaved_web_resident`、`xsaved_backup` |
+| [hosts/purposes.dsl](../../hosts/purposes.dsl) の `xsaved_*` 事実 | `xsaved_database(nixos-oci, pomu)`、`xsaved_web_port`、`xsaved_ml_extra`、`xsaved_backup_repository`、`xsaved_cookies_from_browser`、`xsaved_data_subvolume`、`xsaved_hsa_override`、`xsaved_check_mount` |
+| `hosts/nixos-oci/default.nix`、`hosts/nixos-desktop/default.nix` | 通常の NixOS モジュール。`imports` に `hardware.nix` を挙げ、stateVersion とデバイス固有の値、oci の assertion を置く |
 
-ホスト:
+`collect_xsaved` は `unsafe` の引数で `service_host(xsaved)`・`service_user(xsaved)`・`xsaved_database(...)`・`xsaved_cookies_from_browser(m, u)`・`xsaved_hsa_override(m, u)`・`xsaved_ml_extra(m, u)`・`xsaved_check_mount(m, u)` を [collect_xsaved.home.nix](../../props/xsaved/collect_xsaved.home.nix) に渡します。サーバー側の `serve_xsaved` は `xsaved_web_resident` と `xsaved_backup` の右辺が要求します。共通の値（データと checkout の場所、`xsaved-env` の引数）は [xsaved_base.nix](../../props/xsaved/xsaved_base.nix)、スクリプトは [xsaved.sh](../../props/xsaved/xsaved.sh)、[publish.sh](../../props/xsaved/publish.sh)、[process.sh](../../props/xsaved/process.sh)、[backup.sh](../../props/xsaved/backup.sh)、バックアップの秘密は `secrets/xsaved-backup.yaml` です。
 
-| ファイル | 変更 |
-|---|---|
-| `hosts/nixos-oci/default.nix` | 新規。`system = "aarch64-linux"`、`purposes = ["expose_services", "serve_xsaved", "xsaved_web_resident", "xsaved_backup", "auto_upgrade", "oracle_cloud_agent"]`、ユーザーの `xsaved` に `database`、`web_port`、`ml_extra = "ml-cpu"`、`backup_repository` |
-| `hosts/nixos-desktop/default.nix` | 足す: `collect_xsaved`、`xsaved_data`、`emulate_aarch64`、`serve_builds`、`serve_kvm_builds`、`serve_workspace`。外す: `remote_build`、`cargo_remote_run`、`deploy_from_cache`。ユーザーの `xsaved` は `data_subvolume`、`hsa_override`、`check_mount` だけにする |
-| `hosts/nixos-spin713/default.nix` | 外す: `deploy_from_cache`。`use_xsaved` と `remote_build` の接続先は自動で変わる |
-| `hosts/nixos-gce/default.nix` | `serve_*` と `xsaved_web_resident` を外し、最後にファイルを消す |
-
-モジュール、スクリプト、ほか:
-
-| ファイル | 変更 |
-|---|---|
-| `props/xsaved/xsaved-env/default.nix` | DB のソケットのディレクトリと、`XSAVED_PUBLISH`、`XSAVED_UNPUBLISH` を引数で受け取る |
-| `props/xsaved/publish.sh` | 新規。マウントを確かめ、`media/`、`meta/`、gallery-dl の記録の順に rsync する。`--remove` のときは、標準入力のパスだけを nixos-oci から消す |
-| `props/xsaved/process.sh` | 最後に `huggingface/hub` を送り、バックアップの新しさを確かめる |
-| `props/xsaved/backup.sh` | ロックをデータディレクトリのファイルに変え、成功した時刻を記録する |
-| `modules/home-manager/xsaved/update.sh` | desktop 用にする（下の「更新」） |
-| `props/xsaved/xsaved.sh` | サーバーでは `serve`、`search`、`similar`、`status` だけを許す。desktop ではファイルを書くサブコマンドを排他ロックにする |
-| `hosts/nixos-oci/hardware.nix`、`hosts/cloud-disk.nix` | 新規。後者は nixos-gce と共有する |
-| `.sops.yaml`、`secrets/xsaved-backup.yaml` | 受信者とファイルを足す |
-| `.github/workflows/publish-nixos-cache.yml` | 変えない。リポジトリの変数 `FLAKE_CACHE_PUBLISH_ENABLED` を `false` にして止める |
-| [tests/invariants.nix](../../tests/invariants.nix) | クラウド VM に個人用の秘密やリポジトリを配らないことを確かめる |
-| `docs/` | [xsaved.md](./xsaved.md)、[使い方](../howtouse/xsaved.md)、[tailnet-web.md](./tailnet-web.md)、[remote-build.md](./remote-build.md) を新しい構成に合わせ、nixos-oci の手順を書く |
+nixos-gce のホスト定義は消え、`hosts/nixos-gce/hardware.nix` だけが残っています。desktop にはクライアント側の `remote_build` がなく、spin713 の `remote_build` が事実 `service_host(builds) = nixos-desktop` 経由で desktop にビルドを任せます。`cargo_remote_run` や `ng_remote` も、同じく `service_host(workspace)` の `serve_workspace` に接続します。`deploy_from_cache` は選んでいません。
 
 更新時の停止と再開は[更新手順](../howtouse/xsaved.md#xsaved-を更新する)を参照。
 
@@ -287,11 +257,11 @@ nixos-oci は画面がないので `failure_notify` の通知が見えない。`
 
 ### 4. リハーサル
 
-`main` に入れる時点が切り替えの時点になる。xsaved の構成を変えるコミットは、nixos-gce から `serve_xsaved` を外し、nixos-oci に足す。`main` に入れると、nixos-gce と nixos-oci がそれぞれの自動更新で入れ替わる。同じ `serve_xsaved` を 2 台が持つ状態は、どのコミットにもない（`find_home_server` が止める）。
+`main` に入れる時点が切り替えの時点になる。xsaved の構成を変えるコミットは、nixos-gce から `serve_xsaved` を外し、nixos-oci に足す。`main` に入れると、nixos-gce と nixos-oci がそれぞれの自動更新で入れ替わる。同じ `serve_xsaved` を 2 台が持つ状態は、どのコミットにもない（`nixos.local.xsaved.owner` の等式要求が 2 ホストで競合し、評価が止まる）。
 `secrets` の変更（暗号文のファイルを選べるようにするコミット）だけは、ホストの構成を変えないので、先に `main` へ入れてよい。
 
-1. 作業ブランチの nixos-oci の `purposes` に `xsaved_backup` を足したコミット（手順 3.2 の暗号文と同じコミット）を作る。
-2. リハーサルの間だけ、手元の作業ツリーで nixos-oci の `purposes` から `auto_upgrade` を外し（コミットしない）、nixos-oci にだけ適用する。`auto_upgrade` を残すと、03:00 に `main` の構成に戻る。
+1. 作業ブランチの [hosts/purposes.dsl](../../hosts/purposes.dsl) の nixos-oci の選択に `xsaved_backup` を足したコミット（手順 3.2 の暗号文と同じコミット）を作る。
+2. リハーサルの間だけ、手元の作業ツリーで nixos-oci の選択から `auto_upgrade` を外し（コミットしない）、nixos-oci にだけ適用する。`auto_upgrade` を残すと、03:00 に `main` の構成に戻る。
 
    ```sh
    nixos-rebuild switch --flake .#nixos-oci --target-host oci-ts --sudo

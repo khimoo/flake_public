@@ -9,7 +9,7 @@ xsaved は二つのホストに分けて動かします。
 - **取得と計算（nixos-desktop）**: [hosts/purposes.dsl](../../hosts/purposes.dsl) の `collect_xsaved(nixos-desktop, pomu)` が、X からの取得、OCR、埋め込み、タグ付け、動画のフレームの計算を GPU で行い、結果をサーバーの DB に書きます。`xsaved_data(nixos-desktop, pomu)` が `~/.local/share/xsaved` にデータ用ディスクの `data_subvolume`（`@xsaved`）をマウントします。X の Cookie はこのホストのブラウザ（今は Zen）にだけあります。
 - **DB と検索とバックアップ（nixos-oci）**: 事実 `service_host(xsaved) = nixos-oci`、`service_user(xsaved) = pomu` に対して、`serve_xsaved` が PostgreSQL と検索の門番を、`xsaved_web_resident` が検索の Web サーバーを、`xsaved_backup` が restic のバックアップを動かします。サーバーの `tweets/` は nixos-desktop から rsync で受け取った写しです。
 
-値は各ホストのユーザーの `xsaved` に書きます（[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix)、[hosts/nixos-oci/default.nix](../../hosts/nixos-oci/default.nix)）。この表のないユーザーについて xsaved が有効になるとエラーになります。DB の名前はサーバーの表の `database` だけに書き、nixos-desktop は接続先と一緒にそこから読みます。
+値は [hosts/purposes.dsl](../../hosts/purposes.dsl) の `xsaved_*` 事実（`xsaved_database(nixos-oci, pomu)`、`xsaved_web_port`、`xsaved_ml_extra`、`xsaved_cookies_from_browser`、`xsaved_data_subvolume`、`xsaved_hsa_override`、`xsaved_check_mount`、`xsaved_backup_repository`）に書きます。同じ事実を二か所に定義すると重複のエラーになります。DB の名前はサーバー側の `xsaved_database(nixos-oci, pomu)` だけに書き、nixos-desktop は接続先（`service_host(xsaved)`・`service_user(xsaved)`）と一緒にそこから読みます。
 検索画面を開くホストでは、`use_xsaved(m, u)` を選びます。`collect_xsaved` と `use_xsaved` は `ssh_route` を右辺に挙げ、`service_host(xsaved)` が指すホストを接続先にします。`ssh_route` はホストを tailnet に参加させ、会社 PC の WSL で選ぶと評価が止まります（[wsl.md](../architecture/wsl.md)）。
 
 設計ドキュメント: [X のいいねとブックマークの保存の設計](../architecture/xsaved.md)、[xsaved を Oracle Cloud と desktop に分ける設計](../architecture/xsaved-oci.md)
@@ -44,7 +44,7 @@ sudo systemctl start home-pomu-.local-share-xsaved.mount
 echo <アカウント名> > ~/.local/share/xsaved/x-user
 ```
 
-いいねとブックマークの取得には、ブラウザのログイン情報（Cookie）を利用します。どのブラウザのプロファイルを読むかは、ユーザーの `xsaved` の `cookies_from_browser`（gallery-dl の `--cookies-from-browser` の値。既定は `firefox`）で決めます。nixos-desktop は Zen のプロファイル `firefox:/home/pomu/.config/zen/default` を読むので、Zen で X にログインしておいてください。ブラウザやプロファイルを変えたら、この値も変えます。ブックマークはログイン中のアカウントから取得されます。
+いいねとブックマークの取得には、ブラウザのログイン情報（Cookie）を利用します。どのブラウザのプロファイルを読むかは、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `xsaved_cookies_from_browser(nixos-desktop, pomu)`（gallery-dl の `--cookies-from-browser` の値。既定は `firefox`）で決めます。nixos-desktop は Zen のプロファイル `firefox:/home/pomu/.config/zen/default` を読むので、Zen で X にログインしておいてください。ブラウザやプロファイルを変えたら、この値も変えます。ブックマークはログイン中のアカウントから取得されます。
 
 最初に `xsaved` を実行した際、uv が Python 本体と依存パッケージをデータディレクトリへ自動でダウンロードします。また、`ocr`、`embed`、`tag` を初めて実行する際には、ROCm 版 PyTorch など（数 GB 程度）もあわせてダウンロードされます。nixos-oci の検索サーバーは、初回の起動で aarch64 の CPU 版 PyTorch（`ml-cpu`）をダウンロードします。
 初回 `xsaved sync` の実行時はローカルにデータが存在しないため、いいね欄とブックマーク欄から、X の一覧で遡れる最古のポストまで取得します。
@@ -84,7 +84,7 @@ nixos-oci のバックアップは、`secrets/secrets.yaml` と別の暗号文 `
    git add .sops.yaml secrets/xsaved-backup.yaml
    ```
 
-6. [hosts/nixos-oci/default.nix](../../hosts/nixos-oci/default.nix) の pomu の `purposes` に `"xsaved_backup"` を足して、同じコミットに入れます。暗号文がリポジトリにないうちに足すと、評価が「`secrets/xsaved-backup.yaml` がリポジトリにない」で止まります。
+6. [hosts/purposes.dsl](../../hosts/purposes.dsl) の nixos-oci の選択に `xsaved_backup` を足して、同じコミットに入れます。暗号文がリポジトリにないうちに足すと、評価が「`secrets/xsaved-backup.yaml` がリポジトリにない」で止まります。
 
 restic のリポジトリ（`gdrive-xsaved:xsaved-oci-backup`）は、最初の `xsaved-backup` が作ります。
 
@@ -122,7 +122,7 @@ nixos-desktop の `xsaved` は、DB に書く前に取得したファイルを n
 ## Web UI
 
 ブラウザで <http://xsaved.home.arpa/> を開くと、ポストの検索や類似ポスト検索を利用できます。どの端末でも同じ URL で、xsaved を動かすホスト（今は nixos-oci）を移しても変わりません。
-使う端末は、ホストの `purposes` に `use_xsaved` を書いて列挙します。xsaved の門番は、`use_xsaved` を選んだホストからの接続だけを通します（[../architecture/tailnet-web.md](../architecture/tailnet-web.md)）。
+使う端末は、[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `use_xsaved(<ホスト>, <ユーザー>)` を書いて列挙します。xsaved の門番は、`use_xsaved` を選んだホストからの接続だけを通します（[../architecture/tailnet-web.md](../architecture/tailnet-web.md)）。
 「検索対象」で「すべて」「いいね」「ブックマーク」を選択でき、この設定は「似たツイート」や「もっと表示」の検索条件にも引き継がれます。
 検索を実行すると、ruri（本文＋OCR テキスト）、Qwen（本文＋OCR テキスト）、Qwen（画像・動画）、全文検索、PixAI タグの結果が、それぞれ独立した列に並んで表示されます。全文検索では、スペース区切りで AND 検索、`OR` 区切りで OR 検索が可能です。全文検索の対象には投稿者のユーザー ID（`@` 付き）や表示名も含まれます。
 Qwen（画像・動画）の列では、動画から抽出したフレームも画像と同様に照合され、動画ポストは最も類似度の高いフレームのスコア順にランク付けされます。

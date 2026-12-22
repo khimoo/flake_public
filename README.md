@@ -88,7 +88,7 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 | [hosts/](hosts/) | 全ホスト・全ユーザーの利用目的と環境の事実を宣言する [purposes.dsl](hosts/purposes.dsl)、ホストごとの `default.nix`（ホスト固有の値・アカウント属性）と `hardware.nix` |
 | [hosts/owner.nix](hosts/owner.nix) | Git identity、エージェント設定、秘密の配置先など、リポジトリの持ち主の値 |
 | [props/](props/) | 機能ごとのディレクトリ。十分条件を書く DSL ファイル、規則が import する入口の Nix ファイル、入口が読むスクリプト・設定ファイル・パッケージ定義、その機能だけのテスト（`tests/`） |
-| [lib/](lib/) | purposes のコンパイル、ホストとホームの組み立て、アカウントの作成、ほかの flake から使う `homeConfiguration` |
+| [lib/](lib/) | ホスト設定から使える補助モジュール（systemd の ordered start などの[NixOS ライブラリ](lib/systemd-ordering.nix)） |
 | [projects/](projects/) | 単独で使える自作ソフトウェア。プロジェクトごとのディレクトリに実装、使い方、テストを置く |
 | [overlays/](overlays/) | nixpkgs のパッケージの差し替えと互換性パッチ |
 | [tests/](tests/) | 一つの機能に属さない検査（ユーザーの分離、不正な設定の拒否、文書、プロジェクトの組み合わせ）と、テストの共通部分 |
@@ -100,13 +100,13 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 
 - NixOS: `nixos-desktop`, `nixos-spin713`（x86_64 Linux）、`nixos-oci`（aarch64 Linux、Oracle Cloud 上の xsaved の DB・検索・バックアップ）。個人用 PC の土台はホストの利用目的 `personal_pc`、GUI と vault 同期はユーザーの利用目的（`gui`、`grow_notes` など）で選択。音楽制作はユーザーの利用目的 `make_music` で選択し、`nixos-desktop` だけで有効。GCE 上のオフロード先 VM `nixos-gce` は 2026-12 に撤去した（経緯は [設計判断](docs/architecture/gce-offload.md)、移設先は [xsaved の設計](docs/architecture/xsaved-oci.md)）。
 - NixOS-WSL: `nixos-work-wsl`（x86_64 Linux、会社PC。GUI アプリは WSLg で表示）。秘密情報と自宅への接続経路を持たせない。[手順](docs/howtouse/wsl.md) · [設計判断](docs/architecture/wsl.md)
-- Home Manager 単独: `pomu-macos`（aarch64 Darwin CLI）は使い始めるまで `flake.nix` で外している。書き方は「新しいホストを追加する」の例を参照。
+- Home Manager 単独: `pomu-macos`（aarch64 Darwin CLI）は今の `flake.nix` にはありません。自分の flake で `plan.standalone` と Home Manager を組み立てる書き方は[自分の flake でホームを管理する](docs/howtouse/users.md#自分の-flake-でホームを管理する)を参照してください。
 - RustOwlの自動導入はx86_64 Linux限定。macOSのGUI・音楽制作・vaultプロファイルは未対応。
 - macOS構成の評価と実機での適用は別の確認です。検証範囲は[検証ガイド](docs/howtouse/validation.md)を参照。
 
 ## セットアップ・適用
 
-checkoutの既定位置は `<ホーム>/sagyo/flake_public`。別の場所に置く場合は、ホストのファイルのユーザーの項目に、`flake_root` をホームからの相対パスで指定します。Neovim・Niri・Quickshell・kanshi・kitty の設定は既定で Nix store を使い、ライブ編集したいときだけ [Dev モード](docs/howtouse/dotfiles-mode.md) で checkout へ切り替えます。
+checkout の既定位置は `<ホーム>/sagyo/flake_public`。Neovim・Niri・Quickshell・kanshi・kitty の設定は既定で Nix store を使い、ライブ編集したいときだけ [Dev モード](docs/howtouse/dotfiles-mode.md) で checkout へ切り替えます。
 
 初回に個人用の自動cloneを有効にする場合は、[SSH鍵とprivate repo](docs/howtouse/private-repo-clone.md) の前提を満たしてください。鍵配布を選択していないユーザーにはage鍵は不要です。
 
@@ -115,8 +115,6 @@ checkoutの既定位置は `<ホーム>/sagyo/flake_public`。別の場所に置
 ```sh
 bash scripts/check.sh
 sudo nixos-rebuild switch --flake .#nixos-desktop
-# または Home Manager 単独のホスト（ホストのファイルに kind = "home" を書いたもの）
-home-manager switch --flake .#<構成名>
 ```
 
 別ディレクトリからは `--flake /絶対パス/flake_public#<構成名>` を使います。
@@ -125,19 +123,20 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
 
 ## 新しいホストを追加する
 
-1. `hosts/my-new-host/hardware.nix` に、対象機の生成済みハードウェア設定とブートローダーの設定を置く。
-2. `hosts/my-new-host/default.nix` に構成の値、ホストの Nix モジュール、アカウント属性を通常の attribute set で書く:
+1. `hosts/my-new-host/hardware.nix` に、対象機の生成済みハードウェア設定を置く。
+2. `hosts/my-new-host/default.nix` に、ホストの値とアカウントを通常の NixOS モジュールとして書く:
 
    ```nix
    {
-     modules = [ ./hardware.nix ];
-     hostname = "my-new-host";
-     system = "x86_64-linux";
-     kind = "nixos";
-     state_version = "26.05";
-     users.alice = {
+     imports = [ ./hardware.nix ];
+
+     networking.hostName = "my-new-host";
+     system.stateVersion = "26.05";
+
+     users.users.alice = {
+       isNormalUser = true;
        # mkpasswd -m sha-512 で作る。パスワードも鍵もないと、誰もログインできない。
-       initial_hashed_password = "$6$...";
+       initialHashedPassword = "$6$...";
      };
    }
    ```
@@ -152,11 +151,9 @@ NixOSで `etc_nixos_link` を選んだユーザーがいる場合、switch を�
    }
    ```
 
-`modules` には `hardware.nix` だけを挙げます（会社 PC は `isolation.nix` も）。ホスト名とアカウントは [hosts/](hosts/) の各ホストのファイルにあり、flake の有効化と Home Manager の統合は [hosts/common.nix](hosts/common.nix) が全 NixOS ホストに入れます。時刻帯と言語、Nix store の手入れ、管理者の権限は自動では入らないので、上の例のように選びます（[共通の規則](docs/howtouse/purpose-config.md#運用と権限の規則)）。個人用 PC では、`network_manager` の代わりに `personal_pc(my-new-host)` を選ぶと音声や印刷などシステム側の土台が入り、ホームに入るデスクトップや日本語入力の設定はユーザー向けに選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
+`imports` には `hardware.nix` だけを挙げます（会社 PC は `isolation.nix` も）。ホストが動く system は [flake.nix](flake.nix) の `hostSystems`、ホスト名とアカウントは [hosts/](hosts/) の各ホストのファイルにあり、flake の有効化と Home Manager の統合は [hosts/common.nix](hosts/common.nix) が全 NixOS ホストに入れます。時刻帯と言語、Nix store の手入れ、管理者の権限は自動では入らないので、上の例のように選びます（[共通の規則](docs/howtouse/purpose-config.md#運用と権限の規則)）。個人用 PC では、`network_manager` の代わりに `personal_pc(my-new-host)` を選ぶと音声や印刷などシステム側の土台が入り、ホームに入るデスクトップや日本語入力の設定はユーザー向けに選びます。機械で動かない利用目的（GPU、KVM、センサーが要るものなど）は評価で止まらないので、選ぶ人が確かめます（[分担](docs/architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
-Home Manager だけで管理するホストは `kind = "home"` にします。ユーザーは一人だけ書き、`modules` は Home Manager のモジュールになります。`home-manager switch --flake .#<構成名>` で適用します。`nixos.*` や `account.*` の要求が含まれると [purposes](docs/architecture/purpose-config.md#ホームだけの構成) が評価を止めます。
-
-`state_version` は初回導入時の値を維持します。マシン間 SSH に参加する場合は、[hosts/purposes.dsl](hosts/purposes.dsl) で接続元から接続先への `ssh_route(client, cu, server, su)` を選ぶか、各サービス利用規則（`use_xsaved`、`remote_build` など）を選びます。
+`system.stateVersion` は初回導入時の値を維持します。Home Manager の側にも `home-manager.users.<u>.home.stateVersion` があり、ホストのファイルで `lib.mkDefault` で設定します。マシン間 SSH に参加する場合は、[hosts/purposes.dsl](hosts/purposes.dsl) で接続元から接続先への `ssh_route(client, cu, server, su)` を選ぶか、各サービス利用規則（`use_xsaved`、`remote_build` など）を選びます。
 
 NixOS ホストの利用者が自分のホームを別の flake で管理する場合は、[自分の flake でホームを管理する](docs/howtouse/users.md#自分の-flake-でホームを管理する)を参照してください。ホームだけの変更に NixOS の再構築は要りません。
 

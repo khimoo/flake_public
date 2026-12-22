@@ -87,7 +87,7 @@ Drive の一覧が取れなければ、その旨を出して 0 で返す。
 `/mnt/backup` の直下は、用途ごとに所有者を分けられるよう root のまま残す。
 tmpfiles は `local-fs.target` の後に実行されるので、マウント前のルートにディレクトリができてマウントに隠されることはない。
 
-ユーザーの `purposes` で利用目的 `game` を選ぶと、右辺の `minecraft` から `minecraft_backup` が入る。保存先も同じホストのファイルで指定し、コンポーネントがコマンドと timer を生成する。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で利用目的 `game(<ホスト>, <ユーザー>)` を選ぶと、右辺の `minecraft` から `minecraft_backup` が入る。保存先は [hosts/facts.dsl](../../hosts/facts.dsl) の `backup_dir`、`minecraft_repo`（`backup_dir` からの相対パス）、`minecraft_remote` を規則が `unsafe` の引数で渡して決め、コンポーネントがコマンドと timer を生成する。
 
 ## `prismlauncher.cfg` は Nix で管理しない
 

@@ -1,11 +1,11 @@
 # Google Cloud（GCE）オフロードの設計
 
-> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの表 `hosts/nixos-gce/default.nix` も消した。要素（`deploy_from_cache` など）、ハードウェア設定（`hosts/nixos-gce/hardware.nix`）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
+> **撤去済み（2026-12）**: `nixos-gce` と `flake-cache-worker`、キャッシュのバケット、サービスアカウント、WIF、GitHub の変数 `FLAKE_CACHE_*` は削除した。ホストの定義 `hosts/nixos-gce/default.nix` も消した。ハードウェア設定（`hosts/nixos-gce/hardware.nix`）とこの文書は、記録として残している。xsaved は nixos-desktop と nixos-oci に移した（[設計](./xsaved-oci.md)）。
 
 使い方: [GCE へのオフロードとローカル復帰](../howtouse/gce-offload.md)
-実装: [expose_services](../../props/network/ssh.dsl)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)（当時の `find_home_server.nix` は後の新 `purposes` 移行で `service_host` / `service_user` の事実と `ssh_route` に置き換えて削除した）
+実装: [expose_services](../../props/network/ssh.dsl)、[auto_upgrade.nixos.nix](../../props/system/auto_upgrade.nixos.nix)、[hosts/nixos-gce/hardware.nix](../../hosts/nixos-gce/hardware.nix)（当時の `find_home_server.nix` は後の新 `purposes` 構成で `service_host` / `service_user` の事実と `ssh_route` に置き換えて削除した）
 
-Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial 仕様](https://cloud.google.com/free/docs/free-cloud-features)）を活用して、Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved` を GCE 上の NixOS VM で動かし、期間終了後に `purposes` の変更だけで `nixos-desktop` へ戻せるようにするための判断。
+Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial 仕様](https://cloud.google.com/free/docs/free-cloud-features)）を活用して、Nix リモートビルド、Rust の `cargo remote-run`、および `xsaved` を GCE 上の NixOS VM で動かし、期間終了後に構成の選択を変えるだけで `nixos-desktop` へ戻せるようにするための判断。
 
 ## サービス単位で接続先を解決する（`find_home_server` と `expose_services`）
 
@@ -14,12 +14,11 @@ Quaderno の取り込みやリモートの GUI アプリ（waypipe）は手元�
 - `expose_services`: そのアカウントが持つ `serve_*` を他のホストへ SSH / Tailscale 越しに公開する役目（`role = true`）とし、`linger = true`、`ssh_server`、`authorize_lan_key`、`tailscale` を要求する。
 - `find_home_server`: `expose_services` が有効なすべてのホスト・アカウントを走査し、`serve_*` ごとに「それを提供している唯一のホストとアカウント」を `services[<serve_*>]` に記録する。同じ `serve_*` を複数のサーバが同時に持った場合はエラーで止める。
 
-クライアント側のコンポーネント（`remote_build`, `cargo_remote_run`, `use_xsaved`, `use_quaderno_archive`, `use_alook`）は、ホストの `purposes` でどの `serve_*` をどのサーバに置くかだけで接続先が切り替わる。
-また、`expose_services` を選ばずにローカルで `serve_xsaved` だけを動かすテスト用ホストは、ネットワーク上のサービス提供者として衝突しない。
+クライアント側のコンポーネント（`remote_build`, `cargo_remote_run`, `use_xsaved`, `use_quaderno_archive`, `use_alook`）は、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host` / `service_user` でどの `serve_*` をどのサーバに置くかが決まり、接続先が切り替わる。
 
 ## クラウド VM には `personal_files` と age 鍵を配らず、`authorize_lan_key` で SSH を受ける
 
-`connect_ssh` と `find_home_server` は、SSH ログインを受け付けるアカウントの目印として `authorize_lan_key`（`role = true`）を参照する。
+`connect_ssh` は、SSH ログインを受け付けるアカウントの目印として `authorize_lan_key` を参照する。
 `personal_files` は GitHub の秘密鍵（`id_github`）、個人の秘密一式、private repo の自動 clone まで有効にするため、クラウド VM には指定しない。
 
 また、`.sops.yaml` は単一の age 鍵（`~/.config/sops/age/keys.txt`）で `secrets/secrets.yaml` の全項目（自宅マシンへログインできる `lan_ssh_key` を含む）を暗号化している。GCE に `keys.txt` を置くと、GCE 侵害時に `lan_ssh_key` を復号されて自宅の `nixos-desktop`（`nixos-rebuild` が NOPASSWD）まで奪われるため、`serve_xsaved` 本体から `xsaved_backup`（`xsaved_restic_password` の復号を要求する）を分離し、GCE には `keys.txt` を置かずに運用できるようにした。

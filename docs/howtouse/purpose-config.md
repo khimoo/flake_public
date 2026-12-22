@@ -11,9 +11,9 @@
 - 複数ホストで共通する塊は、同じファイルの上位規則（`base_nixos(m)`、`admin_user(m, u)`、`personal_workstation_user(m, u)`）にまとめています。
 - 単一母艦を持つ自分用サービス（`xsaved`、`aiboard`、`builds` など）の配置は、`service_host(<サービス>)` と `service_user(<サービス>)` の事実で 1 か所に定義します。
 
-ホストの `modules` に書いた設定は、利用目的を外しても残ります。他の利用目的や他のユーザーが同じシステム設定を必要としているときも、その設定は残ります。
+ホストの `imports` に書いた設定は、利用目的を外しても残ります。他の利用目的や他のユーザーが同じシステム設定を必要としているときも、その設定は残ります。
 
-`home_manager = false` のユーザーは、システム側だけの規則を選べます。ホームの設定（`home.*` の要求や `home.unsafe`）を求める規則を選ぶと評価が止まります（[ホームを誰が管理するか](users.md#ホームを誰が管理するか)）。
+Home Manager の管理外のユーザー（ホストのファイルの `home-manager.users` に挙げない人）は、システム側だけの規則を選べます。ホームの設定（`home.*` の要求や `home.unsafe`）を求める規則を選ぶと、ホストの assertion（`!(config.home-manager.users ? <名前>)`）が評価を止めます（[ホームを誰が管理するか](users.md#ホームを誰が管理するか)）。
 
 ## 運用と権限の規則
 
@@ -37,15 +37,6 @@
 | `network_manager_access(m, u)` | `networkmanager` グループに入れる。NetworkManager 自体は有効にしない |
 
 権限を外すときの注意は[管理者権限](users.md#管理者権限)を参照してください。
-
-旧形式のホスト宣言では、次の項目を削除してから DSL で対応する規則を選びます。これらの項目が残っていると評価が止まります。
-
-| 廃止した項目 | 移行先 |
-|---|---|
-| ホストの `purposes`、ユーザーの `purposes` | [hosts/purposes.dsl](../../hosts/purposes.dsl) の `select { ... }` に書く |
-| ホストの `timezone`、`locale` | `timezone(m, ...)`、`locale(m, ...)` を選ぶ |
-| ユーザーの `admin` | `true` と同じ設定には `passwordless_rebuild(m, u)` を選ぶ。`false` は項目を削除する |
-| ユーザーの `extra_groups`、`shell` | `account.extraGroups(m, u)`、`account.shell(m, u)` を要求する規則を選ぶ。既定のシェルなら項目を削除する |
 
 ## 十分条件を編集する
 
@@ -81,22 +72,27 @@ DSL と同じディレクトリにファイルを置き、規則の右辺に、�
 
 ````text
 mimikopi(m, u) <= {
-  nixos.unsafe(m, u) ```nix
+  nixos.unsafe(m, u, data_device(m), mimikopi_data_subvolume(m)) ```nix
     import ./mimikopi.user.nix
+  ```,
+  home.unsafe(m, u, mimikopi_hsa_override(m)) ```nix
+    import ./mimikopi.home.nix
   ```
 }
 ````
 
-`mimikopi.user.nix` は、名前を受け取ってモジュールを返す関数にします。
+`mimikopi.user.nix` は、名前と事実を受け取ってモジュールを返す関数にします（[実装](../../props/media/mimikopi.user.nix)）。
 
 ```nix
-name:
-{ host, ... }:
-let
-  user = builtins.head (builtins.filter (u: u.name == name) host.users);
-in
+name: data_device: subvolume:
+{ config, ... }:
 {
-  # user.home などを使う設定
+  # config.users.users.${name}.home などを使う設定
+  fileSystems."${config.users.users.${name}.home}/.local/share/mimikopi" = {
+    device = data_device;
+    fsType = "btrfs";
+    options = [ "subvol=${subvolume}" "nofail" ];
+  };
 }
 ```
 

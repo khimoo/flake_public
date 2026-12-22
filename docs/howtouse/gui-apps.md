@@ -5,7 +5,7 @@
 
 ## 追加・削除の手順と場所
 
-アプリはユーザーの利用目的ごとに選びます。ホストのファイル（`hosts/<ホスト>/default.nix`）のユーザーの `purposes` に、`web_procedures`（右辺の `web_browsing` が Zen を既定ブラウザにし、Firefox、Brave、Google Chrome も入れる）、`draw`（右辺の `inkscape`）、`work_ss`（右辺の `teams_dispatcher`）などを挙げます（[purpose-config.md](./purpose-config.md)）。無効にするにはユーザーの `purposes` から対応する利用目的を外します。kitty とフォントは [gui.home.nix](../../props/gui/gui.home.nix) が担当します。`gui`、`desktop`、`japanese_input` は、desktop と spin713 では `personal_pc` の右辺から、会社 PC では `purposes` の `gui` から入ります。
+アプリはユーザーの利用目的ごとに選びます。[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に、`web_procedures`（右辺の `web_browsing` が Zen を既定ブラウザにし、Firefox、Brave、Google Chrome も入れる）、`draw`（右辺の `inkscape`）、`work_ss`（右辺の `teams_dispatcher`）などを挙げます（[purpose-config.md](./purpose-config.md)）。無効にするには選択から対応する利用目的を外します。kitty とフォントは [gui.home.nix](../../props/gui/gui.home.nix) が担当します。`gui`、`desktop`、`japanese_input` は、desktop と spin713 では `personal_pc` の右辺から、会社 PC では選択の `gui(nixos-work-wsl, nixos)` から入ります。
 
 規則の右辺に `gui_apps` を含め、Home Manager のモジュールから `local.gui_apps.<機能名>` にアプリを追加します。[gui_apps.home.nix](../../props/gui/gui_apps.home.nix) がパッケージ、Wayland 起動設定、自動起動、MIME タイプの関連付けをまとめます。[資料を読む設定](../../props/notes/read_materials.home.nix) では次のように PDF を開くアプリを指定します。
 

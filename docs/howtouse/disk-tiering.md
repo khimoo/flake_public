@@ -13,10 +13,10 @@ nixos-desktop では、高速な NVMe（`/`、`/nix/store`、`~/sagyo`）と SAT
 - **`@backup`（マウント先: `/mnt/backup`）**
   バックアップ用領域です。`minecraft_backup`（利用目的 `game`）か `serve_quaderno_archive` を選ぶと、共通の規則 `backup_storage`（[backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)）がマウントします。両方を外すと次の switch でアンマウントされ、`/mnt/backup` は空のディレクトリに見えますが、subvol の中のデータは残ります。どちらかを選び直すと元どおり見えます。
 - **`@vm`、`@mimikopi`、`@xsaved`**
-  各コンポーネント（[windows_vm_images.nixos.nix](../../props/windows/windows_vm_images.nixos.nix)、[mimikopi.home.nix](../../props/media/mimikopi.home.nix)、[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)）によってマウントされます。これら 3 つの subvol 名は コンポーネント定義ではなく、ホストのファイル設定ファイルで指定します。
-  - `@vm`: `windows_vm_images_subvolume`
-  - `@mimikopi`: `mimikopi_data_subvolume`
-  - `@xsaved`: ユーザーの `xsaved` の `data_subvolume`
+  各コンポーネント（[windows_vm_images.nixos.nix](../../props/windows/windows_vm_images.nixos.nix)、[mimikopi.home.nix](../../props/media/mimikopi.home.nix)、[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)）によってマウントされます。これら 3 つの subvol 名は コンポーネント定義ではなく、事実として [hosts/facts.dsl](../../hosts/facts.dsl)（`@vm`、`@mimikopi`）と [hosts/purposes.dsl](../../hosts/purposes.dsl)（`@xsaved`）に書き、規則が `unsafe` の引数で渡します。
+  - `@vm`: 事実 `windows_vm_images_subvolume(nixos-desktop)`
+  - `@mimikopi`: 事実 `mimikopi_data_subvolume(nixos-desktop)`
+  - `@xsaved`: 事実 `xsaved_data_subvolume(nixos-desktop, pomu)`
 
 なお、`@mimikopi` と `@xsaved` は該当アプリケーションを有効化した後に手動で作成する subvol です。未作成の状態でもシステムの起動が妨げられないよう、マウントオプションに `nofail` が付与されています。
 
@@ -40,7 +40,7 @@ lsattr -d /var/lib/libvirt/images           # @vm が NOCOW に設定されて�
    sudo umount /mnt/sda
    ```
 
-2. その subvol を使う機能の `.nixos.nix` に `fileSystems."/path/to/mount"` を追記します。[backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix) を雛形にし、`device` には `host.data_device` を使います。
+2. その subvol を使う機能の `.nixos.nix` に `fileSystems."/path/to/mount"` を追記します。[backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix) を雛形にし、`device` には事実 `data_device(<ホスト>)`（[hosts/facts.dsl](../../hosts/facts.dsl)）を使います。
 3. 設定を反映します。
 
    ```sh
@@ -53,7 +53,7 @@ lsattr -d /var/lib/libvirt/images           # @vm が NOCOW に設定されて�
 ## 既存データを持つユーザーを追加する手順
 
 個人フォルダを bind mount すると、NVMe 上の同名ディレクトリ内にあった既存ファイルはマウントによって隠れてしまいます。
-そのため、ユーザーの `purposes` に `personal_folders` を追加する前に、対象ユーザーをログアウトさせた上でデータを SATA ドライブ側へ移行します。
+そのため、[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `personal_folders(<ホスト>, <ユーザー名>)` を追加する前に、対象ユーザーをログアウトさせた上でデータを SATA ドライブ側へ移行します。
 
 1. SATA ドライブ側に対象ユーザー用のディレクトリを作成し、データを退避します。
 
@@ -104,7 +104,7 @@ sudo nix shell nixpkgs#btrfs-progs -c bash -c \
   'for s in personal vm backup; do btrfs subvolume create /mnt/sda/@$s; done'
 sudo chattr +C /mnt/sda/@vm
 
-# UUID の確認（出力結果をホストのファイルの data_device に設定）
+# UUID の確認（出力結果を hosts/facts.dsl の data_device(nixos-desktop) に設定）
 sudo blkid -s UUID -o value /dev/sda1
 ```
 

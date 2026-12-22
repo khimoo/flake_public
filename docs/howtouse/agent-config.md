@@ -97,7 +97,7 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
    agent_config_repo = "git@example.org:user/agents-private.git";
    ```
 
-3. 対象ホストの設定（`hosts/<ホスト>/default.nix`）において、該当ユーザーの `purposes` に AI エージェントを利用する purpose（右辺に `use_ai_agents` を含む `programming` など）が含まれていることを確認し、switch を実行します。`use_ai_agents` により `agent_config` が取り込まれます（同一定義を AI エージェントを利用する各ホストで共有します）。
+3. 対象ホストの設定（[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択）において、該当ユーザーに AI エージェントを利用する目的（右辺に `use_ai_agents` を含む `programming` など）が含まれていることを確認し、switch を実行します。`use_ai_agents` により `agent_config` が取り込まれます（同一定義を AI エージェントを利用する各ホストで共有します）。
 
 T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同名の項目があると、Home Manager が退避や上書きをする前に処理が止まります。[T3 Code の手順](./t3code.md) に従って中身を確認してください。
 

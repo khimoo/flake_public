@@ -31,10 +31,12 @@ clone 対象の repo と flake 自身に対して `git pull --ff-only` を実行
 
 ## clone する repo を変更する
 
-ホストのユーザーの `purposes` でユーザーが `personal_files` を選び、同じファイルの `private_repos` に URL とホームからの相対パスを指定します。例は [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) を参照してください。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択でユーザーが `personal_files` を選び（現在は `personal_workstation_user` の右辺）、clone する repo はホストのファイルの `home-manager.users.<ユーザー>.local.personalFiles.repos` に URL とホームからの相対パスで指定します。例は [hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) を参照してください。
 
-```python
-private_repos = [{"url": "git@example.org:me/project.git", "dest": "sagyo/project"}]
+```nix
+home-manager.users.pomu.local.personalFiles.repos = [
+  { url = "git@example.org:me/project.git"; dest = "sagyo/project"; }
+];
 ```
 
 エージェント設定は [owner.nix](../../hosts/owner.nix) の `agent_config_root`（ホームからの相対パス）と `agent_config_repo`（URL）で指定します。`agent_config` を選んだユーザーには、`agent_links` が clone と GitHub 鍵の配置を宣言します。vault と memex-nix の URL と配置先は [memex.home.nix](../../props/notes/memex.home.nix) にあります。
@@ -52,7 +54,7 @@ clone 対象の repo がなく、`lan_ssh_key` が入っておらず、ユーザ
 SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops secrets/secrets.yaml
 ```
 
-持ち主の値（[owner.nix](../../hosts/owner.nix) の `secrets`）またはホストのファイルに、ホームからの相対パスで指定します。ユーザーの `purposes` に `personal_files` を含めます。
+持ち主の値（[owner.nix](../../hosts/owner.nix) の `secrets`）またはホストのファイルの `local.personalFiles.secrets` に、ホームからの相対パスで指定します。ユーザーは [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `personal_files` を選びます。
 
 ```python
 secrets = [{"secret": "gemini_api_key", "path": ".config/gemini/api-key"}]

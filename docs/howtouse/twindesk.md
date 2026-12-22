@@ -24,7 +24,7 @@ USB 接続や Android アプリの個別表示には、Android の開発者向�
 ## 更新と無効化
 
 バージョンは [flake.nix](../../flake.nix) の `twindesk.url` で選び、`nix flake update twindesk` と再適用で更新する。
-無効化する場合は、ユーザーの `purposes` に直接書いた `twindesk` と、[niri_overlay](../../props/desktop/niri/niri.dsl) の右辺から `twindesk` を外し、[niri_overlay.home.nix](../../props/desktop/niri/niri_overlay.home.nix) の `_STARTUP` と `_WINDOWS` からも TwinDesk の行を外して再適用する。
+無効化する場合は、[personal_desktop](../../props/desktop/desktop.dsl) の右辺から `twindesk(m, u)` と、[niri_overlay](../../props/desktop/niri/niri.dsl) の右辺から `twindesk` を外し、[niri_overlay.home.nix](../../props/desktop/niri/niri_overlay.home.nix) の `_STARTUP` と `_WINDOWS` からも TwinDesk の行を外して再適用する。
 
 ## Nix パッケージと udev の補完
 

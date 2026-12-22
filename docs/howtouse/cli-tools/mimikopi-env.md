@@ -2,7 +2,7 @@
 
 耳コピ（楽曲の自動採譜）スキルで使用する機械学習モデルを、uv 環境下で実行するためのコマンドです。
 この環境は nixos-desktop にのみ導入されています。
-[hosts/nixos-desktop/default.nix](../../../hosts/nixos-desktop/default.nix) のユーザーの `purposes` で `make_music` を選ぶと、`make_music` の右辺から `mimikopi` が入ります。GPU の有無は評価では確かめないので、`make_music` は ROCm で計算できるホストでだけ選んでください。データ保存先（`mimikopi_data_dir`）、その subvol（`mimikopi_data_subvolume`）、GPU 互換性の指定（`mimikopi_hsa_override`）も同ファイルで設定します。無効にするにはユーザーの `purposes` から `make_music` を外します。
+[hosts/purposes.dsl](../../../hosts/purposes.dsl) の選択で `make_music(nixos-desktop, pomu)` を選ぶと、`make_music` の右辺から `mimikopi` が入ります。GPU の有無は評価では確かめないので、`make_music` は ROCm で計算できるホストでだけ選んでください。データ保存先は `data_device(nixos-desktop)`（[hosts/facts.dsl](../../../hosts/facts.dsl)）、その subvol は事実 `mimikopi_data_subvolume(nixos-desktop)`、GPU 互換性の指定は事実 `mimikopi_hsa_override(nixos-desktop)` を規則が `unsafe` の引数で渡します。無効にするには選択から `make_music` を外します。
 
 設計: [mimikopi-env の設計](../../architecture/mimikopi-env.md)
 

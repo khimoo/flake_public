@@ -6,7 +6,7 @@ Gemini Decisions API（`gemini-decision-1`）を端末やスクリプトから�
 
 ## 前提・有効化
 
-- `nixos-desktop` と `nixos-spin713` の `pomu` の `purposes` に `"gemini_decisions"` を入れています。
+- [hosts/purposes.dsl](../../hosts/purposes.dsl) の `personal_workstation_user` の右辺に `gemini_decisions(m, u)` があり、`nixos-desktop` と `nixos-spin713` の `pomu` で選んでいます。
 - API キーは既定で `personal_files` が配る `~/.config/gemini/api-key`（AI Studio 無料枠）を読みます。
 - 有料枠や別プロジェクトのキーで実行したい場合は、次の優先順で上書きできます。
   1. `--api-key-file /path/to/key`

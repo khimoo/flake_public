@@ -7,9 +7,9 @@ nixos-desktop の Blender（ROCm 版）は、画質に関わる設定を変え�
 
 ## 有効にする条件
 
-ユーザーの `purposes` に `game_development` を入れると `blender` が入る。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `game_development(<ホスト>, <ユーザー>)` を入れると `blender` が入る。
 `blender` は ROCm で計算できるホストで選ぶ。`gamemode` も一緒に入る。
-`cpu_boost` は nixos-desktop の [purposes](../../hosts/nixos-desktop/default.nix) で別に選んでいるので、Blender を外しても残る。
+`cpu_boost` は nixos-desktop の選択で別に選ばれているので、Blender を外しても残る。
 
 ## 起動すると決まること
 

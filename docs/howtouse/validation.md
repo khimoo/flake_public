@@ -82,15 +82,15 @@ PR 本文に更新された lock ノードと変更前後の `rev` / `narHash` �
 実行には Nix（Flakes 有効）、Python 3、Git、Bash が必要です。なお、世代の切り替え（switch）は行いません。
 
 ```sh
-bash scripts/check.sh          # 全ホストと全 home の軽量評価、この system の全 check のビルド
+bash scripts/check.sh          # 全ホストの軽量評価と rejection、この system の全 check のビルド
 bash scripts/check.sh --full   # さらに toplevel と全システムの check を nix flake check で評価
 ```
 
 引数なしでは、次を順に実行します。変更したファイルから対象を選ぶことはしません。入力が変わっていない check は Nix が前回のビルド結果を使うので、変更に関係する check だけが実際に動きます。
 
-1. 全 NixOS ホストの assertions と `system.path` の drvPath、全 `homeConfigurations` の activation の drvPath を評価します。
+1. 全 NixOS ホストの assertions と `system.path` の drvPath を評価します。
 2. 実行中の system の check をすべてビルドします（`--keep-going`）。文書検証（`docs`）も check に含まれます。
-3. [tests/rejections.nix](../../tests/rejections.nix) の構成を個別に評価し、指定した理由で評価が止まることを確かめます。
+3. [tests/rejections.nix](../../tests/rejections.nix) の各ケースを `nix eval --impure --raw --expr 'import ./tests/rejections.nix { case = "<名前>"; }'` で個別に評価し、指定した理由で評価が止まることを確かめます。
 4. `git diff --check` で差分の空白を検査します。
 
 `--full` は、さらに `nix flake check --all-systems --no-build` を実行します。各ホストの `system.build.toplevel` と、aarch64-darwin を含む全システムの check を評価します。Darwin のテスト用ホストは独自の利用目的を持つため、先に `darwin-home.drvPath` を評価して DSL のコンパイル結果を用意します。Darwin 用のホームはビルドしません。
@@ -122,7 +122,7 @@ check は、[恒久テストを残す条件](#恒久テストを残す条件) �
 
 ### 評価の範囲
 
-既定の実行の評価は、各ホストの assertions、`system.path`、home の activation までです。toplevel のビルドや実機の動作確認を意味しません。
+既定の実行の評価は、各ホストの assertions と `system.path` までです。toplevel のビルドや実機の動作確認を意味しません。
 
 `niri-config` は、Niri を使う実在のユーザーの KDL を、flake の入力 `niri`（khimoo/niri の overlay ブランチ）で読みます。nixpkgs の Niri 26.04 は Super 単押しのバインドも `overlay` の節も読めないので、構文の確認には使えません。
 

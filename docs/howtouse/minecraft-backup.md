@@ -2,7 +2,7 @@
 
 PrismLauncher のインスタンスを終了した際、restic を用いてローカルリポジトリ（`/mnt/backup/minecraft/repo`）へデータを取り込み、さらに Google Drive（`gdrive:minecraft-backups/<ホスト名>`）へ同期します。
 Drive 上のリポジトリはマシンごとに隔離されており、各マシンは自身の領域にのみ書き込みを行い、他マシンの領域は読み取り専用として扱います。
-[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) のユーザーの `purposes` で利用目的 `game` を選んで `minecraft` が右辺に挙げる `minecraft_backup` を有効にし、同ファイルの `backup_dir`、`minecraft_repo`（`backup_dir` からの相対パス）、`minecraft_remote` で保存先を指定します。nixos-desktop でのみ有効化しています。無効にするにはユーザーの `purposes` から `game` を外します。リポジトリは消えません。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で利用目的 `game(<ホスト>, <ユーザー>)` を選んで `minecraft` が右辺に挙げる `minecraft_backup` を有効にし、保存先は [hosts/facts.dsl](../../hosts/facts.dsl) の `backup_dir`、`minecraft_repo`（`backup_dir` からの相対パス）、`minecraft_remote` を規則が `unsafe` の引数で渡して指定します。nixos-desktop でのみ有効化しています。無効にするには選択から `game` を外します。リポジトリは消えません。
 
 設計ドキュメント: [Minecraft バックアップの設計](../architecture/minecraft-backup.md)
 

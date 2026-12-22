@@ -4,10 +4,10 @@
 
 | 選ぶもの | 選ぶ場所 | 働き |
 |---|---|---|
-| `tcp_bbr` | ホストの `purposes` | このホストが送る TCP を、損失があっても遅くなりにくくする |
-| `dns_over_tls` | ホストの `purposes` | OS 全体の名前解決を暗号化した TCP で行う |
-| `serve_outbound_proxy` | サーバのユーザーの `purposes` | ほかのホストの通信を、このサーバから外へ出す |
-| `use_outbound_proxy` | クライアントのユーザーの `purposes` | このユーザーのセッション・Firefox・Zen と `nix-daemon` の通信を、そのサーバ経由にする |
+| `tcp_bbr` | [hosts/purposes.dsl](../../hosts/purposes.dsl) のホストの選択 | このホストが送る TCP を、損失があっても遅くなりにくくする |
+| `dns_over_tls` | hosts/purposes.dsl のホストの選択 | OS 全体の名前解決を暗号化した TCP で行う |
+| `serve_outbound_proxy` | `use_outbound_proxy` の右辺が引き込むサーバの規則 | ほかのホストの通信を、このサーバから外へ出す |
+| `use_outbound_proxy` | hosts/purposes.dsl のユーザーの選択 | このユーザーのセッション・Firefox・Zen と `nix-daemon` の通信を、そのサーバ経由にする |
 
 ブラウザの DNS over HTTPS は、Firefox と Zen を使う全員に入ります（[ブラウザ](browsers.md#名前解決dns-over-https)）。
 
@@ -16,12 +16,11 @@
 
 ## 使い始める
 
-1. サーバに `serve_outbound_proxy` を含む構成を適用します。`serve_outbound_proxy` を選べるサーバは 1 台だけです。
-2. クライアントに `use_outbound_proxy` を含む構成を適用します。
-3. Firefox と Zen を再起動し、端末のセッション環境変数（`http_proxy` / `https_proxy`）を反映するため再ログイン（または新しいセッションを開始）します。
-4. `fq` を既存のネットワークインタフェースにも効かせるため、都合のよいときに両方のホストを再起動します。BBR は、適用後に張った TCP 接続から効きます。
+1. [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `use_outbound_proxy(<ホスト>, <ユーザー>)` を選んで構成を適用します。サーバの規則 `serve_outbound_proxy` は `use_outbound_proxy` の右辺から引き込まれ、サーバのホストは同ファイルの事実 `service_host(outbound_proxy)` と `service_user(outbound_proxy)` で決まります（現在は nixos-oci の pomu。同じ事実を二重に定義すると評価が止まります）。
+2. Firefox と Zen を再起動し、端末のセッション環境変数（`http_proxy` / `https_proxy`）を反映するため再ログイン（または新しいセッションを開始）します。
+3. `fq` を既存のネットワークインタフェースにも効かせるため、都合のよいときに両方のホストを再起動します。BBR は、適用後に張った TCP 接続から効きます。
 
-やめるときは、`purposes` から外して適用します。プロキシをやめるときは、クライアントから先に外します。サーバだけを外すと、クライアントの評価が止まります。
+やめるときは、選択から `use_outbound_proxy` を外して適用します。サーバの規則はクライアントから引き込まれるので、クライアントとサーバの両方が一緒に消えます。
 
 ## 動いているか確かめる
 

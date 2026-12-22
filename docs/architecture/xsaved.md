@@ -25,7 +25,7 @@ X の Cookie と GPU は nixos-desktop にあり、使うときだけ起動す�
 状態ごとに書き込む側を一つに決めるので、ホストをまたぐ書き込みの競合は起きない。
 
 `serve_xsaved(m, u)` はサーバー側の規則、`collect_xsaved(m, u)` は取得と計算側の規則で、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host(xsaved)` と `service_user(xsaved)` から接続先を引き、`serve_xsaved` と `ssh_route` を右辺で要求する。
-DB の名前はサーバーのユーザーの `xsaved` の `database` で決まり、`collect_xsaved` は全ホストのファイルの値（`machines`）からサーバーの表を読む。同じ名前を二つのホストに書かない。
+DB の名前は [hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `xsaved_database(<サーバーのホスト>, <サーバーのユーザー>)` で決まり、`collect_xsaved` と `serve_xsaved` の規則が DSL 引数で受け取ってモジュールに渡します。同じ事実を二か所に定義すると重複のエラーになります。
 データとflake input のストアパス、`xsaved-env` に渡す引数、Postgres のメジャー版は、どちらの側も [xsaved_base.nix](../../props/xsaved/xsaved_base.nix) から読む。
 サーバーの `xsaved` は `doctor`、`status`、`search`、`similar`、`serve` だけを実行し、ほかのサブコマンドは `collect_xsaved` のホストで実行するよう案内して止まる。サーバーの `tweets/` は受け取った写しなので、サーバーで取得や登録をすると、写しと DB が送り手の知らない状態になる。
 
@@ -69,7 +69,7 @@ mimikopi-env で測ったときは、ROCm 版の torch の環境は展開後に�
 
 ## データを SATA の専用 subvol に置く
 
-nixos-desktop では、SATA SSD に `@xsaved` を作り、`~/.local/share/xsaved` にマウントする（[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)。ユーザーの `xsaved` の `data_subvolume` で subvol を指定し、`xsaved_data` を `purposes` に挙げる）。
+nixos-desktop では、SATA SSD に `@xsaved` を作り、`~/.local/share/xsaved` にマウントする（[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)。規則 `xsaved_data` は [hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `xsaved_data_subvolume(<ホスト>, <ユーザー>)` から subvol 名を受け取り、選択で `xsaved_data` を選ぶ）。
 取得したメディアと、uv の環境とモデルのチェックポイントはどれも大きく、読み書きはシーケンシャルが中心なので、[disk-tiering.md](./disk-tiering.md) の分け方ではコールド層に当たる。
 
 取得したツイート（`tweets/`）と、取得し直せる環境（`venv/`、`uv-cache/`、`python/`、`huggingface/`）を一つの subvol に置く。
