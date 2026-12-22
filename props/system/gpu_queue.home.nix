@@ -6,6 +6,8 @@
 }:
 let
   gpu_queue = import ./gpu_queue.nix { inherit pkgs; };
+  # PolyStrata が動いていないホストでは、GPU は空いていると答える。
+  release = pkgs.callPackage ../agents/polystrata/release.nix { };
 in
 {
   # デーモンに渡す翻訳サーバのコマンド。書けるのは1つの機能だけ（translate_hermes）。
@@ -23,7 +25,9 @@ in
         ExecStart = lib.concatStrings (
           [
             gpu_queue.cli
-            "/bin/gpu-queue daemon"
+            "/bin/gpu-queue daemon --release "
+            release
+            "/bin/polystrata-release"
           ]
           ++ lib.optional (config.local.gpu_queue.server != null) " ${config.local.gpu_queue.server}"
         );

@@ -11,6 +11,7 @@
   coreutils,
   bash,
   writeShellApplication,
+  gpu-queue,
 }:
 let
   version = "0.2.20-poly.16";
@@ -145,6 +146,10 @@ cat > "$CFG" <<JSON
   "backend": "hip",
   "host": "127.0.0.1",
   "port": $PORT,
+  "lazy_load": true,
+  "before_load": ["${gpu-queue}/bin/gpu-queue", "turn"],
+  "before_load_timeout_s": 300,
+  "before_load_strict": true,
   "log": "$STATE_DIR/strata-qwen4-gsq.log"
 }
 JSON

@@ -2,7 +2,9 @@
 # OpenAI / Anthropic 互換の API を http://127.0.0.1:8080/v1 に出す（docs/howtouse/local-llm.md）。
 { pkgs, ... }:
 let
-  polystrata = pkgs.callPackage ./polystrata { };
+  polystrata = pkgs.callPackage ./polystrata {
+    gpu-queue = (import ../system/gpu_queue.nix { inherit pkgs; }).cli;
+  };
   stateDir = "/var/lib/polystrata";
 in
 {
