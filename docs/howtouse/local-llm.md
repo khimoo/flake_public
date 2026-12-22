@@ -55,7 +55,10 @@ colab-glimmer set 'https://xxxx.trycloudflare.com' 'sk-glimmer-...'
 colab-glimmer status
 ```
 
-3. 使い終わったら Colab のランタイムを切断して CU 消費を止め、必要なら `colab-glimmer clear` を実行します。Colab が停止・応答不能になると、`llm-fallback-router` は 30 秒クールダウン付きで自動的にローカル Qwen4（`127.0.0.1:8080`）へ切り替わります。
+3. 使い終わったら `colab-glimmer stop` を実行すると、Colab 側の制御プロキシが `google.colab.runtime.unassign()` でランタイムを解放し、ローカル設定も自動でクリアします。
+   - `colab-glimmer stop --if-idle` は、他のリクエストが推論中でないときだけ停止します（処理中なら `HTTP 409` を受けてスキップするため、並列スレッドを巻き込みません）。
+   - 切り忘れた場合でも、ノートブックの制御プロキシが既定 **20 分** 無通信（`IDLE_TIMEOUT_MIN` で変更可）で自動的に `runtime.unassign()` を呼び、CU 消費を止めます。
+   - Colab が停止・応答不能になると、`llm-fallback-router` は 30 秒クールダウン付きで自動的にローカル Qwen4（`127.0.0.1:8080`）へ切り替わります。
 
 ## 動いているか確かめる
 

@@ -86,7 +86,15 @@
       '';
 
   llm-fallback-router = python "llm-fallback-router" ./llm-fallback-router.py {
-    env.ROUTER_UNDER_TEST = ../llm-fallback-router/router.py;
+    tools = [
+      pkgs.bash
+      pkgs.coreutils
+      pkgs.curl
+    ];
+    env = {
+      ROUTER_UNDER_TEST = ../llm-fallback-router/router.py;
+      COLAB_GLIMMER_UNDER_TEST = ../llm-fallback-router/colab-glimmer.sh;
+    };
   };
 
   remote-agent-dispatch = python "remote-agent-dispatch" ./remote-agent-dispatch.py {

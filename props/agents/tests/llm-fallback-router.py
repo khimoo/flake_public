@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -126,6 +127,84 @@ class FallbackRouterTest(unittest.TestCase):
                 r_srv.shutdown()
                 colab_srv.shutdown()
                 qwen_srv.shutdown()
+
+
+class ColabGlimmerCliTest(unittest.TestCase):
+    def _run_cli(self, xdg_cache: Path, *args: str) -> subprocess.CompletedProcess:
+        env = dict(os.environ)
+        env["XDG_CACHE_HOME"] = str(xdg_cache)
+        env["LLM_ROUTER_URL"] = "http://127.0.0.1:1"
+        return subprocess.run(
+            ["bash", os.environ["COLAB_GLIMMER_UNDER_TEST"], *args],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_stop_sends_authenticated_shutdown_and_clears_endpoint(self):
+        seen = {}
+
+        class ControlMock(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                seen["path"] = self.path
+                seen["auth"] = self.headers.get("Authorization")
+                out = b'{"status":"shutting_down"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+        srv, url = start_mock(ControlMock)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                cache = Path(td)
+                ep = cache / "colab-glimmer" / "endpoint.json"
+                ep.parent.mkdir(parents=True)
+                ep.write_text(json.dumps({"base_url": url, "api_key": "sk-secret-test", "model": "muse-glimmer-1.5"}))
+                res = self._run_cli(cache, "stop")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(seen["path"], "/_control/shutdown")
+                self.assertEqual(seen["auth"], "Bearer sk-secret-test")
+                self.assertFalse(ep.exists())
+                self.assertNotIn("sk-secret-test", res.stdout + res.stderr)
+        finally:
+            srv.shutdown()
+
+    def test_stop_if_idle_keeps_endpoint_when_busy_409(self):
+        seen = {}
+
+        class BusyControlMock(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                seen["path"] = self.path
+                out = b'{"status":"busy","active_requests":1}'
+                self.send_response(409)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+        srv, url = start_mock(BusyControlMock)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                cache = Path(td)
+                ep = cache / "colab-glimmer" / "endpoint.json"
+                ep.parent.mkdir(parents=True)
+                ep.write_text(json.dumps({"base_url": url, "api_key": "sk-secret-test", "model": "muse-glimmer-1.5"}))
+                res = self._run_cli(cache, "stop", "--if-idle")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(seen["path"], "/_control/shutdown?if_idle=1")
+                self.assertTrue(ep.exists())
+                self.assertIn("busy", res.stdout)
+        finally:
+            srv.shutdown()
 
 
 if __name__ == "__main__":
