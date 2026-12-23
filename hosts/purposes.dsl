@@ -147,6 +147,9 @@ select {
   github_git_protocol(nixos-oci, pomu)
   xsaved_web_resident(nixos-oci, pomu)
   xsaved_backup(nixos-oci, pomu)
+  # Hermes の母艦の試験運用。移行（docs/architecture/hermes-architecture.md の Stage 1）で
+  # service_host(hermes) を nixos-oci に替え、serve_hermes に入れてからこの行を消す。
+  hermes_gateway(nixos-oci, pomu)
 
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)
