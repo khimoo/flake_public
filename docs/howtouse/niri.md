@@ -41,7 +41,7 @@
 
 [restore_desktop_session](../../props/desktop/restore_desktop_session.home.nix) を選んだホストでは、ローカルの Niri にログインすると `niri-session-restore.service` が前回のウィンドウ配置を戻します。
 通常のワークスペースとオーバーレイの両方で、どのモニターのどのワークスペースか、列の順、列の中の縦の順、タブ表示、幅と高さ、フローティングを戻します。
-アプリは、足りない数だけインストール済みの `.desktop` の `Exec=` で起動します。Hub と Bitwarden などは起動せず、開いたウィンドウを並べ直すだけです。
+アプリは、足りない数だけインストール済みの `.desktop` の `Exec=` で起動します。Hub と Bitwarden などは起動せず、開いたときに元の位置へ戻すだけです。
 ブラウザーのタブや端末で実行中のコマンドは戻りません。
 
 ログイン中はウィンドウやワークスペースが変わるたびに、2秒落ち着いてから `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存します。
@@ -49,7 +49,7 @@
 ログイン中に組が変わったときは、オーバーレイだけをその組の配置に並べ直し、通常のワークスペースは Niri が元のモニターへ戻すのに任せます。初めて使う組では並べ直さず、そのときの配置を保存します。
 いまの配置をすぐ保存するときは `niri-session-restore save`、保存した配置に並べ直すときは `niri-session-restore restore` を実行します。
 
-`journalctl --user -b -u niri-session-restore.service` で復元のログを確認できます。前回の配置を破棄するときは、`systemctl --user stop niri-session-restore.service` で保存を止めてから `session.json` を削除します。
+`journalctl --user -b -u niri-session-restore.service` で復元のログを確認できます。起動に失敗したアプリの記録は残り、次のログインでもう一度起動します。この記録を消すときや前回の配置を破棄するときは、`systemctl --user stop niri-session-restore.service` で保存を止めてから `session.json` を削除します。
 
 ## 設定を変更する
 

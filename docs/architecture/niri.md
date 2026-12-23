@@ -49,7 +49,7 @@ GUI アプリをログイン時に起動するのは `niri-session-restore` だ�
 
 ## Niri は khimoo/niri の overlay ブランチを使う
 
-[niri.nix](../../props/desktop/niri/niri.nix) は flake の入力 `niri`（`github:khimoo/niri/overlay`、`flake.lock` で `511cd9ff` に固定）のパッケージを使い、`nixpkgs` を追従させる。このブランチは `niri-wm/niri@0e0d706c3bb7efec978ae4d16190a1c85755dbea`（2026-11-28 の main）を含み、その上にオーバーレイ（`overlay` の節、`toggle-overlay` や `move-window-to-overlay` などのアクションと IPC、`recent-windows` の `scope="overlay"`）を足している。
+[niri.nix](../../props/desktop/niri/niri.nix) は flake の入力 `niri`（`github:khimoo/niri/overlay`、`flake.lock` で `f6090c0e` に固定）のパッケージを使い、`nixpkgs` を追従させる。このブランチは `niri-wm/niri@0e0d706c3bb7efec978ae4d16190a1c85755dbea`（2026-11-28 の main）を含み、その上にオーバーレイ（`overlay` の節、`toggle-overlay` や `move-window-to-overlay` などのアクションと IPC、`recent-windows` の `scope="overlay"`）と、列のアクションのウィンドウ ID 指定を足している。
 
 `335b91aa` は IPC のウィンドウ情報に2つのフィールドを足している（`niri-ipc/src/lib.rs`）。`Window.overlay_output` は、`is_in_overlay` が `true` のときにそのウィンドウを持つオーバーレイのモニターのコネクタ名（`DP-1` など）で、それ以外は `null` である。オーバーレイのウィンドウには `workspace_id` が無いので、これが無いとどのモニターにあるかが分からない。`WindowLayout.column_display` は、タイルのウィンドウが入っている列の表示（`"Normal"` か `"Tabbed"`）で、フローティングのウィンドウでは `null` である。
 
@@ -91,14 +91,32 @@ flake の入力 `qml-media-pinboard` は `nixpkgs` を追従させ、ハブの Q
 
 - **保存する内容**: モニターごとに、通常のワークスペース（`idx` と名前）とオーバーレイのそれぞれで、列を左から、列の中のウィンドウを上から記録する。列ごとに表示（`normal` か `tabbed`）と幅、縦に並べた `normal` の列ではウィンドウごとの高さ、フローティングのウィンドウは幅と高さを持つ。ウィンドウは `app_id` で見分け、ハブ（`org.quickshell`）だけはタイトルも記録する。一時的なウィンドウは、保存せず、記録の位置も渡さない。いまは Discord のスプラッシュ（`Discord Updater`）と、付箋の編集画面（`ng-pin-edit`。編集するファイルを引数で受け取るので起動し直せない）がある。スプラッシュが本体と同じ `app_id` で先に開き、記録の位置を取ったまま閉じると、本体が既定の位置に開くため。Wayland にはスプラッシュかどうかを伝える仕組みが無い（X11 の `_NET_WM_WINDOW_TYPE_SPLASH` に当たるものが `xdg-shell` に無く、Niri の IPC も伝えない）ので、`session-restore.py` の `TRANSIENT_WINDOWS` に `app_id` と題名の組で書く。幅と高さは `window_size`（枠線を含まない大きさ）を使う。`SetColumnWidth` と `SetWindowHeight` の `SetFixed` が枠線を含まない大きさを受け取るので（`335b91aa` の `src/layout/scrolling.rs`）、`tile_size` を保存すると、保存と復元を繰り返すたびに枠線の分だけ広がる。
 - **起動コマンド**: 復元するときに、`$XDG_DATA_HOME` と `$XDG_DATA_DIRS` の `applications` から `app_id` に合う `.desktop` を探し、その `Exec=` で起動する。保存しないので、アプリを更新しても古いパスを使わない。ファイル名、大文字小文字を無視したファイル名、`StartupWMClass` の順に探し、`NoDisplay=true` の項目はほかに候補が無いときだけ使う。`Terminal=true` なら `xdg-terminal-exec` を前に付ける。起動に要る引数は `.desktop` か環境変数で渡す（下書きと Media Pinboard の `.desktop` は `niri_overlay.home.nix` が作る）。
-- **起動しないアプリ**: `restore_desktop_session.home.nix` の `skip_spawn_apps` に挙げたアプリ（systemd が起動するハブと、二重に起動すると困る常駐アプリ）は、保存した数に足りなくても起動しない。開いていれば並べ直す。
+- **起動しないアプリ**: `restore_desktop_session.home.nix` の `skip_spawn_apps` に挙げたアプリ（systemd が起動するハブと、二重に起動すると困る常駐アプリ）は、保存した数に足りなくても起動しない。ほかの仕組みやユーザーが開いたときに、記録の位置へ戻す。
 - **ホストで分岐しない**: モニターを `make`、`model`、`serial` の組で見分ける（`make` と `model` が両方空のときだけコネクタ名を使う）。
 - **モニター構成ごとに記録する**: `session.json` は有効なモニターの組（トポロジ）ごとに配置を持つ。kanshi で無効にしたモニターも `Outputs` の応答に `current_mode: null` で残るので（`khimoo/niri@84e17c94`）、`current_mode` が null でないモニターだけを有効とみなす。保存ではいまの組の記録だけを差し替え、別の組（1画面、2画面、外部モニターをつないだノート PC など）の記録は残す。復元ではいまの組とちょうど同じ組の記録だけを使う。有効なモニターが1台も無い瞬間は保存も復元もしない。`version` 1 のファイルは、ウィンドウを記録したモニターだけで1つの組とみなして読む。
-- **ログイン中の構成の切り替え**: `khimoo/niri@84e17c94` の `remove_output` は、外したモニターのオーバーレイのウィンドウを残りのモニターのオーバーレイの末尾へ1列に1つずつ移し、`add_output` でも元のモニターへ戻さない。通常のワークスペースは `original_output` で元のモニターへ戻る。そこで `run` は、`WorkspacesChanged` に載るワークスペースの出力名の組が変わったら構成の切り替えとみなし、予定していた保存を取り消して `--topology-settle` 秒（既定 0.5 秒）待つ。保存を取り消さないと、寄せ集められたオーバーレイでその構成の記録を上書きする。待ったあとの組に記録があれば、オーバーレイだけを並べ直す。すでに記録どおりなら何も送らない。並べ直したあとは、オーバーレイが閉じていたら閉じて、通常のワークスペースでフォーカスしていたウィンドウにフォーカスを戻す。記録の無い組では並べ直さず、その後の保存で記録を作る。イベントは順に読むので、0.3 秒ほどの瞬断で同じ組に戻った場合も途中の組の変化を検知し、並べ直す。
+- **ログイン中の構成の切り替え**: `khimoo/niri@84e17c94` の `remove_output` は、外したモニターのオーバーレイのウィンドウを残りのモニターのオーバーレイの末尾へ1列に1つずつ移し、`add_output` でも元のモニターへ戻さない。通常のワークスペースは `original_output` で元のモニターへ戻る。そこで `run` は、`WorkspacesChanged` に載るワークスペースの出力名の組が変わったら構成の切り替えとみなし、予定していた保存を取り消して `--topology-settle` 秒（既定 0.5 秒）待つ。保存を取り消さないと、寄せ集められたオーバーレイでその構成の記録を上書きする。待ったあとの組に記録があれば、オーバーレイだけを並べ直す。すでに記録どおりなら何も送らない。記録の無い組では並べ直さず、その後の保存で記録を作る。イベントは順に読むので、0.3 秒ほどの瞬断で同じ組に戻った場合も途中の組の変化を検知し、並べ直す。
 - **ローカルの状態として持つ**: ウィンドウの並びは使っているうちに変わる状態なので、リポジトリにも [Dev モード](../howtouse/dotfiles-mode.md) にも置かない。ファイルは一時ファイルに書いてから `rename` で置き換え、mode は `0600` にする。
 - **空の状態で上書きしない**: ログアウト時の Niri は、サービスが止まる前にウィンドウを閉じる。ウィンドウが1つも無い状態は保存しないので、前回の配置が消えない。
 - **ログイン時に1回だけ戻す**: `niri-session-restore.service` は `niri.service` の `Wants=` から起動し、`run` で復元してから保存を続ける。`systemd.user.services` に置くと Home Manager の `sd-switch` が `switch` のたびに起動し直して並べ直すので、`xdg.configFile` で unit を置く。`ConditionEnvironment=NIRI_SOCKET` で、ローカルの Niri のセッションだけで動く。`After=kanshi.service` で、kanshi があるホストでは kanshi の起動後に始める。kanshi は最初のプロファイルを起動後に当てるので、有効なモニターの組が `--login-settle` 秒（既定 2 秒）変わらなくなってから復元を始める。待たないと、すべてのモニターが有効な一瞬の組の記録で、別のアプリを起動する。
-- **起動と待ち合わせ**: 2つの層を合わせて、開いている数が記録より少ない分だけ `Spawn` で起動する。EventStream でウィンドウの開閉を追い、記録に合うウィンドウが開くたびに、そのウィンドウを記録の層、モニター、ワークスペースへ `focus=false` で移す。起動したアプリ、最初から開いていたアプリ、ハブがそろってから `--settle` 秒待ち、最後に全体を並べる。`--wait-timeout` 秒（既定 25 秒）たってもそろわなければ、開いているウィンドウだけを並べる。それより後に開いたウィンドウは動かさない。
-- **並べ直す手順**: 保存したウィンドウに、いまあるウィンドウを1つずつ割り当てる（同じワークスペース、同じモニターの同じ層、同じ層、それ以外の順に優先）。行き先がオーバーレイなら `MoveWindowToOverlay`、通常のワークスペースなら `MoveWindowToMonitor` と `MoveWindowToWorkspace`（名前があれば名前、無ければ `idx`）で移す。フローティングとタイルを切り替え、保存した列と中身が一致しない複数ウィンドウの列から、下のウィンドウを `ExpelWindowFromColumn` で1つずつ出す。最後に列ごとに、先頭のウィンドウの列を `MoveColumnToIndex` で目的の位置に置き、残りのウィンドウの列をその右隣に移して `ConsumeWindowIntoColumn` で取り込み、表示、高さ、幅を設定する。既に正しい列は取り込みを飛ばすので、2回実行しても同じ配置になる。
-- **オーバーレイの開閉**: 列を組み直す `FocusWindow` は、ウィンドウのある層を開く。行き来を減らすため、通常のワークスペースをすべて並べてからオーバーレイを並べる。実行前に閉じていたら最後に `CloseOverlay` で閉じ、開いていたらハブにフォーカスを戻す。
+- **開いたものから置く**: 2つの層を合わせて、開いている数が記録より少ない分だけ `Spawn` で起動する。EventStream でウィンドウの開閉を追い、記録に合うウィンドウが開くたびに、層、モニター、ワークスペース、列、幅、高さまで一度に戻す。ほかのアプリがそろうのを待たず、時間の上限も無い。起動に何分かかっても、開いた時点で元の位置に入る。
+- **隣を目印に位置を決める**: 記録の列番号や `idx` をそのまま使うと、左や上のアプリがまだ開いていないときにずれる。すでに戻したウィンドウとの前後関係から、入る列、行、ワークスペースを決めるので、どの順に開いても記録の並びになる。Niri は空のワークスペースを残さないので、間のワークスペースが無いときは、末尾の空のワークスペースへ移してから `MoveWorkspaceToIndex` で動かす。
+- **開くまで記録を持ち続ける**: まだ開いていないウィンドウの記録は、開いたときに入る位置へ書き足して保存する。起動の途中でログアウトしても配置が消えない。その代わり、起動に失敗し続けるアプリの記録も残り、次のログインでまた起動する。位置に戻す前のウィンドウがある間は、記録と二重になるので保存しない。
+- **アクティベーショントークンを渡さない**: Niri の `Spawn` は、起動したアプリが自分のウィンドウを前に出すためのトークンを必ず渡す。元の位置へ移した直後にアプリがこれを使うと、画面がそのワークスペースやオーバーレイへ切り替わる。`env -u` で `XDG_ACTIVATION_TOKEN` と `DESKTOP_STARTUP_ID` を外して起動する。
+- **ウィンドウの割り当て**: いまあるウィンドウを、同じワークスペース、同じモニターの同じ層、同じ層、それ以外の順に優先して、記録に1つずつ割り当てる。すでに正しい列は崩さないので、2回実行しても同じ配置になる。
+- **ID で指定し、フォーカスを動かさない**: 移動、列の並べ替え、表示、大きさのアクションは、すべてウィンドウかワークスペースの ID を付けて送る。フォーカスしてから操作すると、入力中の文字が別のウィンドウに入り、オーバーレイも開閉するため。`MoveColumnToIndex` と `SetColumnDisplay` は niri-wm/niri ではフォーカス中の列にしか使えないので、`2e8227e7` で `window_id` を足した。
 - **保存の間隔**: `run` は EventStream のワークスペースとウィンドウの変化が2秒落ち着いたら保存する。内容が前回と同じなら書かない。EventStream が切れても Niri が動いていればつなぎ直し、Niri が終わればサービスも終わる。
+
+### 見直す条件: xdg-session-management
+
+Wayland には、ウィンドウの位置をコンポジターが自分で戻すためのプロトコル [`xdg-session-management-v1`](https://wayland.app/protocols/xdg-session-management-v1) がある（wayland-protocols 1.48 で staging に入った）。アプリがウィンドウに名前を付けて「前回の状態に戻して」と頼み、コンポジターは最初に表示する前に位置を決める。外のプログラムが `app_id` で見分けて後から動かす今の方式より自然で、開いてから移る動きも、同じアプリの複数のウィンドウの取り違えも無くなる。
+
+2026-12-23 の時点では、コンポジターとアプリの両方がそろっていないので使えない。
+
+| 対象 | 状況 |
+| --- | --- |
+| Niri | 未対応。niri-wm/niri の main（`c8c137d15ad5`）にも、土台の Smithay（[対応表](https://github.com/Smithay/smithay/issues/781)）にも実装が無い |
+| Mutter、KWin | 実装がある（[electron#56078](https://github.com/electron/electron/issues/56078) の記述による） |
+| Firefox | 152 で実装（[Bug 2022183](https://bugzilla.mozilla.org/show_bug.cgi?id=2022183)） |
+| Electron | 未対応（[electron#56078](https://github.com/electron/electron/issues/56078)） |
+
+Smithay か Niri が対応したら見直す。対応したアプリの位置は Niri に任せ、`niri-session-restore` の役割を、前回開いていたアプリの起動と、未対応のアプリの配置だけに減らす。プロトコルはアプリを起動しないので、起動の役割は残る。どの状態を戻すかはコンポジターが決めるので、列、ワークスペース、層まで戻すかは Niri の実装で確かめる。

@@ -1,4 +1,5 @@
 import importlib.util
+import itertools
 import json
 import os
 import pathlib
@@ -33,6 +34,13 @@ def ov(output):
     return ("overlay", output)
 
 
+def app_command(spawn):
+    """アプリの起動コマンド。トークンを渡すと、アプリが移した先の層を開くことがある。"""
+    prefix, command = spawn["command"][:5], spawn["command"][5:]
+    assert prefix == ["env", "-u", "XDG_ACTIVATION_TOKEN", "-u", "DESKTOP_STARTUP_ID"], spawn
+    return command
+
+
 class FakeNiri:
     """Niri のレイアウトを、置き場所（ワークスペースかモニターのオーバーレイ）ごとの列と浮動ウィンドウで持つ。"""
 
@@ -45,6 +53,7 @@ class FakeNiri:
         ]
         self.places = {ov(name): {"columns": [], "floating": {}} for name in outputs}
         self.places.update({ws(w["id"]): {"columns": [], "floating": {}} for w in self.workspaces})
+        self.active = {w["id"] for w in self.workspaces if w["idx"] == 1}
         self.apps = {}
         self.heights = {}
         self.float_pos = {}
@@ -57,6 +66,7 @@ class FakeNiri:
         self.next_id = 1
         self.disabled = set()
         self.home = {}
+        self.clean_up_workspaces()
 
     # --- 状態の組み立て ---
 
@@ -85,8 +95,10 @@ class FakeNiri:
                 self.subscribers.remove(conn)
 
     def open_window(self, place, app_id, title=None):
+        """新しいウィンドウは、Niri と同じくフォーカスを受け取る。"""
         with self.lock:
             [wid] = self.add_column(place, [(app_id, title)])
+            self.clean_up_workspaces()
             self.broadcast({"WindowOpenedOrChanged": {"window": self.window(wid)}})
         return wid
 
@@ -133,6 +145,34 @@ class FakeNiri:
             self.take(wid)
             del self.apps[wid]
             self.broadcast({"WindowClosed": {"id": wid}})
+
+    def clean_up_workspaces(self):
+        """Niri と同じく、最後に空のワークスペースを置き、それ以外の空で表示していない無名のものを消す。"""
+        for output in self.outputs:
+            mine = sorted((w for w in self.workspaces if w["output"] == output), key=lambda w: w["idx"])
+            if not mine:
+                continue
+
+            def is_empty(w):
+                return w["name"] is None and not any(self.places[ws(w["id"])].values())
+
+            kept = [w for w in mine[:-1] if not is_empty(w) or w["id"] in self.active] + mine[-1:]
+            for w in mine:
+                if w not in kept:
+                    self.workspaces.remove(w)
+                    del self.places[ws(w["id"])]
+            if not is_empty(kept[-1]):
+                new = dict(kept[-1], id=max(w["id"] for w in self.workspaces) + 1, name=None, is_active=False)
+                self.places[ws(new["id"])] = {"columns": [], "floating": {}}
+                self.workspaces.append(new)
+                kept.append(new)
+            for idx, w in enumerate(kept, start=1):
+                w["idx"] = idx
+
+    def by_idx(self, output):
+        """テストで見比べる形: 空でないワークスペースの (idx, layout)。"""
+        mine = sorted((w["idx"], w["id"]) for w in self.workspaces if w["output"] == output)
+        return [(idx, self.layout(ws(wid))) for idx, wid in mine if any(self.places[ws(wid)].values())]
 
     # --- 問い合わせ ---
 
@@ -187,10 +227,6 @@ class FakeNiri:
 
     # --- 操作 ---
 
-    def focused_column(self):
-        key, ci, _ = self.locate(self.focused)
-        return self.places[key]["columns"], ci
-
     def take(self, wid):
         key, ci, _ = self.locate(wid)
         place = self.places[key]
@@ -208,52 +244,30 @@ class FakeNiri:
         else:
             self.places[key]["columns"].append({"ids": [wid], "width": size, "display": "Normal"})
 
-    def ws_on(self, output, idx=None, name=None):
-        for w in self.workspaces:
-            if (name is not None and w["name"] == name) or (name is None and w["output"] == output and w["idx"] == idx):
-                return w
-        raise AssertionError(f"no workspace {output} {idx} {name}")
-
-    def output_of(self, key):
-        if key[0] == "overlay":
-            return key[1]
-        return next(w["output"] for w in self.workspaces if w["id"] == key[1])
-
     def act(self, name, f):
         self.actions.append((name, f))
-        if name == "FocusWindow":
-            self.focused = f["id"]
-            self.overlay_open = self.locate(f["id"])[0][0] == "overlay"
-        elif name == "CloseOverlay":
-            self.overlay_open = False
-        elif name == "OpenOverlay":
-            self.overlay_open = True
-        elif name == "Spawn":
-            app_id = f["command"][0]
+        if name == "Spawn":
+            app_id = app_command(f)[0]
             if app_id in self.spawn_opens:
                 threading.Timer(0.05, self.open_window, args=(self.spawn_opens[app_id], app_id)).start()
         elif name == "MoveColumnToIndex":
-            cols, ci = self.focused_column()
+            key, ci, _ = self.locate(f["window_id"])
+            cols = self.places[key]["columns"]
             col = cols.pop(ci)
             cols.insert(min(f["index"], len(cols) + 1) - 1, col)
-        elif name == "ConsumeWindowIntoColumn":
-            cols, ci = self.focused_column()
-            if ci + 1 < len(cols):
-                right = cols[ci + 1]
-                cols[ci]["ids"].append(right["ids"].pop(0))
-                if not right["ids"]:
-                    del cols[ci + 1]
-        elif name == "ExpelWindowFromColumn":
-            cols, ci = self.focused_column()
+        elif name in ("ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight"):
+            key, ci, _ = self.locate(f["id"])
+            cols = self.places[key]["columns"]
+            right = name == "ConsumeOrExpelWindowRight"
             if len(cols[ci]["ids"]) > 1:
-                wid = cols[ci]["ids"].pop()
-                cols.insert(ci + 1, {"ids": [wid], "width": cols[ci]["width"], "display": "Normal"})
+                cols[ci]["ids"].remove(f["id"])
+                cols.insert(ci + right, {"ids": [f["id"]], "width": cols[ci]["width"], "display": "Normal"})
+            elif 0 <= ci + (1 if right else -1) < len(cols):
+                cols[ci + (1 if right else -1)]["ids"].append(f["id"])
+                del cols[ci]
         elif name == "SetColumnDisplay":
-            cols, ci = self.focused_column()
-            cols[ci]["display"] = f["display"]
-        elif name == "SetColumnWidth":
-            cols, ci = self.focused_column()
-            cols[ci]["width"] = f["change"]["SetFixed"]
+            key, ci, _ = self.locate(f["window_id"])
+            self.places[key]["columns"][ci]["display"] = f["display"]
         elif name in ("SetWindowWidth", "SetWindowHeight"):
             key, ci, _ = self.locate(f["id"])
             value = f["change"]["SetFixed"]
@@ -263,19 +277,20 @@ class FakeNiri:
                 self.heights[f["id"]] = value
             else:
                 self.places[key]["columns"][ci]["width"] = value
-        elif name == "MoveWindowToMonitor":
-            key, size = self.take(f["id"])
-            dest = ov(f["output"]) if key[0] == "overlay" else ws(self.ws_on(f["output"], idx=1)["id"])
-            self.put(f["id"], dest, size)
         elif name == "MoveWindowToOverlay":
             _, size = self.take(f["window_id"])
             self.put(f["window_id"], ov(f["output"]), size)
         elif name == "MoveWindowToWorkspace":
-            ref = f["reference"]
-            key = self.locate(f["window_id"])[0]
-            target = self.ws_on(self.output_of(key), idx=ref.get("Index"), name=ref.get("Name"))
             _, size = self.take(f["window_id"])
-            self.put(f["window_id"], ws(target["id"]), size)
+            self.put(f["window_id"], ws(f["reference"]["Id"]), size)
+        elif name == "MoveWorkspaceToIndex":
+            moved = next(w for w in self.workspaces if w["id"] == f["reference"]["Id"])
+            others = sorted(
+                (w for w in self.workspaces if w["output"] == moved["output"] and w is not moved), key=lambda w: w["idx"]
+            )
+            others.insert(f["index"] - 1, moved)
+            for idx, w in enumerate(others, start=1):
+                w["idx"] = idx
         elif name == "MoveWindowToFloating":
             key, width = self.take(f["id"])
             self.places[key]["floating"][f["id"]] = [width, self.heights.pop(f["id"], 1000)]
@@ -292,6 +307,7 @@ class FakeNiri:
             self.put(f["id"], key, size[0])
         else:
             raise AssertionError(f"unexpected action {name}")
+        self.clean_up_workspaces()
 
     def handle(self, req):
         with self.lock:
@@ -306,7 +322,7 @@ class FakeNiri:
             if isinstance(req, dict) and "Action" in req:
                 [(name, fields)] = req["Action"].items()
                 self.act(name, fields)
-                if name not in ("FocusWindow", "Spawn", "CloseOverlay", "OpenOverlay"):
+                if name != "Spawn":
                     self.broadcast({"WindowLayoutsChanged": {"changes": []}})
                 return {"Ok": "Handled"}
         return {"Err": f"unsupported request {req!r}"}
@@ -349,6 +365,9 @@ class FakeNiriServer:
                 conn.sendall((json.dumps(self.niri.handle(req)) + "\n").encode())
         except OSError:
             pass
+        with self.niri.lock:
+            if conn in self.niri.subscribers:
+                self.niri.subscribers.remove(conn)
         reader.close()
         conn.close()
 
@@ -648,10 +667,10 @@ class RestoreTest(unittest.TestCase):
         self.env.close()
 
     def spawned(self):
-        return [f["command"] for name, f in self.niri.actions if name == "Spawn"]
+        return [app_command(f) for name, f in self.niri.actions if name == "Spawn"]
 
     def test_restore_spawns_missing_apps_and_rebuilds_every_place(self):
-        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        self.assertEqual(self.env.run("restore"), 0)
         # 保存は firefox 2、kitty 4。開いていたのは各 1 なので、足りない分だけ起動する。
         self.assertEqual(sorted(map(tuple, self.spawned())), [("firefox",)] + [("kitty",)] * 3)
         self.assertEqual(self.niri.layout(ws(1)), (
@@ -680,44 +699,34 @@ class RestoreTest(unittest.TestCase):
         self.assertEqual(self.niri.layout(ov("eDP-1")), ([(("twindesk",), "Normal", 900)], []))
         overlay_stack = self.niri.places[ov("DP-1")]["columns"][2]["ids"]
         self.assertEqual([self.niri.heights[w] for w in overlay_stack], [400, 600])
-        self.assertFalse(self.niri.overlay_open)
-        self.assertEqual(self.niri.actions[-1], ("CloseOverlay", {}))
 
     def test_missing_overlay_app_is_spawned_and_sent_to_the_overlay(self):
         for wid, (app_id, _) in list(self.niri.apps.items()):
             if app_id in ("thunderbird", "org.quickshell"):
                 self.niri.close_window(wid)
         self.niri.spawn_opens["thunderbird"] = ws(1)
-        self.env.run("restore", "--wait", "--wait-timeout", "1", "--settle", "0.1")
+        self.env.run("restore")
         self.assertIn(["thunderbird"], self.spawned())
         self.assertNotIn(["org.quickshell"], self.spawned())
         self.assertEqual(self.niri.layout(ov("DP-1"))[0], DUAL_DP1_OVERLAY[0][1:])
 
     def test_window_in_the_other_layer_is_moved_back(self):
-        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        self.env.run("restore")
         with self.niri.lock:
             firefox = self.niri.places[ws(1)]["columns"][0]["ids"][0]
             draft = self.niri.places[ov("DP-1")]["columns"][2]["ids"][0]
             self.niri.act("MoveWindowToOverlay", {"window_id": firefox, "output": "eDP-1", "focus": False})
-            self.niri.act("MoveWindowToWorkspace", {"window_id": draft, "reference": {"Index": 1}, "focus": False})
+            self.niri.act("MoveWindowToWorkspace", {"window_id": draft, "reference": {"Id": 1}, "focus": False})
         self.env.run("restore")
         self.assertEqual(self.niri.layout(ov("DP-1")), DUAL_DP1_OVERLAY)
         self.assertEqual(self.niri.layout(ov("eDP-1")), EDP1_OVERLAY)
         self.assertEqual(self.niri.layout(ws(1))[0], [(("firefox",), "Normal", 1100), (("kitty", "kitty"), "Tabbed", 600)])
 
-    def test_open_overlay_ends_focused_on_hub(self):
-        self.niri.overlay_open = True
-        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
-        hub = next(w for w, (a, t) in self.niri.apps.items() if t == "Hub")
-        self.assertTrue(self.niri.overlay_open)
-        self.assertEqual(self.niri.actions[-1], ("FocusWindow", {"id": hub}))
-        self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
-
     def test_restore_is_idempotent(self):
-        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        self.env.run("restore")
         first = {k: self.niri.layout(k) for k in self.niri.places}
         self.niri.actions.clear()
-        self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1")
+        self.env.run("restore")
         self.assertEqual({k: self.niri.layout(k) for k in self.niri.places}, first)
         self.assertEqual(self.spawned(), [])
 
@@ -730,7 +739,7 @@ class RestoreTest(unittest.TestCase):
         empty = dict(EXPECTED_EDP1, connector="HDMI-A-1", make="LG", normal_workspaces=[],
                      overlay={"columns": [], "floating": []})
         self.env.write_raw({"version": 1, "outputs": [EXPECTED_DP1, empty, EXPECTED_EDP1]})
-        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        self.assertEqual(self.env.run("restore"), 0)
         self.assertEqual(self.niri.layout(ov("DP-1")), DUAL_DP1_OVERLAY)
         self.assertEqual(self.niri.layout(ov("eDP-1")), EDP1_OVERLAY)
         self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
@@ -739,49 +748,15 @@ class RestoreTest(unittest.TestCase):
         self.env.write_state([EXPECTED_DP1, EXPECTED_EDP1], [SINGLE_DP1])
         self.niri.disabled.add("eDP-1")
         self.niri.spawn_opens = {"firefox": ws(1), "kitty": ws(1)}
-        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
+        self.assertEqual(self.env.run("restore"), 0)
         self.assertEqual(self.niri.layout(ov("DP-1")), SINGLE_DP1_OVERLAY)
         self.assertEqual(self.niri.layout(ov("eDP-1")), ([], []))
         self.assertEqual(self.niri.layout(ws(2)), ([(("firefox", "kitty"), "Normal", 900)], ["discord"]))
 
     def test_restore_without_state_file_does_nothing(self):
         self.env.state.unlink()
-        self.assertEqual(self.env.run("restore", "--wait"), 0)
+        self.assertEqual(self.env.run("restore"), 0)
         self.assertEqual(self.niri.actions, [])
-
-
-class WaitTest(unittest.TestCase):
-    def setUp(self):
-        self.niri = FakeNiri({"DP-1": DELL}, [("DP-1", 1, None)])
-        self.env = Env(self.niri)
-        self.env.write_state([{
-            **DELL, "connector": "DP-1", "normal_workspaces": [],
-            "overlay": {"columns": [
-                {"display": "normal", "width": 880, "windows": [{"app_id": "org.quickshell", "title": "Hub"}]},
-                {"display": "normal", "width": 700, "windows": [{"app_id": "draft"}]},
-            ], "floating": []},
-        }])
-
-    def tearDown(self):
-        self.env.close()
-
-    def test_wait_arranges_after_late_windows_arrive(self):
-        def open_later():
-            self.env.server.subscribed.wait(5)
-            self.niri.open_window(ws(1), "draft")
-            time.sleep(0.05)
-            self.niri.open_window(ws(1), "org.quickshell", "Hub")
-
-        threading.Thread(target=open_later, daemon=True).start()
-        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "5", "--settle", "0.1"), 0)
-        self.assertEqual(self.niri.layout(ov("DP-1"))[0], [(("org.quickshell",), "Normal", 880), (("draft",), "Normal", 700)])
-
-    def test_wait_times_out_and_arranges_what_arrived(self):
-        self.niri.add_column(ov("DP-1"), [("draft", None)], width=300)
-        start = time.monotonic()
-        self.assertEqual(self.env.run("restore", "--wait", "--wait-timeout", "0.3", "--settle", "0.1"), 0)
-        self.assertLess(time.monotonic() - start, 3)
-        self.assertEqual(self.niri.layout(ov("DP-1"))[0], [(("draft",), "Normal", 700)])
 
 
 class RunTest(unittest.TestCase):
@@ -795,7 +770,7 @@ class RunTest(unittest.TestCase):
                 with mock.patch.dict(os.environ, env.env()):
                     result["code"] = MOD.main([
                         "niri-session-restore", "--config", str(env.config), "run", "--login-settle", "0",
-                        "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2",
+                        "--debounce", "0.2",
                     ])
 
             thread = threading.Thread(target=target, daemon=True)
@@ -840,13 +815,12 @@ class TopologyChangeTest(unittest.TestCase):
             with mock.patch.dict(os.environ, self.env.env()):
                 self.result["code"] = MOD.main([
                     "niri-session-restore", "--config", str(self.env.config), "run", "--login-settle", "0",
-                    "--wait-timeout", "1", "--settle", "0", "--debounce", "0.2", "--topology-settle", "0.2",
+                    "--debounce", "0.2", "--topology-settle", "0.2",
                 ])
 
         self.thread = threading.Thread(target=target, daemon=True)
         self.thread.start()
-        # 1本目は復元中の待ち合わせ、2本目が保存を続ける EventStream。
-        self.assertTrue(wait_until(lambda: self.env.server.subscriptions >= 2))
+        self.assertTrue(self.env.server.subscribed.wait(5))
         with self.niri.lock:
             self.firefox = self.niri.places[ws(1)]["columns"][0]["ids"][0]
             self.niri.focused = self.firefox
@@ -952,51 +926,117 @@ class LoginTest(unittest.TestCase):
 
     def spawned(self):
         with self.niri.lock:
-            return sorted(f["command"][0] for name, f in self.niri.actions if name == "Spawn")
+            return sorted(app_command(f)[0] for name, f in self.niri.actions if name == "Spawn")
 
-    def test_windows_go_to_their_layer_without_waiting_for_the_others(self):
+    def by_idx(self, output="DP-1"):
+        with self.niri.lock:
+            return [(idx, [apps for apps, _, _ in columns]) for idx, (columns, _) in self.niri.by_idx(output)]
+
+    def saved_apps(self):
+        """DP-1 の保存内容: ワークスペースごとの (idx, 列) と、オーバーレイの列。"""
+        [entry] = [e for e in self.env.topology("DP-1", "eDP-1") if e["connector"] == "DP-1"]
+
+        def columns(place):
+            return [tuple(w["app_id"] for w in c["windows"]) for c in place["columns"]]
+
+        return [(w["idx"], columns(w)) for w in entry["normal_workspaces"]], columns(entry["overlay"])
+
+    def three_workspaces(self):
+        entry = self.record(DELL, "DP-1", [], ["discord", "slack"])
+        stack = {"display": "tabbed", "width": 700, "windows": [{"app_id": a, "height": 500} for a in ("firefox", "kitty")]}
+        entry["normal_workspaces"] = [
+            {"idx": 1, "name": None, "columns": [stack], "floating": []},
+            {"idx": 2, "name": None, "columns": [{**stack, "windows": [{"app_id": "thunderbird", "height": 500}]}], "floating": []},
+            {"idx": 3, "name": None, "columns": [{**stack, "windows": [{"app_id": "draft", "height": 500}]}], "floating": []},
+        ]
+        return entry
+
+    WORKSPACES = [(1, [("firefox", "kitty")]), (2, [("thunderbird",)]), (3, [("draft",)])]
+
+    def test_windows_return_to_their_place_in_any_opening_order(self):
+        for order in itertools.permutations(["firefox", "kitty", "thunderbird", "draft", "slack"]):
+            with self.subTest(order=order):
+                self.env.close()
+                self.setUp()
+                self.env.write_state([self.three_workspaces(), self.record(BOE, "eDP-1")])
+                self.niri.add_column(ov("DP-1"), [("discord", None)])
+                with mock.patch.dict(os.environ, self.env.env()):
+                    client = MOD.Niri(self.env.server.path)
+                    session = MOD.Session()
+                    session.start(client, MOD.load_state(self.env.state), set())
+                    for app_id in order:
+                        self.niri.open_window(ws(1), app_id)
+                        session.update(client, {w["id"]: w for w in self.niri.all_windows()})
+                        # 途中で保存しても、記録は最後までそろったまま残る。
+                        MOD.save_state(client, self.env.state, session)
+                        self.assertEqual(self.saved_apps(), (self.WORKSPACES, [("discord",), ("slack",)]))
+                    client.close()
+                self.assertEqual(self.by_idx(), self.WORKSPACES)
+                self.assertEqual(self.layout(ov("DP-1")), [(("discord",), "Normal", 700), (("slack",), "Normal", 700)])
+
+    def test_late_window_returns_and_stays_recorded_until_it_opens(self):
         self.env.write_state([self.record(DELL, "DP-1", ["firefox"], ["discord", "slack"]), self.record(BOE, "eDP-1")])
-        self.login("--login-settle", "0", "--wait-timeout", "3", "--settle", "0", "--debounce", "0.2")
+        self.login("--login-settle", "0", "--debounce", "0.1")
         self.assertTrue(wait_until(lambda: self.spawned() == ["discord", "firefox", "slack"]), self.spawned())
         self.assertTrue(self.env.server.subscribed.wait(5))
         splash = self.niri.open_floating(ws(1), "discord", "Discord Updater")
-        discord = self.niri.open_window(ws(1), "discord", "Discord")
-        self.assertTrue(wait_until(lambda: self.niri.locate(discord)[0] == ov("DP-1"), timeout=2))
+        slack = self.niri.open_window(ws(1), "slack")
+        self.niri.open_window(ws(1), "calc")
+        self.assertTrue(wait_until(lambda: self.niri.locate(slack)[0] == ov("DP-1"), timeout=2))
+        both = ([(1, [("firefox",), ("calc",)])], [("discord",), ("slack",)])
+        self.assertTrue(wait_until(lambda: self.saved_apps() == both), self.saved_apps())
+
+        with self.niri.lock:
+            self.niri.places[ov("DP-1")]["columns"][0]["width"] = 555
+        self.niri.open_window(ws(1), "discord", "Discord")
+        # 遅れて開いたウィンドウだけを置き、変えた幅には触らない。
+        self.assertTrue(wait_until(lambda: self.layout(ov("DP-1")) == [(("discord",), "Normal", 700), (("slack",), "Normal", 555)]))
         self.assertEqual(self.niri.locate(splash)[0], ws(1))
         self.assertFalse(self.niri.overlay_open)
-        # firefox と slack が開かないので、まだ待っている（保存用の EventStream をつないでいない）。
-        self.assertEqual(self.env.server.subscriptions, 1)
+
+    def test_window_opened_after_its_place_is_filled_stays(self):
+        self.env.write_state([self.record(DELL, "DP-1", [], ["kitty"]), self.record(BOE, "eDP-1")])
+        self.login("--login-settle", "0", "--debounce", "0.1")
+        self.assertTrue(self.env.server.subscribed.wait(5))
+        first = self.niri.open_window(ws(1), "kitty")
+        self.assertTrue(wait_until(lambda: self.niri.locate(first)[0] == ov("DP-1")))
+        second = self.niri.open_window(ws(1), "kitty")
+        time.sleep(0.3)
+        self.assertEqual(self.niri.locate(second)[0], ws(1))
 
     def test_restore_starts_after_the_monitor_set_settles(self):
         self.env.write_state(
             [self.record(DELL, "DP-1", ["firefox"]), self.record(BOE, "eDP-1")],
             [self.record(DELL, "DP-1", ["kitty"])],
         )
-        self.login("--login-settle", "0.5", "--wait-timeout", "2", "--settle", "0")
+        self.login("--login-settle", "0.5")
         time.sleep(0.2)
         self.niri.disable_output("eDP-1")
         self.assertTrue(wait_until(self.spawned))
         self.assertEqual(self.spawned(), ["kitty"])
 
 
-class AlignOverlayTest(unittest.TestCase):
+class FollowOutputsTest(unittest.TestCase):
     def setUp(self):
         self.niri = two_monitor_niri()
         self.env = Env(self.niri)
         self.client = MOD.Niri(self.env.server.path)
+        self.session = MOD.Session()
 
     def tearDown(self):
         self.client.close()
         self.env.close()
 
     def test_matching_overlay_sends_no_actions(self):
-        MOD.align_overlay(self.client, {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]})
+        self.session.follow_outputs(self.client, {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, EXPECTED_EDP1]}]})
         self.assertEqual(self.niri.actions, [])
 
     def test_normal_window_is_not_pulled_into_the_overlay(self):
         overlay = {"columns": [{"display": "normal", "width": 500, "windows": [{"app_id": "firefox", "height": 1000}]}], "floating": []}
         normal = {k: self.niri.layout(k) for k in (ws(1), ws(2), ws(3))}
-        MOD.align_overlay(self.client, {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, dict(EXPECTED_EDP1, overlay=overlay)]}]})
+        self.session.follow_outputs(
+            self.client, {"version": 2, "topologies": [{"outputs": [EXPECTED_DP1, dict(EXPECTED_EDP1, overlay=overlay)]}]}
+        )
         self.assertEqual({k: self.niri.layout(k) for k in normal}, normal)
 
 

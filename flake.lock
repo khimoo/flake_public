@@ -294,11 +294,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797979561,
-        "narHash": "sha256-KQfV6jvK52iqyMrxAoiR8F5xltMI6f6MEorNz8h7zRU=",
+        "lastModified": 1798003749,
+        "narHash": "sha256-Y6Eo4Hfum/6hk8uJnnKPv/iqlBDFJTGaY/zMfyP31Ys=",
         "owner": "khimoo",
         "repo": "niri",
-        "rev": "511cd9ffb0b1e96c31568193084d22f3c45adf34",
+        "rev": "f6090c0e9adf180004661c17c9a8afe0863ad7aa",
         "type": "github"
       },
       "original": {
