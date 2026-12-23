@@ -1,0 +1,286 @@
+# Hermes Agent 統合アーキテクチャ設計書 v3（`flake_public` 向け改訂版）
+
+* **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
+
+* **ステータス**: Phase 0 の机上確認と実測を済ませ、Phase 1a を実装済み（未適用）。OCI 試験環境での疎通（Phase 0 の 3 項目め）は適用後に人間が行う。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+
+* **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
+
+* **参照基準**: `flake_public`（`1a5a843`）および `flake.lock` 固定版 Hermes Agent v1.0.6（`c080d349`）
+
+## 1. 目的・前提・v2 からの主要改訂点
+
+### ユーザーの決定事項
+
+1. **単一母艦（個人対話・`aiboard`・自律ループ）**: `nixos-desktop`・`nixos-spin713`・スマホから同一の `SOUL.md`・記憶・履歴を使うため、Hermes の母艦を最終的に **`nixos-oci` 1台へ集約** する（`default` を先行移行し、安定後に `aiboard` も `nixos-oci` へ寄せる）。
+
+2. **マルチノード操作（手足）**: 母艦から `nixos-desktop` と `nixos-spin713` の両方へ、シェル・ファイル・実ブラウザ・`computer_use` を限定的に委譲できる構成を目指す。
+
+3. **自律ループの段階的権限緩和**: 最小権限（読み取り・通知のみ）で運用を開始し、実績に基づいて段階的に権限を緩める。
+
+4. **プロバイダ構成**: `local-router` / `vertexcloud` / `gemini`（API Key）/ `openai-codex` / `claude-subscription-directsdk-experimental` の 5系統。新規課金サービス（Nous Cloud 等）は追加しない。
+
+5. **マルチモーダル・Web**: 音声（`voice`/`tts`/`stt`）・画像動画生成（`image_gen`/`video_gen`）はオフ。Web 検索は Codex 枠（`openai-native`）から切り離し、`web_extract` は LLM 要約なしの原文取得を維持する。
+
+### 第2回敵対的レビューを受けた主な設計修正
+
+* **`aiboard` も段階的に `nixos-oci` へ集約**: `default` と `aiboard-*`（7プロファイル）を最終的に `nixos-oci` 1台（`multiplex_profiles: true`）へ寄せることで、Codex / Claude OAuth の 2台複製によるトークン失効・競合問題を根本解消する。移行中の過渡期のみプロバイダ別所有権を守る。
+
+* **自律ジョブの OS レベル隔離（P0）**: 同一 Gateway・同一 OS ユーザー・同一 `HERMES_HOME` では環境変数を絞ってもディスク上の認証ファイルへ到達できる。自律監視は **別 OS ユーザー（またはコンテナ）で実行する最小権限ワーカー** とし、監視結果のみを安全な経路で単一の個人母艦へ送る（履歴・記憶の単一性を維持しつつ OS レベルで隔離）。
+
+* **真の fail-closed 判定（P0）**: 固定版 `pre-gate` はラッパーの OOM / SIGKILL / 起動失敗時に agent が起動する余地が残る。判定は **`systemd timer`（または `no_agent` スクリプトジョブ）側で `gemini-decide` を実行し、明示的に成功かつ起動要と返った場合のみ agent を起動する** 方式へ変更。
+
+* **スマホ接続の認証・TLS 仕様（P0）**: 公式 Mobile は自ホスト Gateway（`:9120`）の HTTPS 接続に対応（Nous Cloud 課金不要）。**`loopback` バインド＋Tailscale Serve（HTTPS 終端）＋Webapp 認証を有効化**し、**Tailscale Funnel による外部公開は禁止**する。
+
+* **細部の改善 4点**: `/etc/hermes/config.yaml` の managed scope 比較、Hermes 側 global `fallback_providers` のデフォルト空化（自動切替は専用 router のみに限定）、`HERMES_HOME` 全量棚卸しと双方向切り戻し手順、Phase 0 の依存最小化（router 切り出しを後回しにし、まず OCI 試験環境で最小疎通を確認）。
+
+## 2. 全体トポロジ・接続セキュリティ・「単一母艦」の境界
+
+| 役割 | 対象ホスト | 担う責務 | 単一化・セキュリティ境界 |
+| ----- | ----- | ----- | ----- |
+| **脳（単一母艦）** | `nixos-oci`（`aarch64-linux`） | 常駐 Gateway（`default` の `SOUL.md`・`memories/`・`state.db`・Webapp・Mobile App、および段階移行後の `aiboard-*` 7プロファイル） | 最終的に Hermes の稼働場所を 1台へ集約し、OAuth 2台重複を解消する。常駐定義は固定版付属の Nix モジュールと比較して決定。 |
+| **自律監視ワーカー** | `nixos-oci`（**別 OS ユーザーまたはコンテナ**） | `systemd timer`＋`gemini-decide` による監視・収集・通知 | 個人母艦の `HERMES_HOME` や認証ファイルへアクセス不可。結果のみ安全な経路で母艦へ送信。 |
+| **クライアント** | `nixos-desktop`、`nixos-spin713`、スマホ | Tailscale 経由で母艦へ接続 | スマホ（公式 Mobile / Webapp）は **loopback＋Tailscale Serve（HTTPS）＋Webapp 認証**（Funnel 禁止）。 |
+| **手足（限定ワーカー）** | `nixos-desktop`、`nixos-spin713` | 母艦からの明示指示のみを受け、対象端末の限定操作・実ブラウザ・`computer_use` を実行 | 汎用 LAN 鍵（`ssh_route`）は OCI に置かない。専用ワーカー認証・許可操作限定で分離。 |
+| **GPU 推論提供** | `nixos-desktop` | 起動中のみ PolyStrata Qwen4（`:8080`）を Tailscale 内限定公開 | `aiboard` 移行完了後、`nixos-desktop` は Hermes 本体を持たずクライアント＋手足＋GPU 推論ノードに専念。 |
+
+### スマホ・Webapp 接続のセキュリティ設計（P0）
+
+* **Nous Cloud 不要**: 公式 Mobile アプリは自ホスト Gateway（`:9120`）への HTTPS 接続に対応するため、新規課金なしでスマホ利用を満たせる。
+
+* **認証省略の禁止**: Webapp にログインできる利用者は Gateway の OS ユーザー権限で任意コマンドを実行できる。Tailscale 内であっても Webapp 認証を省略せず、以下の 3点セットを必須とする：
+
+  1. Gateway は `127.0.0.1:9120`（loopback）のみにバインドする。
+
+  2. Tailscale 内向けの HTTPS 終端は **Tailscale Serve** を使用する。
+
+  3. **Tailscale Funnel（インターネット公開）は絶対に使用しない**。Webapp 側の認証（Basic Auth 等）を必ず有効にする。
+
+## 3. 設定・状態・スキルの 3層管理（managed scope 比較含む）
+
+| 層 | 管理方式 | 対象 | 設計の意図 |
+| ----- | ----- | ----- | ----- |
+| **Layer 1: 完全宣言的** | Nix（`/nix/store`）＋ SOPS-Nix | 常駐サービス、`gemini-decide`、ワーカー認証、SOPS 経由の固定 API キー | 再現性とホスト間移行の容易さを担保する。 |
+| **Layer 2: 宣言的ポリシー固定** | **(A) 固定版の managed scope（`/etc/hermes/config.yaml`）を採用**（[10.3](#103-managed-scope-と付属-nix-モジュール)）。(B) `home.activation` YAML マージは採らない | 固定したい設定骨格（`providers`、`web`、`platform_toolsets`、`skills.external_dirs` 等） | 毎回 YAML マージを自前実装する前に、固定版 Hermes の `/etc/hermes/config.yaml` で指定項目のみ固定できる仕組みと、付属 Nix モジュールの managed install が CLI/GUI からのモデル変更を止めないかを事前検証する。**注意**: managed scope の `.env` は全ユーザーから読める可能性があるため、秘密情報は絶対に置かず SOPS 経由のユーザー限定パスへ置く。 |
+| **Layer 3: 動的データ＋整合バックアップ** | ランタイム書き込み＋整合バックアップ | `auth.json`、`state.db`（WAL 込み）、`sessions/`、`mcp-tokens/`、`memories/`、`SOUL.md`、`cron/`、自己改善スキル | 実行時に更新される状態は Nix で上書きしない。 |
+
+### スキルの現状と競合ルール
+
+* `~/.hermes/skills` は Home Manager store 経由で `agents-private/hermes-skills` を指す out-of-store symlink である（実機の権限と `agent_links` / `homeFileGuard` の所有関係を実装前に確認）。
+
+* `skills.external_dirs` を用いる場合、同名スキルではローカル（自動生成）スキルが優先される。宣言スキルの意図せぬ上書きを防ぐため、自己改善スキルの命名規則（`learned-*` 等）または `agents-private` での Git 差分レビュー運用のどちらかを選定する。
+
+## 4. プロバイダ・OAuth 所有権・fallback 設計
+
+### 4.1 接続する 5系統のプロバイダと fallback 方針
+
+* 系統: `local-router` / `vertexcloud` / `gemini`（API Key）/ `openai-codex` / `claude-subscription-directsdk-experimental`
+
+* **Hermes 側の global `fallback_providers` はデフォルトで空にする**:
+
+  * 理由: モデル固定時に設定を書き換える方式は同時セッション間で競合し、固定プロファイルを分けると履歴・記憶の単一化と衝突する。
+
+  * したがって、**Hermes 自体は常に「ユーザーが明示したモデル」のみを呼び出し、自動フォールバックが必要な箇所だけを専用の `local-router` 側で吸収する**。
+
+* **`auxiliary` スロット**: `vision` は `auto`（対応モデルはネイティブ読込）。`compression` / `title_generation` / `curator` は軽量外部枠（`gemini-3.5-flash-lite` 等）へ分離するか、完全ローカル優先にするかを明示選択する。
+
+### 4.2 プロバイダ別 OAuth / 認証所有権（最終集約と移行過渡期）
+
+`openai-codex` は固定版の公式仕様上、同一アカウントの複数ログインが同一トークン系列に属し旧ログインを失効させ得る。
+
+* **最終状態（`aiboard` も `nixos-oci` へ移行後）**: 全 Hermes プロファイル（`default`＋`aiboard-*`）が `nixos-oci` 1台に集約されるため、OAuth 2台複製問題は構造的に解消する。
+
+* **過渡期（`default` 先行移行〜`aiboard` 移行完了まで）**: 以下の所有権ルールで 2台重複を防ぐ。
+
+| プロバイダ | 認証方式 | 過渡期の所有ホスト（[10.6](#106-過渡期の-oauth-所有権の決定) で確定） | 最終状態の所有ホスト |
+| ----- | ----- | ----- | ----- |
+| **`openai-codex`** | OAuth（`device_code`） | **`nixos-desktop`**（`aiboard` が Stage 2 まで使い続けるため） | `nixos-oci` のみ |
+| **`claude-subscription-*`** | Claude サブスク直結 | **`nixos-desktop`**（ヘッドレス更新は未検証） | `nixos-oci` のみ |
+| **`vertexcloud`** | `gcloud` / SA 鍵 | OCI は SA 鍵（SOPS）、desktop は個人 `gcloud`（競合なし） | `nixos-oci`（SA 鍵） |
+| **`gemini`（API Key）** | API Key | 独立利用可（レート制限のみ共有に注意） | `nixos-oci`（SOPS） |
+
+## 5. 24時間自律ループ：OS 隔離と `systemd timer` fail-closed（P0）
+
+### 5.1 権限分離と段階的緩和（履歴の単一性は維持）
+
+同一 Gateway・同一 OS ユーザー・同一 `HERMES_HOME` のままでは、`cron` からディスク上の認証ファイルや設定へアクセスできるリスクが消えない。
+
+* **Step 1（初期運用・OS レベル最小権限）**:
+
+  * 自律監視は **個人母艦とは別の OS ユーザー（またはコンテナ）** で実行する。
+
+  * 実行環境には、個人母艦の `HERMES_HOME`・書き込み可能な Git 鍵・外部投稿トークン・手足ノード認証を一切配置しない。
+
+  * ツールも `cron` 側のシェル・ファイル書き込み・MCP・ブラウザを必要最小限（原則読み取り・検索のみ）に絞る。
+
+  * 監視・調査の結果だけを安全な限定経路（例: 通知、または個人母艦への追記専用インボックス）で母艦へ渡すことで、**個人母艦の履歴・記憶は単一のまま維持**する。
+
+* **Step 2（運用実績後）**: 壊れても即ロールバックできる隔離領域への書き込みのみ個別許可。
+
+* **Step 3（安定後）**: 必要性が実証された操作のみ許可リストへ追加。
+
+### 5.2 真の fail-closed 判定（`systemd timer` 駆動）
+
+* 固定版 Hermes の `cron` pre-gate は、スクリプトの OOM / SIGKILL / 起動失敗時に `wakeAgent: false` を返せずエージェント起動へ進む余地がある。
+
+* したがって pre-gate ラッパーは採用せず、**`systemd timer`（または `no_agent` スクリプトジョブ）側で `gemini-decide` を呼び出し、プロセスが正常終了かつ明示的に「起動要」と返したときだけエージェント（対象モデル指定）を起動する**。
+
+* これにより、OOM・ネットワーク障害・タイムアウト・クラッシュのいずれも確実に **起動しない（fail-closed）** ことが OS レベルで保証され、同時に `gemini-decide`（`choice`）の結果に応じたモデル別ジョブ起動も自然に実現できる。
+
+## 6. `llm-fallback-router` と Colab の位置づけ
+
+* **Colab は永続基盤から切り離す**: Colab 公式 FAQ 上、managed runtime 全般で非対話 Web サービス・リモートプロキシ接続が制限されている（Google AI Pro でも不変）。24時間自律ループは Colab に依存させず、規約適合性を確認できた範囲で **人間が任意に使う補助枠** に留める。
+
+* **3モデルと切り出し**: `glimmer-or-qwen4`（自動）/ `colab-glimmer`（固定）/ `local-qwen4`（ローカル固定・CU 消費ゼロ）は、OCI 試験運用の確立後に `t3code.home.nix` から独立 prop へ切り出して導入する。自動化を行う場合はクラウド側の割り当て ID を記録し、`colab sessions` / `colab stop` で実停止を照合する。
+
+## 7. Web 検索・本文抽出とマルチモーダル
+
+* 音声（`voice` / `tts` / `stt`）および画像・動画生成（`image_gen` / `video_gen`）はオフ。
+
+* `web.backend: openai-native` を廃止し、Codex 枠から独立させる。
+
+* 検索と本文抽出は鍵なしの Tavily（`web.backend: tavily`、`web.provider_tier.tavily: free`）にする。Nix 版には `ddgs` が入っておらず、`ddgs` は検索専用で `web_extract` を受け持てないため（[10.5](#105-web-検索と本文抽出)）。
+
+* `web.keyless_fallback: false` にし、失敗した呼び出しを他社（exa / parallel / firecrawl / keenable）の無料枠へ再送させない。`web_extract` は必ず外部サービスへ対象 URL を送信するため、社内・個人限定 URL を送らない境界を運用ルールとする。
+
+## 8. 移行・テスト期間・双方向切り戻し手順
+
+移行前の単方向バックアップだけでは、OCI 切替後に増えた新しい履歴・`cron` 変更を切り戻し時に失う。
+
+1. **`HERMES_HOME` の全量棚卸し**: 移行前に `nixos-desktop` の実機 `HERMES_HOME` を列挙し、移行対象（`state.db` + WAL、`sessions/`、`memories/`、`SOUL.md`、`cron/`、`mcp-tokens/`、`profiles/aiboard-*`、自己改善スキル等）と非移行対象（キャッシュ・一時ファイル・ロック）を確定する。
+
+2. **OCI 新規試験環境での先行検証（データ移行前）**: 既存データを移す前に、OCI 上へ新規の最小試験環境を立て、1ターン完了・スマホ接続（Tailscale Serve＋認証）・再起動後のセッション再開を確認する。
+
+3. **段階的本移行（`default` 先行 → 安定後に `aiboard` 移行）**:
+
+   * **Stage 1（`default` 移行）**: `nixos-desktop` の個人用 `cron`・Gateway 停止を確認 → `state.db` を停止状態（または `sqlite3 .backup`）で WAL ごと整合バックアップ → OCI へ転送・起動（過渡期の OAuth 所有権ルールを適用）。
+
+   * **Stage 2（`aiboard` 移行）**: Stage 1 が安定し、ARM A1（12 GB）のメモリ余裕を確認できた段階で、`service_host(aiboard) = nixos-oci` へ切り替え、`aiboard-*` 7プロファイルを OCI へ集約（これで OAuth 2台重複を完全解消）。
+
+4. **テスト期間と双方向切り戻し**:
+
+   * 各ステージ切替後にテスト期間を設け、OCI 側でも整合バックアップ（`sqlite3 .backup`＋`sessions/`・`memories/`・`cron/`・自己改善スキル）を継続取得する。
+
+   * 切り戻し時は OCI の Gateway・`systemd timer` を停止し、**OCI 側で更新された最新バックアップ一式を `nixos-desktop` へ戻してから**旧環境を再開する。
+
+## 9. 改訂版フェーズ計画（依存最小順）
+
+### Phase 0（OCI 試験環境の最小疎通＋仕様・メモリ確認）
+
+* \[x\] `nixos-oci`（`aarch64-linux`）の空き RAM・負荷計測（ビルドは確認済み、Gateway の起動は switch 後）（`xsaved`＋`default`＋`aiboard-*` 7プロファイル同居時のメモリ余裕を見積もる）、Hermes v1.0.6 の ARM ビルド・起動確認
+
+* \[x\] 固定版付属 NixOS / Home Manager モジュール、および `/etc/hermes/config.yaml` managed scope と GUI モデル変更の両立性確認
+
+* \[ \] OCI 上の **新規試験環境** で、1プロバイダ（Codex または Vertex 等）による 1ターン完了・スマホ接続（loopback＋Tailscale Serve＋Webapp 認証）・再起動後のセッション再開を確認
+
+* \[x\] `nixos-desktop` の `HERMES_HOME` 全量棚卸し、`~/.hermes/skills` の実権限確認、過渡期 OAuth 所有権の確定、Nix 版 `ddgs` 依存・`tavily` opt-in 確認
+
+### Phase 1（OCI 本番母艦化：`default` 先行 → `aiboard` 集約）
+
+* **1a（`default` 移行）**: 常駐 Gateway 定義、managed scope（または所有キー限定マージ）による骨格設定（global `fallback_providers` 空、`web` 脱 Codex、不要ツールオフ）、整合移行＋テスト期間＋双方向切り戻し体制の確立。
+
+* **1b（`aiboard` 移行）**: `default` 安定＋メモリ余裕確認後に `service_host(aiboard) = nixos-oci` へ切り替え、全 Hermes プロファイルと OAuth 認証を OCI 1台へ完全集約。
+
+### Phase 2（自律監視ループ Step 1：OS 隔離＋fail-closed）
+
+* 別 OS ユーザー（またはコンテナ）＋ `systemd timer` ＋ `gemini-decide`（正常終了＋起動要のみ発火）で最小権限の監視・通知を開始。
+
+### Phase 3（`llm-fallback-router` 切り出し＋限定ワーカーノード）
+
+* `llm-fallback-router` を `t3code.home.nix` から独立 prop 化して 3モデル対応（Colab は任意補助枠）。
+
+* 専用ワーカー認証（非汎用 LAN 鍵）で `nixos-desktop` / `nixos-spin713` の手足を接続し、運用実績に応じて自律権限の Step 2 以降を検討。
+## 10. Phase 0 の実測と確認の結果（2026-12-24）
+
+上流の挙動は Hermes Agent v1.0.6（`c080d349`）のソースで確かめた。パスはそのリポジトリからの相対パスである。
+
+### 10.1 `nixos-oci` の資源と Hermes の ARM ビルド
+
+`ssh oci-ts` で 2026-12-24 06:14（JST）に測った値（実測）:
+
+| 項目 | 値 |
+| ----- | ----- |
+| CPU / 負荷 | `aarch64`、2 vCPU。load average 0.00 / 0.06 / 0.09。稼働 19 日 |
+| メモリ | 合計 11,912 MiB、available 8,988 MiB、swap なし。`/proc/pressure/memory` は avg300 = 0.00 |
+| 主な常駐 | `xsaved serve`（RSS 2.1 GiB）、PostgreSQL（合計約 0.5 GiB）、Caddy、tailscaled |
+| ディスク | `/` 196 GB のうち空き 124 GB |
+| 前提 | `pomu` は linger 有効。443 と 9120 は未使用。`~/.hermes`・`/etc/hermes`・Tailscale Serve の設定はまだない |
+
+`nixos-desktop` の現行 Gateway（`default` と `aiboard-*` 7 プロファイルを 1 プロセスで multiplex）は RSS 393 MiB だった（`x86_64`、起動後 9 時間、実測）。OCI でも同じ multiplex 構成なら Gateway 本体は 0.5 GiB 前後で、available 約 9 GiB に対して余裕は大きいと見積もる（推定。ツールが起こす子プロセスと Webapp の負荷は含まない）。Stage 2 の前に、OCI での実際の RSS を測り直す。
+
+ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixos-oci` 上でビルドでき、`hermes --version` は `upstream c080d349` を返した（[10.7](#107-検証の記録)）。Gateway としての起動は switch 後に確かめる。
+
+### 10.2 現行の `serve_hermes` と付属 Nix モジュールの比較
+
+* 現行の `serve_hermes`（`props/agents/services.dsl`）は `hermes` パッケージと ssh の受け口（`expose_services`）だけを入れる。常駐の Gateway はなく、`nixos-desktop` の Gateway（`hermes --profile default gateway run --quiet`）は接続した Hermes Desktop が起動している。
+* 付属の NixOS モジュール（`nix/nixosModules.nix`）は専用のシステムユーザー `hermes` と `/var/lib/hermes/.hermes` で Gateway を動かす。Home Manager モジュール（`nix/homeManagerModules.nix`）は利用者のユーザーサービスとして動かす。
+* どちらのモジュールも単位に `HERMES_MANAGED` を置き、`$HERMES_HOME/.managed` を必ず書く（`nix/moduleCommon.nix` の `processEnvironment` と `mkStateScript`）。この印があると `save_config` が拒否し（`hermes_cli/config.py`）、Webapp のモデル変更は 409 を返す（`hermes_cli/web_routers/_common.py`）。`hermes model`・`hermes config set`・Webapp のモデル選択が止まり、会話中の `/model` だけが通る。
+* **決定**: 付属モジュールは使わず、`pomu` のユーザーサービス `hermes-agent.service`（`hermes gateway run`）を自前で定義する。理由は、(1) CLI・GUI からのモデル変更を止めない、(2) `~/.hermes`・ssh 経由の Hermes Desktop 接続（`use_hermes`）・`profiles/aiboard-*` の配置を `nixos-desktop` と同じに保てる、の 2 点。
+* 単位名を `hermes-gateway.service` にしない。Hermes は起動・再起動のたびに同名の単位を自分の雛形と比べて書き直す（`hermes_cli/gateway.py` の `refresh_systemd_unit_if_needed`）ため、Home Manager が張る store へのリンクと衝突する。終了コードの扱い（75 で再起動、78 で停止）は雛形（`hermes_cli/gateway_systemd_unit_text.py`）に合わせた。
+
+### 10.3 managed scope と付属 Nix モジュール
+
+* `/etc/hermes/config.yaml`（または `$HERMES_MANAGED_DIR`）は、利用者の `config.yaml` にキーごとに深くマージされ、managed の値が勝つ（`hermes_cli/managed_scope.py`）。リストは 1 つの値として丸ごと置き換わる。
+* 固定したキーへの `hermes config set` は拒否され、`save_config` は固定キーを落として保存する。付属モジュールの `HERMES_MANAGED` とは別の仕組みで、固定していないキーの書き込みは止めない。
+* `model.*` を固定すると、`hermes model` と Webapp では変更が落ち、会話中の `/model` は書けても次の読み込みで黙って戻る。したがって `model.*` と `agent.reasoning_effort` は固定しない。
+* `/etc/hermes/.env` は最後に override で読まれる。文書は root 所有・0644（全員が読める）を指定し、コードは権限を調べない（`hermes_cli/env_loader.py`）。秘密は置かない。
+* 実測（2026-12-24、`nixos-desktop` で同じ revision の `hermes` と一時ディレクトリを使用）: 実装した managed scope の下で、`web.backend` と `fallback_providers` への `hermes config set` は「managed by your administrator」で拒否された。`model.default` と `webapp.public_url` は利用者の `config.yaml` に保存され、`hermes config get` で読めた。
+
+### 10.4 `nixos-desktop` の `HERMES_HOME` と skills
+
+`~/.hermes` は合計 530 MiB（2026-12-24 実測）。主な大きさは `state.db` 226 MiB（＋WAL 0.8 MiB）、`profiles/` 100 MiB（`aiboard-*` 7 個）、`sessions/` 49 MiB。
+
+| 区分 | 対象 |
+| ----- | ----- |
+| 移行する（Stage 1） | `state.db`（WAL・SHM 込み、`sqlite3 .backup`）、`sessions/`、`memories/`、`SOUL.md`、`cron/`、`kanban.db`、`projects.db`、`shared-state.db`、`hooks/`、`scripts/`、`plugins/`（`hermes-mobile-app-connector`）、`pairing/`、`platforms/`、`pending/`、`pending_messages/`、`worker-outboxes/`、`bot_relay/`、`attachments/`、`images/`、`composer-pastes/`、`channel_directory.json`、`ui-preferences.json`、`config.yaml`（下記の注意あり） |
+| 移行する（Stage 2） | `profiles/aiboard-*` |
+| 移さず作り直す | `auth.json`（[10.6](#106-過渡期の-oauth-所有権の決定) の所有権に従って OCI でログインし直す）、`.env`（OCI では SOPS か手入力で作る） |
+| 移さない | `cache/`、`logs/`、`runtime/`、`tools/`、`telemetry/`、`audio_cache/`、`image_cache/`、`models_dev_cache.*`、`provider_models_cache.json`、`context_length_cache.yaml`、`.disk_reserve`、`*.lock`、`gateway.pid`・`gateway.sock`・`gateway.lock`・`gateway_state.json`・`processes.json`、`desktop*/`（Desktop アプリ側）、`gateway-connections.json`（クライアント側の接続一覧）、`*.bak-*` |
+| 要確認（中身を見て決める） | `installs/`、`photon/`、`state/`、`shared/`、`assets/`、`terminal-sessions/`、`kanban/`、`lsp/`、`webapp/`、`.curator_backups/`、`install_id`、`log_hash_salt`、`cloud_install_accounts.json`、`spawn-ledger.json`、`.hermes_history` |
+
+* `config.yaml` の注意: `web.backend: openai-native` は OCI では managed scope が上書きする。`dashboard.basic_auth` に平文の `password` が入っているので、そのまま移さず、OCI では `hermes webapp password`（scrypt のハッシュを保存）か Nous Portal OAuth で作り直す。`webapp.public_url` は `nixos-desktop` の `:9120` を指すが、`nixos-desktop` の Tailscale Serve には `:9120` の経路がない（2026-12-24 の `tailscale serve status`）。
+* skills: `~/.hermes/skills` → Home Manager の `home-files` → `/home/pomu/sagyo/agents-private/hermes-skills`（`drwx------ pomu`、16 項目）。リンクは `agent_links`（`props/agents/agent_links.home.nix` の `home.file.".hermes/skills"`）が張る。`homeFileGuard.targets` は `.claude/skills` と pstack の catalog だけで、`.hermes/skills` は含まない。Hermes が書くスキルはリンク越しに `agents-private` へ直接入る。
+* `nixos-oci` の `pomu` は `agent_links` を選んでいないので、OCI の `~/.hermes/skills` は Hermes が作る普通のディレクトリになる。Stage 1 の前に、OCI でも `agents-private` を clone してリンクするか（`agent_links` を選ぶ）を決める。
+
+### 10.5 Web 検索と本文抽出
+
+* `ddgs` は pyproject の任意の extra で、Nix の `default` パッケージ（`nix/packages.nix`）には入っていない。`web.backend: ddgs` にすると、他の backend へ落ちずに「ddgs package is not installed」を返す。`ddgs` は検索専用なので、共有の `web.backend` にすると `web_extract` も失敗する。実行時の追加インストールは Nix のストアに書けず拒否される。使うなら `extraDependencyGroups = [ "ddgs" ]` 相当でパッケージを作り直す必要がある（未ビルド）。
+* Tavily は検索と本文抽出の両方を受け持つ。鍵なしで使うには backend に `tavily` を選ぶことが opt-in で、`web.provider_tier.tavily: free` で鍵があっても鍵なしに固定できる（`plugins/web/tavily/provider.py`、`plugins/web/keyless_mcp.py`）。送るのは検索語（検索）と URL（抽出）である。
+* `web.keyless_rescue`（既定 true）は、失敗した呼び出しを exa / parallel / firecrawl / keenable の無料枠へ再送する。`web.keyless_fallback: false` でこれも止まる。
+* `web_extract` に LLM 要約はない（`tools/web_tools.py`）。抽出は必ず外部サービスが行い、ローカルで取得する手段はない。秘密を含む URL とプライベートネットワークの URL は送る前に拒否される。
+* 未確認: 鍵なし Tavily で実際に結果が返ること（実行していない）、Tavily 側の抽出が内部で LLM を使うかどうか。OCI 試験環境で 1 回ずつ確かめる。
+
+### 10.6 過渡期の OAuth 所有権の決定
+
+ユーザーの不在中に、次の安全側の案を選んだ（変更可）。
+
+* `openai-codex` と `claude-subscription-*` は、Stage 2（`aiboard` 移行）が終わるまで `nixos-desktop` だけでログインを保つ。`aiboard-*` が Stage 2 まで `nixos-desktop` に残り、同じアカウントで OCI にもログインすると旧ログインを失効させ得るため。
+* したがって OCI の試験環境と Stage 1 の `default` は、Codex・Claude サブスク以外（`vertexcloud` の SA 鍵、`gemini` の API Key、`local-router`）で動かす。Codex を `default` で使い続けたい場合は、Stage 1 と Stage 2 を同時に行う。
+
+### 10.7 検証の記録
+
+2026-12-24 に行った確認（実測）:
+
+* `nixos-oci` の `pkgs.hermes-agent` を `nixos-oci` 上で `nix build --store ssh-ng://oci-ts --max-jobs 1` でビルドした（成功）。`nixos-desktop` の qemu エミュレーションでのビルドは、ルートの空きが 6 GB しかなく `hermes-webapp` の pnpm が `No space left on device` で止まった。ARM 非対応ではない。`nixos-oci` の nix-daemon は CPU・I/O とも idle 優先度で動き、ビルド中も xsaved は 1 ms で応答した。
+* 同じ方法で `nixos-oci` の `system.build.toplevel` をビルドした（成功）。閉包に `/etc/hermes/config.yaml`、`hermes-tailscale-serve.service`、ユーザー単位 `hermes-agent.service` が入っている。
+* `bash scripts/check.sh` は全ホストの assertion、`x86_64-linux` の check、rejection、`git diff --check` を通った。
+* `nixos-desktop` と `nixos-spin713` は、変更前（`HEAD`）と比べて `environment.etc`、systemd の単位、Home Manager のユーザー単位・`home.file`・`home.activation`・`home.path` が同じで、`system.path` の差は `nixos-version` の `configurationRevision` だけだった。
+* managed scope の動作は [10.3](#103-managed-scope-と付属-nix-モジュール) の実測を参照。Webapp の fail-closed、鍵なし Tavily の結果、Gateway の常駐は未確認（switch 後の [11.2](#112-帰宅後に人間が行う手順)）。
+
+## 11. Phase 1a の実装と適用手順
+
+### 11.1 実装（未適用）
+
+* 規則 `hermes_gateway(m, u)`（`props/agents/services.dsl`）を足し、`hosts/purposes.dsl` で `hermes_gateway(nixos-oci, pomu)` を選んだ。`service_host(hermes)` は `nixos-desktop` のままで、`nixos-desktop` と `nixos-spin713` の構成は変わらない。
+* `props/agents/hermes_gateway.home.nix`: `pomu` のユーザーサービス `hermes-agent.service`。`HERMES_HOME=~/.hermes`、失敗時は `failure_notify` で通知する。
+* `props/agents/hermes_gateway.nixos.nix`: managed scope（`/etc/hermes/config.yaml`）と、Tailscale Serve の単位 `hermes-tailscale-serve.service`（`https://<nixos-oci の MagicDNS 名>/` → `http://127.0.0.1:9120`）。固定するキーは `fallback_providers: []`、`web.*`（鍵なし Tavily）、`agent.disabled_toolsets: [tts, image_gen, video_gen]`、`stt.enabled: false`、`webapp.{enabled, host: 127.0.0.1, port: 9120}`。
+* Webapp の認証は fail-closed になる。`webapp.public_url` が無い間は Host の検査で ts.net からの要求を拒み、`public_url` を入れると認証の設定が無い限り Webapp を起動しない（`apps/docs/content/en/user-guide/features/webapp-auth.md`、`hermes_cli/web_server_boundary.py`）。`public_url` は tailnet の名前を含むので Nix に書かず、適用後に人間が入れる。
+* Funnel は使わない。tailnet のポリシー（`props/network/tailnet-policy.hujson`）は `funnel` を `tag:remote-agent-host` にだけ許し、`nixos-oci` にはタグがない（2026-12-24 確認）。
+
+### 11.2 帰宅後に人間が行う手順
+
+1. 変更を確認して main に取り込み、`nixos-oci` を switch する。`nixos-oci` は `auto_upgrade` を選んでいるので、main への push 後は自動でも反映される点に注意する。
+2. `nixos-oci` で状態を確かめる: `systemctl --user status hermes-agent`、`journalctl --user -u hermes-agent -n 50`、`systemctl status hermes-tailscale-serve`、`tailscale serve status`（443 だけが `127.0.0.1:9120` へ向き、Funnel が off であること）、`cat /etc/hermes/config.yaml`、`free -m`。
+3. 認証を入れる: `hermes webapp register --public-url https://<nixos-oci の MagicDNS 名>`（Nous Portal OAuth、上流の推奨）か、`hermes config set webapp.public_url https://<…>` と `hermes webapp password`。その後 `systemctl --user restart hermes-agent` と `hermes webapp --status`。
+4. 試験用のプロバイダを 1 つ入れる（[10.6](#106-過渡期の-oauth-所有権の決定) に従い Codex・Claude サブスク以外）。`hermes model` で選び、1 ターン完了・スマホからの接続・`systemctl --user restart hermes-agent` 後のセッション再開を確かめる（Phase 0 の 3 項目め）。鍵なし Tavily の検索と抽出も 1 回ずつ試す。
+5. 試験が通ったら Stage 1（[8 章](#8-移行テスト期間双方向切り戻し手順)）に進む。そのとき `service_host(hermes)` を `nixos-oci` に替え、`serve_hermes` に `hermes_gateway` を入れ、`hosts/purposes.dsl` の `hermes_gateway(nixos-oci, pomu)` の行を消す。試験環境の `~/.hermes` は移行前に退避する。

@@ -35,6 +35,7 @@ Flake 設定の設計判断・実装構造のドキュメント。設定変更�
 | [neovim/features.md](./neovim/features.md) | Neovim のプラグインと外部の道具を機能として組にする仕組み |
 | [neovim/spec-merge.md](./neovim/spec-merge.md) | Neovim の言語ごとの設定を spec のマージで足す設計 |
 | [rustowl.md](./rustowl.md) | RustOwl の導入と Neovim 連携の設計 |
+| [hermes-architecture.md](./hermes-architecture.md) | Hermes Agent の母艦を nixos-oci に集約する設計と移行計画 |
 | [agent-config.md](./agent-config.md) | Claude Code と Codex のユーザー設定の管理の設計 |
 | [codex-subagents.md](./codex-subagents.md) | Codex のサブエージェントを無効化する判断 |
 | [llm-wikis.md](./llm-wikis.md) | LLM Wiki を独立した private repo に置く判断 |
