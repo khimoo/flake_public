@@ -30,5 +30,6 @@ twindesk(m, u) <= {
     import ./twindesk.nixos.nix
   ```,
   gui_apps(m, u), keyd(m), gui(m, u), bluetooth(m),
-  nixos.programs.twindesk.enable(m) = true
+  nixos.programs.twindesk.enable(m) = true,
+  nixos.programs.twindesk.user(m) = u
 }
