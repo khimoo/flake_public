@@ -773,16 +773,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1794715831,
-        "narHash": "sha256-W+lceSzCMiukzA5ZKmiErhCRpMmnlTdE6sXu4vCBZUo=",
+        "lastModified": 1797304606,
+        "narHash": "sha256-QIIbE5FD3f99x8cHuozF5icXHSxeVLvLGdZ45G3ivsM=",
         "owner": "InukaAsith",
         "repo": "TwinDesk",
-        "rev": "5d32d9f5625c02ead10ccea3b82326ec971fac29",
+        "rev": "b6a0ee332b744a401ef68a98d9f3c3f6833ef261",
         "type": "github"
       },
       "original": {
         "owner": "InukaAsith",
-        "ref": "v3.2.1",
+        "ref": "v3.3.5",
         "repo": "TwinDesk",
         "type": "github"
       }

@@ -1,17 +1,9 @@
-# 上流 v3.2.1 の nixosModules.default は services.udev.extraRules に GROUP="input" を書くが、
+# 上流 v3.3.5 の nixosModules.default は services.udev.extraRules に GROUP="input" を書くが、
 # 同じ 99-local.rules の後ろに並ぶ hardware.uinput.enable の GROUP="uinput" に上書きされる。
 # := で最終代入し、setgid input の twindesk-linuxhelper が /dev/uinput を開けるようにする。
-{ pkgs, inputs, ... }:
-let
-  _twindesk_pkg =
-    { }:
-    (pkgs.callPackage ./twindesk {
-      twindesk = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
-    });
-in
+{ inputs, ... }:
 {
   imports = [ inputs.twindesk.nixosModules.default ];
-  programs.twindesk.package = _twindesk_pkg { };
   services.udev.extraRules = ''
     KERNEL=="uinput", SUBSYSTEM=="misc", GROUP:="input", MODE="0660", OPTIONS+="static_node=uinput"
   '';
