@@ -1,6 +1,6 @@
-"""Run windows-vm against fake virsh, FreeRDP, notify-send and virt-manager.
+"""Run windows-vm against fake virsh, FreeRDP, notify-send, zenity and virt-manager.
 
-libvirt, the VM and the notification daemon are faked. flock, timeout and the
+libvirt, the VM, the notification daemon and the USB devices are faked. flock, timeout and the
 TCP probe are real, so the lock and the wait for RDP behave as on the host.
 """
 import os
@@ -64,6 +64,24 @@ case $1 in
     # next-lease があれば、次の問い合わせから DHCP のリースが変わったことにする。
     if [ -f "$VM_DIR/next-lease" ]; then mv "$VM_DIR/next-lease" "$VM_DIR/lease"; fi
     ;;
+  # hostdevs は VM に渡している機器の「バス番号 デバイス番号」の一覧。
+  dumpxml)
+    touch "$VM_DIR/hostdevs"
+    while read -r bus number; do echo "<address bus=\\"$bus\\" device=\\"$number\\"/>"; done < "$VM_DIR/hostdevs"
+    echo
+    ;;
+  attach-device|detach-device)
+    [ "$2 $3" = "win11 --live" ] || exit 99
+    address=$(sed -n 's/.*bus="\\([0-9]*\\)" device="\\([0-9]*\\)".*/\\1 \\2/p' "$4")
+    [ -n "$address" ] || exit 1
+    touch "$VM_DIR/hostdevs"
+    if [ "$1" = attach-device ]; then
+      echo "$address" >> "$VM_DIR/hostdevs"
+    else
+      grep -qxF "$address" "$VM_DIR/hostdevs" || exit 1
+      sed -i "/^$address\\$/d" "$VM_DIR/hostdevs"
+    fi
+    ;;
 esac
 """,
     # Windows のスタートメニューからのシャットダウンは、RDP_BEHAVIOR=poweroff で VM を止めて表す。
@@ -119,6 +137,17 @@ secret="$VM_DIR/secret-${attrs[field]-}"
 [ -f "$secret" ] || exit 1
 cat "$secret"
 """,
+    # 一覧では ZENITY_CHOICE の機器を選び、確認では ZENITY_ANSWER を終了コードにする。
+    "zenity": """
+printf '%s\\n' "$@" >> "$VM_DIR/zenity.log"
+case $1 in
+  --list) [ -n "${ZENITY_CHOICE-}" ] || exit 1; echo "$WINDOWS_VM_USB_DEVICES/$ZENITY_CHOICE" ;;
+  --question) exit "${ZENITY_ANSWER:-1}" ;;
+esac
+""",
+    "lsblk": """
+if [ -f "$VM_DIR/mounted" ]; then cat "$VM_DIR/mounted"; else echo; fi
+""",
     "virt-manager": """
 printf '%s\\n' "$*" > "$VM_DIR/virt-manager.args"
 """,
@@ -150,6 +179,7 @@ class WindowsVm(unittest.TestCase):
             "WINDOWS_VM_BOOT_TIMEOUT": "5",
             "XDG_RUNTIME_DIR": str(runtime),
             "VM_DIR": str(self.vm),
+            "WINDOWS_VM_USB_DEVICES": str(self.root / "usb"),
             "REAL_SLEEP": shutil.which("sleep"),
             "SCRIPT": str(SCRIPT),
         }
@@ -169,6 +199,19 @@ class WindowsVm(unittest.TestCase):
             (self.vm / "lease").write_text(lease)
         if boot_lease:
             (self.vm / "boot-lease").write_text(boot_lease)
+
+    def usb_device(self, port, number, device_class="00", interface="ff0000", disk=None):
+        device = self.root / "usb" / port
+        device.mkdir(parents=True)
+        for name, value in {"idVendor": "04c5", "idProduct": "1656", "product": f"device {port}",
+                            "busnum": "7", "devnum": str(number), "bDeviceClass": device_class}.items():
+            (device / name).write_text(value + "\n")
+        child = device / f"{port}:1.0"
+        child.mkdir()
+        for index, name in enumerate(["bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"]):
+            (child / name).write_text(interface[index * 2:index * 2 + 2] + "\n")
+        if disk:
+            (child / "block" / disk).mkdir(parents=True)
 
     def listen_rdp(self):
         server = socket.create_server(("127.0.0.1", 3389))
@@ -432,6 +475,67 @@ class WindowsVm(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("/u:", self.log("freerdp.args"))
         self.assertNotIn("/p:", self.log("freerdp.args"))
+
+    def test_usb_moves_only_the_chosen_device_and_returns_it(self):
+        self.vm_state("running")
+        self.usb_device("7-3", 5)
+        self.usb_device("7-4", 6)
+        for expected in ["7 5\n", ""]:
+            result = self.run_script("usb", ZENITY_CHOICE="7-3")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.log("hostdevs"), expected)
+
+    def test_usb_does_nothing_when_the_list_is_closed(self):
+        self.vm_state("running")
+        self.usb_device("7-3", 5)
+        result = self.run_script("usb")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log("hostdevs"), "")
+
+    def test_usb_refuses_a_disk_mounted_on_the_host(self):
+        self.vm_state("running")
+        self.usb_device("7-3", 5, disk="sdb")
+        (self.vm / "mounted").write_text("\n/run/media/disk\n")
+        result = self.run_script("usb", ZENITY_CHOICE="7-3")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.log("hostdevs"), "")
+        (self.vm / "mounted").unlink()
+        result = self.run_script("usb", ZENITY_CHOICE="7-3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log("hostdevs"), "7 5\n")
+
+    def test_usb_asks_before_taking_a_keyboard_or_mouse(self):
+        self.vm_state("running")
+        self.usb_device("7-1", 2, interface="030102")
+        for answer, expected in [("1", ""), ("0", "7 2\n")]:
+            result = self.run_script("usb", ZENITY_CHOICE="7-1", ZENITY_ANSWER=answer)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.log("hostdevs"), expected)
+
+    def test_usb_reconnects_a_replugged_device(self):
+        self.vm_state("running")
+        self.usb_device("7-3", 9)
+        (self.vm / "hostdevs").write_text("7 5\n")
+        result = self.run_script("usb", ZENITY_CHOICE="7-3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log("hostdevs"), "7 9\n")
+
+    def test_usb_does_not_offer_hubs_or_wireless_adapters(self):
+        self.vm_state("running")
+        self.usb_device("7-3", 5)
+        self.usb_device("7-2", 3, device_class="09")
+        self.usb_device("7-5", 4, device_class="e0")
+        self.run_script("usb")
+        self.assertIn("/usb/7-3\n", self.log("zenity.log"))
+        self.assertNotIn("/usb/7-2\n", self.log("zenity.log"))
+        self.assertNotIn("/usb/7-5\n", self.log("zenity.log"))
+
+    def test_usb_needs_a_running_vm(self):
+        self.vm_state("shut off")
+        self.usb_device("7-3", 5)
+        result = self.run_script("usb", ZENITY_CHOICE="7-3")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.log("hostdevs"), "")
 
 
 if __name__ == "__main__":

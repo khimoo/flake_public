@@ -11,12 +11,16 @@ else
       name = "windows-vm";
       runtimeInputs = [
         pkgs.coreutils
+        pkgs.findutils
         (pkgs.callPackage ./freerdp-grab-once { })
+        pkgs.gnugrep
+        pkgs.gnused
         pkgs.libnotify
         pkgs.libsecret
         pkgs.libvirt
         pkgs.util-linux
         pkgs.virt-manager
+        pkgs.zenity
       ];
       runtimeEnv = {
         WINDOWS_VM_DOMAIN = windows_vm.domain;
@@ -47,6 +51,10 @@ else
         shutdown = {
           name = "シャットダウン";
           exec = "${executable} shutdown";
+        };
+        usb = {
+          name = "USB 機器";
+          exec = "${executable} usb";
         };
         console = {
           name = "SPICE で開く";

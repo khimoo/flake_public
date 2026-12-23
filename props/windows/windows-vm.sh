@@ -4,6 +4,7 @@
 domain=$WINDOWS_VM_DOMAIN
 boot_timeout=$WINDOWS_VM_BOOT_TIMEOUT
 lock=${XDG_RUNTIME_DIR:?}/windows-vm.lock
+usb_devices=${WINDOWS_VM_USB_DEVICES:-/sys/bus/usb/devices}
 notified=
 
 virsh() { command virsh -c qemu:///system "$@"; }
@@ -56,7 +57,7 @@ wait_for_rdp() {
     fi
     polls=$((polls + 1))
     if [ "$polls" -eq 30 ]; then
-      notify "Windows の起動に時間がかかっています" "更新プログラムを適用中の可能性があります。画面を確認するには、アプリ一覧の「Windows」を右クリックして「SPICE で開く」を選択してください。"
+      notify "Windows の起動に時間がかかっています" "更新プログラムを適用中の可能性があります。画面を確認するには、スタートメニューで「SPICE」を検索し、「Windows: SPICE で開く」を選択してください。"
     fi
     sleep 2
   done
@@ -136,13 +137,116 @@ connect() {
   if [ "$current" = running ]; then remind; fi
 }
 
+# VM に渡している USB 機器を「バス番号 デバイス番号」で一行ずつ出す。
+attached_usb() {
+  virsh dumpxml "$domain" --xpath "//devices/hostdev[@type='usb']/source/address" |
+    sed -n 's/.*bus="\([0-9]*\)" device="\([0-9]*\)".*/\1 \2/p'
+}
+
+# 同じ型番の機器が複数あっても選んだ一台だけを動かせるよう、型番ではなくアドレスで指定する。
+usb_hostdev() {
+  virsh "$1-device" "$domain" --live <(
+    printf '<hostdev mode="subsystem" type="usb" managed="yes"><source><address bus="%s" device="%s"/></source></hostdev>\n' "$2" "$3"
+  ) >/dev/null
+}
+
+usb_attribute() { cat "$1/$2" 2>/dev/null || true; }
+
+usb_address() { echo "$(cat "$1/busnum") $(cat "$1/devnum")"; }
+
+usb_name() {
+  local product
+  product=$(usb_attribute "$1" product)
+  echo "${product:-名称不明} ($(cat "$1/idVendor"):$(cat "$1/idProduct"))"
+}
+
+# ハブ（09）と Bluetooth などの無線アダプター（e0）は、つながる機器ごとホストから外れるので除く。
+usb_candidates() {
+  local device
+  for device in "$usb_devices"/*; do
+    [ -f "$device/idVendor" ] || continue
+    case $(cat "$device/bDeviceClass") in
+      09 | e0) ;;
+      *) echo "$device" ;;
+    esac
+  done
+}
+
+usb_is_mounted() {
+  local disk
+  while read -r disk; do
+    if [ -n "$(lsblk -nro MOUNTPOINTS "/dev/$disk" | tr -d '[:space:]')" ]; then return 0; fi
+  done < <(find "$1/" -path '*/block/*' -prune -printf '%f\n')
+  return 1
+}
+
+# インターフェースの 03/01/01 はキーボード、03/01/02 はマウス（USB HID のブートプロトコル）。
+usb_is_input() {
+  local interface
+  for interface in "$1"/*:*; do
+    case $(usb_attribute "$interface" bInterfaceClass)$(usb_attribute "$interface" bInterfaceSubClass)$(usb_attribute "$interface" bInterfaceProtocol) in
+      030101 | 030102) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# 抜いた機器の割り当ては VM に残り、仮想 USB ポートを塞ぎ続けるので外す。
+release_unplugged_usb() {
+  local present device bus number
+  present=$(for device in "$usb_devices"/*; do
+    if [ -f "$device/busnum" ]; then usb_address "$device"; fi
+  done)
+  while read -r bus number; do
+    if ! grep -qxF "$bus $number" <<<"$present"; then usb_hostdev detach "$bus" "$number"; fi
+  done < <(attached_usb)
+}
+
+usb() {
+  local attached device name owner bus number rows=()
+  [ "$(state)" = running ] || fail "Windows は起動していません" "USB 機器は Windows の起動後に接続できます"
+  release_unplugged_usb
+  attached=$(attached_usb)
+  while read -r device; do
+    owner=ホスト
+    if grep -qxF "$(usb_address "$device")" <<<"$attached"; then owner=Windows; fi
+    rows+=("$device" "$owner" "$(usb_name "$device")")
+  done < <(usb_candidates)
+  [ "${#rows[@]}" -gt 0 ] || fail "接続できる USB 機器がありません"
+  device=$(zenity --list --title="Windows の USB 機器" --text="選んだ機器の接続先を切り替えます" \
+    --width=560 --height=400 --column=ID --column=接続先 --column=機器 \
+    --hide-column=1 --print-column=1 "${rows[@]}") || return 0
+  [ -n "$device" ] || return 0
+  # 一覧を開いている間に抜かれていることがある。
+  [ -f "$device/idVendor" ] || fail "USB 機器が見つかりません" "接続を確認して、もう一度選択してください"
+
+  name=$(usb_name "$device")
+  read -r bus number <<<"$(usb_address "$device")"
+  if attached_usb | grep -xF "$bus $number" >/dev/null; then
+    usb_hostdev detach "$bus" "$number" || fail "USB 機器をホストに戻せません" "$name"
+    notify "USB 機器をホストに戻しました" "$name"
+    return
+  fi
+  # マウントしたまま渡すと、ホストと Windows の両方が書き込んでファイルシステムが壊れる。
+  if usb_is_mounted "$device"; then
+    fail "USB 機器はホストで使用中です" "$name をアンマウントしてから、もう一度選択してください"
+  fi
+  if usb_is_input "$device"; then
+    zenity --question --title="Windows の USB 機器" --no-markup \
+      --text="$name はキーボードまたはマウスです。接続中はホストで使えなくなります。Windows に接続しますか？" || return 0
+  fi
+  usb_hostdev attach "$bus" "$number" || fail "USB 機器を Windows に接続できません" "$name"
+  notify "USB 機器を Windows に接続しました" "$name"
+}
+
 case ${1-connect} in
   connect) connect ;;
   shutdown) request_shutdown ;;
+  usb) usb ;;
   console) exec virt-manager --connect qemu:///system --show-domain-console "$domain" ;;
   *)
     notified=1
-    echo "usage: windows-vm [connect|shutdown|console]" >&2
+    echo "usage: windows-vm [connect|shutdown|usb|console]" >&2
     exit 2
     ;;
 esac
