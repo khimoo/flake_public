@@ -45,6 +45,10 @@ serve_alook(m, u) <= {
     import ./serve_alook.home.nix
   ```
 }
+serve_hermes(m, u) <= {
+  expose_services(m, u),
+  hermes_agent(m, u)
+}
 translate_claude(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./translate_claude.home.nix
@@ -66,5 +70,13 @@ use_alook(m, u) <= {
   ssh_route(m, u, service_host(alook), service_user(alook)),
   home.unsafe(m, u, service_host(alook)) ```nix
     import ./use_alook.home.nix
+  ```
+}
+use_hermes(m, u) <= {
+  serve_hermes(service_host(hermes), service_user(hermes)),
+  ssh_route(m, u, service_host(hermes), service_user(hermes)),
+  hermes_desktop(m, u),
+  home.unsafe(m, u, service_host(hermes)) ```nix
+    import ./use_hermes.home.nix
   ```
 }
