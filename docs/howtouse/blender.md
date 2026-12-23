@@ -38,7 +38,7 @@ GameMode が要求中に変えるのは、[hosts/nixos-desktop/default.nix](../.
 
 ## OpenGL で起動する
 
-- GUI: ランチャーで Blender の右クリックメニューから「OpenGL で開く」を選ぶ（ランチャーがデスクトップエントリのアクションを表示する場合）
+- GUI: [スタートメニュー](niri.md#ハブ)で `opengl` を検索し、Blender の「OpenGL で開く」を選ぶ
 - 端末: `blender --gpu-backend opengl ファイル.blend`
 
 ## 動作を確かめる

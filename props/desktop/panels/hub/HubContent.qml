@@ -499,6 +499,29 @@ Item {
                     if (lower.length > 0 && nameL.startsWith(lower)) prefixMatches.push(item);
                     else subMatches.push(item);
                 }
+                // 検索語が無いときの一覧は、アプリだけにして短く保つ。
+                if (lower.length === 0) continue;
+                for (var aj = 0; aj < app.actions.length; aj++) {
+                    var action = app.actions[aj];
+                    var actionTitle = name + ": " + action.name;
+                    var actionTitleL = actionTitle.toLowerCase();
+                    if (actionTitleL.indexOf(lower) === -1) continue;
+                    var actionIcon = action.icon || app.icon;
+                    var actionItem = {
+                        kind: "app",
+                        title: actionTitle,
+                        subtitle: comment,
+                        badge: "Action",
+                        icon: actionIcon ? Quickshell.iconPath(actionIcon, true) : "",
+                        payload: {
+                            command: action.command,
+                            workingDirectory: app.workingDirectory,
+                            runInTerminal: app.runInTerminal
+                        }
+                    };
+                    if (actionTitleL.startsWith(lower)) prefixMatches.push(actionItem);
+                    else subMatches.push(actionItem);
+                }
             }
             prefixMatches.sort(function(a, b) { return a.title.localeCompare(b.title); });
             subMatches.sort(function(a, b) { return a.title.localeCompare(b.title); });

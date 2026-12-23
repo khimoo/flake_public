@@ -6,7 +6,7 @@ JJazzLab は、コード進行とリズムのスタイルから伴奏を生成�
 
 ## 起動する
 
-Vicinae のアプリ検索から JJazzLab を選ぶか、端末で `jjazzlab` を実行する。
+[スタートメニュー](niri.md#ハブ)（`Super` 単押し）で JJazzLab を選ぶか、端末で `jjazzlab` を実行する。
 
 JJazzLab が使うディレクトリは二つある。
 `~/JJazzLab` にはリズムのスタイルとサンプル曲が、初回の起動時にコピーされる。
