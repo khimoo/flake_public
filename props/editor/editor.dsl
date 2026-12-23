@@ -34,7 +34,8 @@ ng(m, u) <= {
   ```,
   gui_apps(m, u), neovim(m, u), japanese_input(m, u),
   pkgs.wl-clipboard in home.home.packages(m, u),
-  pkgs.xclip in home.home.packages(m, u)
+  pkgs.xclip in home.home.packages(m, u),
+  home.home.shellAliases.draft(m, u) = "ng +Draft"
 }
 ng_remote(m, u) <= {
   serve_workspace(service_host(workspace), service_user(workspace)),

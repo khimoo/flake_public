@@ -10,8 +10,7 @@ neovim(m, u) <= {
   home.programs.neovim.withRuby(m, u) = false,
   home.programs.neovim.withPython3(m, u) = false,
   home.programs.neovim.sideloadInitLua(m, u) = true,
-  pkgs.vimPlugins.lazy-nvim in home.programs.neovim.plugins(m, u),
-  home.home.shellAliases.draft(m, u) = "nvim \"$(mktemp --suffix=.md)\""
+  pkgs.vimPlugins.lazy-nvim in home.programs.neovim.plugins(m, u)
 }
 nvim_dap(m, u) <= {
   home.unsafe(m, u) ```nix

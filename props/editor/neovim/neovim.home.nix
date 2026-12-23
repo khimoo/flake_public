@@ -3,7 +3,6 @@
 # defaultEditor は EDITOR と VISUAL を nvim に固定するので使わず、ここで決めた editor を入れる。
 # home.stateVersion が 26.05 未満のあいだ、Home Manager は従来の既定（true）を使うので明示する。
 # ~/.config/nvim は dotfiles-mode 経由の symlink なので、Home Manager の init.lua はその中に置けない。
-# 一時 markdown draft を nvim で開く。/tmp は systemd-tmpfiles が 10 日で消す。
 {
   config,
   lib,
