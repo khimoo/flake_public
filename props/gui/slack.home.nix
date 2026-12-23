@@ -1,8 +1,13 @@
 # 手段: Slack で連絡する。
-{ ... }:
-# 起動はオーバーレイに任せ、ブラウザ認証の URL スキームだけ既定を指定する。
+{ pkgs, ... }:
 {
-  xdg.mimeApps.defaultApplications = {
-    "x-scheme-handler/slack" = "slack.desktop";
-  };
+  local.gui_apps.slack = [
+    {
+      pkg = pkgs.slack;
+      bin = "slack";
+      desktop = "slack.desktop";
+      mime = [ "x-scheme-handler/slack" ];
+      wayland = true;
+    }
+  ];
 }

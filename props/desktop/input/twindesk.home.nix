@@ -6,11 +6,6 @@
   ...
 }:
 let
-  _twindesk_pkg =
-    { }:
-    (pkgs.callPackage ./twindesk {
-      twindesk = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
-    });
   settings_path = config.home.homeDirectory + "/.config/MacShare/settings.json";
   disable_edge_drag = pkgs.writeText "twindesk-disable-edge-drag.py" ''
     import os, re, sys, tempfile
@@ -38,15 +33,12 @@ in
       run ${lib.getExe' pkgs.python3 "python3"} ${disable_edge_drag} "${settings_path}"
     fi
   '';
-  # オーバーレイが起動するセッションでは gui_apps がこの autostart を作らない。
-  # 本体の「Open at login」が書く twindesk.desktop とは別名にする。
   local.gui_apps.twindesk = [
     {
-      pkg = _twindesk_pkg { };
+      pkg = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
       bin = "twindesk";
-      name = "twindesk-tray";
-      autostart = true;
-      flags = "--hidden";
+      desktop = "twindesk.desktop";
+      wayland = true;
     }
   ];
 }

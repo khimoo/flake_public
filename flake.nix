@@ -75,7 +75,7 @@
     };
     rnote.url = "github:khimoo/rnote";
     twindesk = {
-      url = "github:InukaAsith/TwinDesk/v3.2.1";
+      url = "github:InukaAsith/TwinDesk/v3.3.5";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
     # Super 単押しのリリースバインドとオーバーレイを持つ Niri（docs/architecture/niri.md）。
@@ -142,9 +142,7 @@
     {
       packages.x86_64-linux = {
         inherit (inputs.rustowl.packages.x86_64-linux) rustowl rustowl-nvim;
-        twindesk = nixpkgs.legacyPackages.x86_64-linux.callPackage ./props/desktop/input/twindesk {
-          twindesk = inputs.twindesk.packages.x86_64-linux.twindesk;
-        };
+        inherit (inputs.twindesk.packages.x86_64-linux) twindesk;
       };
 
       nixosConfigurations = lib.mapAttrs mkHost hostSystems;

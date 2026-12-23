@@ -1,6 +1,6 @@
 # 道具: キー 1 回で開閉する Niri のオーバーレイ（khimoo/niri の overlay ブランチ）。
-# モニターごとに通常のワークスペースとは別の横スクロールの列を持ち、Quickshell ハブ、Thunderbird、Discord、Slack、
-# 下書き、TwinDesk、Media Pinboard のウィンドウを置く（docs/howtouse/overlay.md）。
+# モニターごとに通常のワークスペースとは別の横スクロールの列を持つ。新しいウィンドウは見えている層に開き、
+# Mod+Shift+D で層を移す。前回の配置は restore_desktop_session が戻す（docs/howtouse/overlay.md）。
 # 通知は同じハブのプロセスが受け、オーバーレイを閉じていても右上にポップアップを出す。
 # 全画面の layer-shell のハブ（quickshell_hub）に戻すときは、desktop.dsl の niri_overlay を quickshell_hub に替える。
 { pkgs, inputs, ... }:

@@ -6,19 +6,9 @@
   ...
 }:
 let
-  # 通常のワークスペースで起動し直さないアプリ。オーバーレイ（niri_overlay）か XDG Autostart がログイン時に起動するもの、
-  # 二重に起動すると困る常駐アプリ。並べ直しの対象には残る。
+  # 記録より足りなくても起動しないアプリ。systemd が起動するハブと、二重に起動すると困る常駐アプリ。
   _SKIP_SPAWN_APPS = [
-    "discord"
-    "Slack"
-    "slack"
-    "thunderbird"
-    "org.mozilla.Thunderbird"
-    "twindesk"
     "org.quickshell"
-    "draft"
-    "qml-media-pinboard"
-    "ng-pin-edit"
     "Bitwarden"
     "bitwarden"
     "lunarclient"

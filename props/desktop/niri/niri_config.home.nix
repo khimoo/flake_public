@@ -67,7 +67,6 @@ let
           (optionalBlock "animations" (collect "animations"))
           (optionalBlock "binds" binds)
           (optionalBlock "switch-events" (collect "switch_events"))
-          (optionalBlock "overlay" (collect "overlay"))
           (lib.optionalString (recentWindows != [ ]) ''
             recent-windows {
                 binds {
@@ -106,7 +105,6 @@ in
                 "workspaces"
                 "outputs"
                 "switch_events"
-                "overlay"
               ]
               (
                 _:

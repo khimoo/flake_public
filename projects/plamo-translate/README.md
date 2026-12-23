@@ -1,54 +1,90 @@
 # PLaMo Translate
 
-Hermes Agent のプラグインです。Claude と OpenAI のモデルが英語で書いた返信を、手元の PLaMo 3 Translate で自然な日本語に訳します。Gemini などほかのモデルの返信は訳しません。
+Claude Code のフックです。Claude に英語で書かせ、手元の PLaMo 3 Translate で訳した日本語を表示します。ターミナルと T3 Code の、すべてのセッションで働きます。
 
-- 対象のモデルには、英語で返信するよう新しいセッションで指示します。
-- 訳した返信は、次の依頼で英語の原文に戻してからモデルへ送ります。会話が日本語へ流れるのを防ぎます。
-- `clarify` ツールの質問と選択肢も訳します。
-- Hermes の記憶とスキルの見直しのターンは訳しません。
-- 英語の返信をすぐ表示し、訳し終わったら日本語に置き換えます。訳せなかったときは、英語のまま注記を付けます。
+- Claude の返信、`AskUserQuestion` の質問と選択肢、T3 Code の `send_to_user` の文章を訳します。
+- 返信は表示だけを変えます。Claude が読む会話の記録は英語のままです。質問への答えは、日本語で Claude に届きます。
+- コード、URL、日本語の文章はそのまま表示します。訳せなかった部分は英語のまま表示します。
+- 訳語をそろえるため、あなたの発言と、それまでの英文と訳を PLaMo に渡します。英文と訳は `$XDG_RUNTIME_DIR/plamo-translate/` に置くので、ログアウトすると消えます。
+
+次のものは訳しません。
+
+- ファイル、コミットメッセージ、ほかのツールに渡す文章
+- サブエージェントの報告
+- `claude -p` の出力
+
+T3 Code の委任スレッドは普通のスレッドと区別できないので、委任元に届く報告も訳文になります。
+
+そのセッションだけやめるときは、日本語で書くよう Claude に頼みます。
 
 ## 前提
 
-llama.cpp の `llama-server` 互換のサーバを使います。モデル名は `plamo-3-translate` です。
+llama.cpp の `llama-server` を2つ使います。モデル名は `plamo-3-translate` です。
 
-- GPU のサーバは `127.0.0.1:18080` です。GPU Queue のデーモンに渡します。プラグインは訳す前に、`$XDG_RUNTIME_DIR/gpu-queue.sock` からこのサーバを借ります。
-- CPU のサーバは `127.0.0.1:18081` です。GPU のサーバを `gpu_wait_seconds`（既定は 5 秒）以内に借りられないとき、または借りたサーバが起動しないときに使います。常に動かしておきます。
-
-`llama-server` を使う例です。CPU では、小さい 2B のモデルを使います。
+- GPU のサーバは `127.0.0.1:18080` です。GPU Queue のデーモンに渡します。フックは訳す前に、`$XDG_RUNTIME_DIR/gpu-queue.sock` からこのサーバを借ります。
+- CPU のサーバは `127.0.0.1:18081` です。5 秒以内に GPU のサーバを借りられないとき、または借りたサーバが 30 秒以内に起動しないときに使います。常に動かしておきます。
 
 ```sh
-gpu-queue daemon llama-server -m plamo-3-translate-8b-Q4_K_M.gguf -c 2048 -np 1 \
+gpu-queue daemon llama-server -m plamo-3-translate-8b-Q4_K_M.gguf -c 8192 -np 1 \
   --host 127.0.0.1 --port 18080 --alias plamo-3-translate --jinja --no-prefill-assistant
-llama-server -m plamo-3-translate-2b-Q4_K_M.gguf -c 2048 -np 1 --device none \
+llama-server -m plamo-3-translate-2b-Q4_K_M.gguf -c 8192 -np 1 --device none \
   --sleep-idle-seconds 300 \
   --host 127.0.0.1 --port 18081 --alias plamo-3-translate --jinja --no-prefill-assistant
 ```
 
+PLaMo に渡す会話の長さは、メモリではなく読み込みの待ち時間で決めています。量は [queue_client.py](plamo_translate/queue_client.py) の `_GPU_CONTEXT_TOKENS` と `_CPU_CONTEXT_TOKENS` で変えます。
+
 ## 入れる
-
-[plamo_translate](plamo_translate/) ディレクトリを Hermes のプラグインとして置き、Hermes の設定で有効にします。
-
-```sh
-ln -s "$PWD/plamo_translate" ~/.hermes/plugins/plamo-translate
-python3 plamo_translate/configure.py ~/.hermes/config.yaml
-```
-
-`configure.py` は `plugins.enabled` に `plamo-translate` を足し、`plugins.disabled` から外し、`plugins.hook_callback_timeout` を 0 にします。設定ファイルのほかの値とコメントは残します。ruamel.yaml が要ります。
-
-訳し方は、プラグインのディレクトリに置く `config.yaml` で変えられます。キーは `form`、`glossary`、`ctx_size`、`request_timeout_seconds`、`cpu_request_timeout_seconds`、`gpu_wait_seconds`、`startup_timeout_seconds`、`max_chunk_chars` です。既定値は [\_\_init\_\_.py](plamo_translate/__init__.py) の `load_config` にあります。
-
-## ビルド
 
 ```sh
 nix-build -E 'with import <nixpkgs> { }; callPackage ./. { }'
 ```
 
-`result` がプラグインのディレクトリになります。テストは入りません。ビルドはテストも実行します。
+ビルドはテストも実行します。`result/bin/plamo-translate-hook` を `PATH` の通った場所に置き、`~/.claude/settings.json` に登録します。
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "plamo-translate-hook"
+          }
+        ]
+      }
+    ],
+    "MessageDisplay": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "plamo-translate-hook",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion|mcp__t3-code__send_to_user",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "plamo-translate-hook",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 ## テスト
 
-Python 3.11 以上、PyYAML、ruamel.yaml で、このディレクトリから実行します。
+Python 3.11 以上で、このディレクトリから実行します。
 
 ```sh
 python3 -m unittest discover -s tests

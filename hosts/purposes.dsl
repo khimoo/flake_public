@@ -19,6 +19,9 @@ service_user(alook) = pomu
 service_host(aiboard) = nixos-desktop
 service_user(aiboard) = pomu
 
+service_host(hermes) = nixos-desktop
+service_user(hermes) = pomu
+
 service_host(xsaved) = nixos-oci
 service_user(xsaved) = pomu
 
@@ -94,7 +97,7 @@ select {
   game(nixos-desktop, pomu)
   game_development(nixos-desktop, pomu)
   collect_xsaved(nixos-desktop, pomu)
-  translate_hermes(nixos-desktop, pomu)
+  translate_claude(nixos-desktop, pomu)
   xsaved_data(nixos-desktop, pomu)
   remote_agent_dispatch(nixos-desktop, pomu)
   oci_agent(nixos-desktop, pomu)
@@ -130,6 +133,7 @@ select {
   program_on_home_server(nixos-spin713, pomu)
   gui_edit_on_home_server(nixos-spin713, pomu)
   use_remote_desktop(nixos-spin713, pomu)
+  use_hermes(nixos-spin713, pomu)
 
   # --- nixos-oci ---
   base_nixos(nixos-oci)

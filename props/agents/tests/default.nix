@@ -7,6 +7,7 @@
   package,
   agentsHome,
   fixtureUsers,
+  real,
   ...
 }:
 {
@@ -50,6 +51,21 @@
     tools = [ pkgs.openssl ];
     repo = [ ../gh-oneshot-token.py ];
   };
+
+  # The connection of use_hermes, registered with the hermes that the client installs.
+  hermes-register-machine =
+    pkgs.runCommand "hermes-register-machine"
+      {
+        nativeBuildInputs = [
+          pkgs.jq
+          real.nixos-spin713.pkgs.hermes-agent
+        ];
+      }
+      ''
+        export HOME="$TMPDIR"
+        bash -euo pipefail ${./hermes-register-machine.sh} ${../hermes-register-machine.sh}
+        touch "$out"
+      '';
 
   # Home Manager may replace a managed agent skill entry only when it is its own link of an earlier or the
   # current generation; anything else stops the switch instead of moving the user's files to .bak.

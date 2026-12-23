@@ -27,10 +27,10 @@
 
   gpu-queue = pkgs.callPackage ../projects/gpu-queue { };
 
-  # Two Hermes interpreters with the PLaMo plugin share one GPU queue daemon and one translation server.
+  # Two PLaMo hooks share one GPU queue daemon and one translation server.
   gpu-queue-translation =
     pkgs.runCommand "gpu-queue-translation"
-      { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ]; }
+      { nativeBuildInputs = [ pkgs.python3 ]; }
       ''
         export HOME="$TMPDIR"
         python3 -B ${./gpu-queue-translation.py} \

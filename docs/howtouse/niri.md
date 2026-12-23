@@ -12,7 +12,9 @@
 | キー | 操作 |
 |---|---|
 | `Mod+Return` | 端末（kitty）を開く。開く端末は [terminal_exec.nixos.nix](../../props/desktop/terminal_exec.nixos.nix) が `xdg-terminal-exec` の設定として決める |
-| `Super` 単押し / `Mod+D` | ハブとアプリを置いた[オーバーレイ](overlay.md)を開閉する（安全策として `Mod+D` も併設） |
+| `Super` 単押し | [オーバーレイ](overlay.md)の Hub を開く。Hub にフォーカスがあれば閉じる |
+| `Mod+D` | [オーバーレイ](overlay.md)と通常のワークスペースを切り替える |
+| `Mod+Shift+D` | フォーカス中のウィンドウをオーバーレイと通常のワークスペースの間で移す |
 | `Mod+H/J/K/L` | モニター内のフォーカスを動かす（左右＝列、上下＝列内ウィンドウ / ワークスペース） |
 | `Mod+Shift+H/J/K/L` | モニター内でウィンドウ・列を動かす（左右＝列の並び替え、上下＝列内移動 / ワークスペース移動） |
 | `Mod+Ctrl+H/J/K/L` | モニター間でフォーカスを動かす |
@@ -31,7 +33,7 @@
 
 ## ハブ
 
-常駐バーは置かず、普段は作業ウィンドウだけを表示します。`Super` 単押し（Niri のリリースバインド）または `Mod+D` で開く[オーバーレイ](overlay.md)に、2 カラムのスタートメニューがウィンドウとして置かれ、`Tab` / `Shift+Tab` で画面上の全ボタン・スライダーへフォーカス移動できます（タブバーにフォーカスがある状態で `←` / `→` により `All` / `Windows` / `Files` / `Clipboard` / `Vault` / `Notify` を切替）。左カラムではプレフィックス（`@` Vault / `/` Files / `:` Clipboard / `?` Zen Browser Web 検索 / `=` 電卓）、右カラムでは時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ（`nm-applet` / `blueman-applet` / TwinDesk 等）・電源ボタン（ロック以外は 2 回クリック確認）を操作します。Bitwarden（`Vault`）の `~/.config/rbw/config.json` は `secrets/secrets.yaml` の `rbw_config` から `switch` 時に復号配置されるため、新しいマシンでは初回のみ `rbw register`（Bitwarden Web Vault の API キー登録）と `rbw sync` を実行してください。`Files` は `~/.config/user-dirs.dirs` に登録されたホーム配下のフォルダ（デスクトップ・ダウンロード・ドキュメント・画像など）だけを検索し、ホーム直下やその他のフォルダは対象にしません。選んだフォルダーは COSMIC Files で開きます。`.desktop` に `Terminal=true` と書かれたアプリ（yazi・btop など）は、`xdg-terminal-exec` が開く端末（kitty）の中で起動します。
+常駐バーは置かず、普段は作業ウィンドウだけを表示します。`Super` 単押し（Niri のリリースバインド）で開く[オーバーレイ](overlay.md)に、2 カラムのスタートメニューがウィンドウとして置かれ、`Tab` / `Shift+Tab` で画面上の全ボタン・スライダーへフォーカス移動できます（タブバーにフォーカスがある状態で `←` / `→` により `All` / `Windows` / `Files` / `Clipboard` / `Vault` / `Notify` を切替）。左カラムではプレフィックス（`@` Vault / `/` Files / `:` Clipboard / `?` Zen Browser Web 検索 / `=` 電卓）、右カラムでは時計・電池・ワークスペース・ディスプレイ配置・音量・明るさ・システムトレイ（`nm-applet` / `blueman-applet` / TwinDesk 等）・電源ボタン（ロック以外は 2 回クリック確認）を操作します。Bitwarden（`Vault`）の `~/.config/rbw/config.json` は `secrets/secrets.yaml` の `rbw_config` から `switch` 時に復号配置されるため、新しいマシンでは初回のみ `rbw register`（Bitwarden Web Vault の API キー登録）と `rbw sync` を実行してください。`Files` は `~/.config/user-dirs.dirs` に登録されたホーム配下のフォルダ（デスクトップ・ダウンロード・ドキュメント・画像など）だけを検索し、ホーム直下やその他のフォルダは対象にしません。選んだフォルダーは COSMIC Files で開きます。`.desktop` に `Terminal=true` と書かれたアプリ（yazi・btop など）は、`xdg-terminal-exec` が開く端末（kitty）の中で起動します。
 
 右カラムのワークスペース一覧は、オーバーレイを開いたときに更新します。開いているウィンドウは `Windows` タブか `All` の文字検索で、クリップボード履歴は `Clipboard` タブか `:` で、必要になったときに読み込みます。
 
@@ -39,7 +41,7 @@
 
 [restore_desktop_session](../../props/desktop/restore_desktop_session.home.nix) を選んだホストでは、ローカルの Niri にログインすると `niri-session-restore.service` が前回のウィンドウ配置を戻します。
 通常のワークスペースとオーバーレイの両方で、どのモニターのどのワークスペースか、列の順、列の中の縦の順、タブ表示、幅と高さ、フローティングを戻します。
-通常のワークスペースのアプリは、足りない数だけインストール済みの `.desktop` の `Exec=` で起動します。オーバーレイのアプリ、Thunderbird、Discord、Slack、Hub など、ほかの仕組みがログイン時に起動するアプリは起動せず、開いたウィンドウを並べ直すだけです。
+アプリは、足りない数だけインストール済みの `.desktop` の `Exec=` で起動します。Hub と Bitwarden などは起動せず、開いたときに元の位置へ戻すだけです。
 ブラウザーのタブや端末で実行中のコマンドは戻りません。
 
 ログイン中はウィンドウやワークスペースが変わるたびに、2秒落ち着いてから `${XDG_STATE_HOME:-$HOME/.local/state}/niri-session/session.json` に保存します。
@@ -47,11 +49,11 @@
 ログイン中に組が変わったときは、オーバーレイだけをその組の配置に並べ直し、通常のワークスペースは Niri が元のモニターへ戻すのに任せます。初めて使う組では並べ直さず、そのときの配置を保存します。
 いまの配置をすぐ保存するときは `niri-session-restore save`、保存した配置に並べ直すときは `niri-session-restore restore` を実行します。
 
-`journalctl --user -b -u niri-session-restore.service` で復元のログを確認できます。前回の配置を破棄するときは、`systemctl --user stop niri-session-restore.service` で保存を止めてから `session.json` を削除します。
+`journalctl --user -b -u niri-session-restore.service` で復元のログを確認できます。起動に失敗したアプリの記録は残り、次のログインでもう一度起動します。この記録を消すときや前回の配置を破棄するときは、`systemctl --user stop niri-session-restore.service` で保存を止めてから `session.json` を削除します。
 
 ## 設定を変更する
 
-[ホームの config.kdl](../../props/desktop/niri/config.kdl) と [Quickshell ハブの QML](../../props/desktop/panels/hub/) は、既定で Nix store を参照します。オーバーレイに置くアプリは [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
+[ホームの config.kdl](../../props/desktop/niri/config.kdl) と [Quickshell ハブの QML](../../props/desktop/panels/hub/) は、既定で Nix store を参照します。オーバーレイの設定は [オーバーレイを使う](overlay.md#設定を変更する) を参照します。rebuild なしで編集・反映したいときは、スタートメニュー右カラムの [Dev モード](dotfiles-mode.md)（または `dotfiles-mode toggle niri` / `dotfiles-mode toggle quickshell`）を ON にしてローカル checkout へ切り替えます。まず `niri validate` でエラーを調べ、必要なら `niri msg action load-config-file` で現在の設定を再読み込みします。`switch` や `flake-deploy` を実行すると自動的に Nix store へ戻ります。
 
 XKB・環境変数・各機能コンポーネントの寄与（Quickshell ハブ、画面ロック、音量・明るさ、2-in-1 画面回転など）は [niri_config.home.nix](../../props/desktop/niri/niri_config.home.nix) が `~/.config/niri/generated.kdl` に生成します。これらを変更する場合は対応するコンポーネントを編集し、リモートで検証してから構成を適用します。`~/.config/niri/generated.kdl` 自体は編集しません。
 
@@ -61,7 +63,7 @@ Dev モード ON 中の誤編集は Git で該当ファイルを復元するか�
 
 ## ディスプレイ配置を GUI で管理する
 
-普段の切替は、スタートメニュー（`Super` 単押し / `Mod+D`）右カラムの **「ディスプレイ」** 欄にあるプロファイルボタンをクリック（または `Tab` → `Enter`）するだけで切り替わります（端末からは `kanshi-switch <プロファイル名>`）。選んだプロファイルはログアウトまで保たれ、モニターの再接続や省電力からの復帰でも起動時の既定へ戻りません。
+普段の切替は、スタートメニュー（`Super` 単押し）右カラムの **「ディスプレイ」** 欄にあるプロファイルボタンをクリック（または `Tab` → `Enter`）するだけで切り替わります（端末からは `kanshi-switch <プロファイル名>`）。選んだプロファイルはログアウトまで保たれ、モニターの再接続や省電力からの復帰でも起動時の既定へ戻りません。
 
 プロファイルの追加・個別編集・削除は、まずスタートメニュー右カラムの [Dev モード](dotfiles-mode.md) で **`kanshi` を ON** にしてから、右カラムの **「管理」** ボタン（またはスタートメニューの「ディスプレイ配置の切替 (kanshi)」／端末の `kanshi-switch`）で `fuzzel` ランチャーを開いて行います（OFF のままでも既存プロファイルの切替は可能です）：
 
@@ -88,13 +90,13 @@ systemctl --user status niri.service quickshell-overlay-hub.service cliphist-wat
 journalctl --user -b -u niri.service -u quickshell-overlay-hub.service -u cliphist-watch.service -u swayidle.service -u kanshi.service
 ```
 
-ログイン・ログアウトし、端末、スタートメニュー（`Super` 単押し・`Mod+D`・各タブ・`@` Bitwarden・`=` 電卓・`?` Web 検索）、通知ポップアップとクリック移動、トレイ、画面ロックと解錠、polkit 認証（soteria）、ファイル選択ダイアログと画面共有（COSMIC の portal）、COSMIC Files、Xwayland アプリを確認します。
+ログイン・ログアウトし、端末、スタートメニュー（`Super` 単押し・各タブ・`@` Bitwarden・`=` 電卓・`?` Web 検索）、通知ポップアップとクリック移動、トレイ、画面ロックと解錠、polkit 認証（soteria）、ファイル選択ダイアログと画面共有（COSMIC の portal）、COSMIC Files、Xwayland アプリを確認します。
 
 spin713 ではタッチとペンの座標、回転、タブレットモード、ふた、明るさ・音量キー、サスペンドと復帰を確認します。`internal_output` の接続名は `niri msg outputs` と照合してください。自動回転のオン・オフはスタートメニューの「自動回転の切替」、自動回転をオフにしつつ時計回りに 90° 回転する操作は `Alt+更新キー`（`niri-rotate cw`）を使います。kitty の全画面透過、ブラウザの認証リダイレクト、画面共有、Windows VM の資格情報も実機未確認です。
 
 Super の操作は次の順に確認します。
 
-1. `Super` を単押しし、オーバーレイが開くことを確かめます。もう一度押し、閉じることを確かめます。
+1. `Super` を単押しし、オーバーレイが開いて Hub にフォーカスが移ることを確かめます。もう一度押し、閉じることを確かめます。
 2. `Super` を押したまま `H` を押して離し、オーバーレイが開かないことを確かめます。
 3. Windows VM にフォーカスして `Super` を単押しし、ホストのオーバーレイが開くことを確かめます。
 4. Windows VM で右 Alt を単押ししてから `Super` を単押しし、Windows のスタートメニューが開くことを確かめます。

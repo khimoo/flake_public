@@ -104,10 +104,11 @@ in
         || !builtins.elem (lib.toInt (builtins.head port)) host.networking.firewall.allowedTCPPorts
       ) (lib.attrNames host.services.caddy.virtualHosts)
     )
-    // forEachUser "every window placed in the Niri overlay is hidden from screen sharing" (
+    // forEachUser "the hub window, which shows the vault and the clipboard, is hidden from screen sharing" (
       u:
-      builtins.all (
-        rule: !mentions "open-in-overlay true" rule || mentions ''block-out-from "screencast"'' rule
+      !hasPackage u.user "niri-toggle-hub"
+      || builtins.any (
+        rule: mentions "org\\.quickshell" rule && mentions ''block-out-from "screencast"'' rule
       ) (windowRules (generatedNiri u.user))
     )
   );

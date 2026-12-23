@@ -16,12 +16,11 @@ Zen の flake は、ホストと同じ `nixpkgs` 入力を参照します。別�
 
 [gui_apps.home.nix](../../props/gui/gui_apps.home.nix) は、アプリの `mime` から `xdg.mimeApps.defaultApplications` を作ります。アプリの追加と関連付けの追加を同じエントリで行えるためです。同じ MIME を複数のエントリに書くと、後のエントリが優先されます。
 
-Discord・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。オーバーレイが起動する Slack のスキームは [slack.home.nix](../../props/gui/slack.home.nix) で直接登録します。いずれも portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.home.nix](../../props/notes/obsidian.home.nix) が担当し、利用目的 `grow_notes` か `write_documents` の右辺から `obsidian` が入った場合だけ登録します。
+Discord・Slack・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.home.nix](../../props/notes/obsidian.home.nix) が担当し、利用目的 `grow_notes` か `write_documents` の右辺から `obsidian` が入った場合だけ登録します。
 
 ## 自動起動と常駐の扱い
 
-通知を見落とさないための常駐 GUI アプリは、[gui_apps.home.nix](../../props/gui/gui_apps.home.nix) の `autostart = true` から `xdg.configFile` で `~/.config/autostart/<name>.desktop` を生成し、XDG Autostart でログイン時に 1 回だけ起動します。
+ログイン時に GUI アプリを起動するのは、前回のウィンドウ配置を戻す [niri-session-restore](niri.md#ウィンドウの配置を保存して戻す) だけです。前回開いていたアプリが次のログインでも開くので、アプリごとに自動起動を書く必要がありません。
 
+- **やめた方式（XDG Autostart）**: 単一インスタンスのアプリは、後から起動した側が先の側に処理を渡して終わります。XDG Autostart と配置の復元が同じアプリを起動しないよう、除外の一覧を手で合わせる必要がありました。前回閉じたアプリも毎回起動しました。
 - **却下した案（`systemd.user.services`）**: `WantedBy = ["graphical-session.target"]` のユーザーサービスにすると、Home Manager（`release-26.11` / `sd-switch` 0.6.4）の activation が `nixos-rebuild switch` のたびに介入し、手動で閉じていたアプリの再起動やパッケージ更新時の再起動で作業画面にウィンドウが割り込みます。
-- **オーバーレイを使わない場合**: Discord（`--start-minimized`）と TwinDesk（`--hidden`）はトレイに常駐します。Thunderbird と付箋はログイン直後の先頭のワークスペースにウィンドウを開きます。Slack は自動起動しません。
-- **起動の持ち主**: Niri の `niri.service` が要求する `xdg-desktop-autostart.target` で起動します。dex を併用すると同じ desktop entry が二重に実行されるため追加しません。
