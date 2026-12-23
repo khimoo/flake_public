@@ -50,7 +50,7 @@ purposes は宣言された要求を集め、矛盾を検出します。たと�
 
 #### 自作ソフトウェアはいつ独立させるか
 
-[GPU Queue](projects/gpu-queue/)、[AIboard](projects/aiboard/)、[PLaMo Translate](projects/plamo-translate/)、[Tailnet Gate](projects/tailnet-gate/) のように単独で使えるものは、いずれ公開リポジトリに切り出せる形で育てます。最初から別リポジトリに分けると、まだ頻繁に変わるインターフェースを試すたびに、公開と利用側の更新が必要になります。
+[GPU Queue](projects/gpu-queue/)、[AIboard](projects/aiboard/)、[PLaMo Translate](projects/plamo-translate/)、[PLaMo Lens](projects/plamo-lens/)、[Tailnet Gate](projects/tailnet-gate/) のように単独で使えるものは、いずれ公開リポジトリに切り出せる形で育てます。最初から別リポジトリに分けると、まだ頻繁に変わるインターフェースを試すたびに、公開と利用側の更新が必要になります。
 
 まずは同じリポジトリの `projects/` 配下で、各プロジェクトの実装、使い方、テストをまとめる方針です。そのディレクトリだけを取り出してもビルドとテストができ、保存先や接続先は外から渡せるようにします。公開してからは flake input の参照先を切り替えます。Python のパッケージとして完結するものに、独立のためだけに flake を追加する必要はありません。
 

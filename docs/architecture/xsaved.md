@@ -103,11 +103,11 @@ Postgres のメジャー版は 17 に固定する（`xsaved_base.nix` の `postg
 
 ## GPU の利用順とプロセスの寿命
 
-[GPU キュー](../../props/system/gpu_queue.nix) はユーザーごとに一つ動く。収集用の xsaved、mimikopi-env、Claude の返信の翻訳が同じ Unix ソケットに接続する。順番は接続を受け付けた時点で決まる。別ユーザーや直接起動したプログラムは対象外。[PolyStrata](../howtouse/local-llm.md#gpu-の共用) は別のユーザーで常駐するので、キューは [GPU を空けるコマンド](../../props/agents/polystrata/release.nix)を呼んで交代する。
+[GPU キュー](../../props/system/gpu_queue.nix) はユーザーごとに一つ動く。収集用の xsaved、mimikopi-env、Claude の返信などの翻訳が同じ Unix ソケットに接続する。順番は接続を受け付けた時点で決まる。別ユーザーや直接起動したプログラムは対象外。[PolyStrata](../howtouse/local-llm.md#gpu-の共用) は別のユーザーで常駐するので、キューは [GPU を空けるコマンド](../../props/agents/polystrata/release.nix)を呼んで交代する。
 
 キューが GPU プロセスを起動する。接続が切れれば実行中の処理を止める。キュー自体の再起動時は systemd が同じサービスに残ったプロセスを終了する。前面の作業中は新しい処理を開始せず、実行中のバッチに SIGTERM を送る。自動実行の xsaved は前面作業が終わるまで待ち、DB に残る未処理分から再開する。
 
-[翻訳の設定](../../props/agents/translate_claude.home.nix) が Vulkan 版 llama-server をキューに渡す。返信を一つ訳す間だけ、一つのフックにサーバーを貸す。次の翻訳まで最大 45 秒保温し、バッチやゲームが来たら翻訳完了後に解放する。サーバーを借りられないときは、フックが CPU の小さいモデルに切り替える。モデルの選択は訳の質に関わるので、キューではなくフックが決める。
+[翻訳サーバの設定](../../props/agents/plamo_server.home.nix) が Vulkan 版 llama-server をキューに渡す。サーバーは、返信や画像を一つ訳す間だけ、一つのプログラムに貸す。次の翻訳まで最大 45 秒保温し、バッチやゲームが来たら翻訳完了後に解放する。サーバーを借りられないときは、借りようとしたプログラムが CPU の小さいモデルに切り替える。モデルの選択は訳の質に関わるので、キューではなく借りる側が決める。
 
 検索は CPU で実行する。検索サーバーのモデルのアイドル解放は GPU キューから独立している。
 

@@ -18,7 +18,8 @@ HUB_APP_ID = "org.quickshell"
 # Wayland にはスプラッシュかどうかを伝える仕組みが無いので、アプリごとに題名で見分ける。
 # Discord 1.0.168 のスプラッシュは、最初の WindowOpenedOrChanged から題名が "Discord Updater" になっている。
 # ng-pin-edit は編集する付箋のファイルを引数で受け取るので、起動し直せない。
-TRANSIENT_WINDOWS = frozenset({("discord", "Discord Updater"), ("ng-pin-edit", None)})
+# plamo-lens は選んだときの画面を訳したもので、同じ内容を開き直せない。
+TRANSIENT_WINDOWS = frozenset({("discord", "Discord Updater"), ("ng-pin-edit", None), ("plamo-lens", None)})
 # Niri の Spawn が渡すトークンを外す。アプリはこれで自分のウィンドウを前に出せるので、元の位置へ移した直後に使うと、
 # 移した先のワークスペースやオーバーレイへ画面が切り替わる。
 WITHOUT_ACTIVATION_TOKEN = ["env", "-u", "XDG_ACTIVATION_TOKEN", "-u", "DESKTOP_STARTUP_ID"]

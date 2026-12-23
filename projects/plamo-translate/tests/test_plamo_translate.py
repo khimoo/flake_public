@@ -126,7 +126,7 @@ class HookTest(unittest.TestCase):
         return output["displayContent"] if output else delta
 
     def test_only_a_session_that_the_user_reads_is_translated(self):
-        self.llama("_CPU_PORT", lambda text: "できました。")
+        self.llama("CPU_PORT", lambda text: "できました。")
         for name, entrypoint, started_with, translated in (
             ("terminal", "cli", {}, True),
             ("T3 Code", "t3-code", {}, True),
@@ -139,7 +139,7 @@ class HookTest(unittest.TestCase):
                 self.assertEqual(self.run_hook(hook_event_name="SessionStart", source="startup") is not None, translated)
 
     def test_subagent_reply_stays_english(self):
-        self.llama("_CPU_PORT", lambda text: "できました。")
+        self.llama("CPU_PORT", lambda text: "できました。")
         self.assertEqual(self.show("Done.", agent_id="agent"), "Done.")
 
     def test_reply_is_translated_on_one_gpu_lease(self):
@@ -151,7 +151,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.lease, [b"lease\n", b"done\n"])
 
     def test_cpu_translates_when_the_gpu_is_unavailable(self):
-        self.llama("_CPU_PORT", lambda text: "できました。")
+        self.llama("CPU_PORT", lambda text: "できました。")
         with self.subTest("no queue"):
             self.assertEqual(self.show("Done."), "できました。")
         self.queue(grant=False)
@@ -161,20 +161,20 @@ class HookTest(unittest.TestCase):
     def test_cpu_translates_when_the_gpu_server_does_not_start(self):
         self.queue()
         self.llama("_GPU_PORT", lambda text: "", healthy=False)
-        self.llama("_CPU_PORT", lambda text: "できました。")
+        self.llama("CPU_PORT", lambda text: "できました。")
         self.assertEqual(self.show("Done."), "できました。")
 
     def test_english_stays_when_no_server_answers(self):
-        self.llama("_CPU_PORT", lambda text: "", healthy=False)
+        self.llama("CPU_PORT", lambda text: "", healthy=False)
         self.assertEqual(self.show("Done."), "Done.")
 
     def test_only_the_failed_part_stays_english(self):
         long = "This part fails. " * 106
-        self.llama("_CPU_PORT", lambda text: None if "fails" in text else "訳しました。")
+        self.llama("CPU_PORT", lambda text: None if "fails" in text else "訳しました。")
         self.assertEqual(self.show(f"First.\n\n{long}\n\nLast.\n"), f"訳しました。\n\n{long}\n\n訳しました。\n")
 
     def test_translation_that_loses_code_is_not_shown(self):
-        self.llama("_CPU_PORT", lambda text: "実行します。")
+        self.llama("CPU_PORT", lambda text: "実行します。")
         self.assertEqual(self.show("Run `rm x`."), "Run `rm x`.")
 
     def test_japanese_reply_does_not_wait_for_a_server(self):
@@ -183,14 +183,14 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.lease, [])
 
     def test_code_block_that_spans_the_parts_of_a_streamed_message(self):
-        texts = self.llama("_CPU_PORT", lambda text: "訳文")
+        texts = self.llama("CPU_PORT", lambda text: "訳文")
         parts = ["Look.\n```sh\n", "echo hello world\n", "```\nThat is all.\n", ""]
         shown = [self.show(part, index, index == 3) for index, part in enumerate(parts)]
         self.assertEqual(shown, ["訳文\n```sh\n", "echo hello world\n", "```\n訳文\n", ""])
         self.assertEqual(texts, ["Look.", "That is all."])
 
     def test_conversation_is_context_for_the_next_reply(self):
-        self.llama("_CPU_PORT", lambda text: f"訳:{text}")
+        self.llama("CPU_PORT", lambda text: f"訳:{text}")
         self.show("The worktree is clean.")
         entries = [
             {"message": {"content": "<command-name>/x</command-name><command-args>作業ツリーは？</command-args>"}},
@@ -207,7 +207,7 @@ class HookTest(unittest.TestCase):
 
     def test_long_conversation_leaves_room_for_the_reply(self):
         size = 2048
-        self.llama("_CPU_PORT", lambda text: "訳文です。" * 60, size=size)
+        self.llama("CPU_PORT", lambda text: "訳文です。" * 60, size=size)
         self.transcript.write_text(json.dumps({"type": "user", "message": {"content": "長い貼り付け" * 5000}}))
         for number in range(12):
             self.show(f"Reply {number}. " + "It works. " * 60)
@@ -227,18 +227,18 @@ class HookTest(unittest.TestCase):
 
     def test_question_and_choices_are_translated(self):
         words = {"Continue?": "続けますか？", "Next": "次", "Yes": "はい", "No": "いいえ", "Details.": "詳細です。"}
-        self.llama("_CPU_PORT", words.get)
+        self.llama("CPU_PORT", words.get)
         self.assertEqual(self.ask("Yes", "No"), {
             "question": "続けますか？", "header": "次", "multiSelect": False,
             "options": [{"label": "はい", "description": "詳細です。"}, {"label": "いいえ", "description": "詳細です。"}],
         })
 
     def test_choices_stay_distinct(self):
-        self.llama("_CPU_PORT", lambda text: "削除")
+        self.llama("CPU_PORT", lambda text: "削除")
         self.assertEqual([option["label"] for option in self.ask("Delete", "Remove")["options"]], ["Delete", "Remove"])
 
     def test_message_sent_during_the_work_is_translated(self):
-        self.llama("_CPU_PORT", lambda text: "下書きです。")
+        self.llama("CPU_PORT", lambda text: "下書きです。")
         event = {"hook_event_name": "PreToolUse", "tool_name": "mcp__t3-code__send_to_user"}
         output = self.run_hook(**event, tool_input={"message": "A draft."})
         self.assertEqual(output["updatedInput"], {"message": "下書きです。"})

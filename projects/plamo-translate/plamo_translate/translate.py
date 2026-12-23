@@ -1,4 +1,4 @@
-"""Translate English into Japanese with PLaMo 3 Translate."""
+"""Translate between English and Japanese with PLaMo 3 Translate."""
 
 from collections.abc import Iterable
 from http.client import HTTPException
@@ -29,10 +29,11 @@ def _without_tags(text: str) -> str:
 class Translator:
     """Translates one reply. The pairs before it and its own earlier parts are examples for the later parts."""
 
-    def __init__(self, server: Server, deadline: float, said: Iterable[str], pairs: list[tuple[str, str]]):
+    def __init__(self, server: Server, deadline: float, said: Iterable[str], pairs: list[tuple[str, str]], target: str = "ja"):
         self._server = server
         self._deadline = deadline
         self._pairs = pairs
+        self._target = target
         self.new_pairs: list[tuple[str, str]] = []
         self._said = ""
         budget = server.context_tokens // 2
@@ -52,7 +53,7 @@ class Translator:
         size = _tokens(text)
         reply_tokens = max(256, int(size * 1.5) + 128)
         budget = min(self._server.context_tokens, self._server.size - _TEMPLATE_TOKENS - size - reply_tokens)
-        options = {"source_lang": "en", "target_lang": "ja"}
+        options = {"source_lang": "ja" if self._target == "en" else "en", "target_lang": self._target}
         if self._said and (budget := budget - _tokens(self._said)) >= 0:
             options["context"] = self._said
         messages = [{"role": "user", "content": text}]
@@ -78,18 +79,18 @@ class Translator:
         return translation
 
     def _prose(self, text: str) -> str:
-        """Translate one chunk. Return the English when that fails, so that the rest is still translated."""
+        """Translate one chunk. Return the original when that fails, so that the rest is still translated."""
         protected, kept = protect(_without_tags(text.strip()))
-        if not needs_translation(protected):
+        if not needs_translation(protected, self._target):
             return text
         try:
             translation = self._request(protected)
         except (OSError, HTTPException, TranslationError, ValueError, LookupError) as error:
-            logger.warning("Showing the English of one part: %s", error)
+            logger.warning("Showing the original of one part: %s", error)
             return text
         restored = restore(translation, kept)
         if restored is None:
-            logger.warning("Showing the English of one part: the translation lost code or a link")
+            logger.warning("Showing the original of one part: the translation lost code or a link")
             return text
         self.new_pairs.append((protected, translation))
         start = len(text) - len(text.lstrip())

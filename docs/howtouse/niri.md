@@ -27,6 +27,7 @@
 | `Mod+[` / `Mod+]` / `Mod+W` | 左/右の列へ縦積み・追い出し / 列のタブ表示切替 |
 | `Mod+V` / `Mod+Alt+V` | フローティング切替 / タイルとフローティング間のフォーカス移動 |
 | `Mod+Shift+S` / `Mod+Ctrl+S` / `Mod+Alt+S` | 範囲 / 画面全体 / ウィンドウのスクリーンショット（`Print` 系も互換として併設） |
+| `Mod+T` | 画面の範囲を選び、英語を[日本語に訳す](../../projects/plamo-lens/README.md#画面を訳す)（nixos-desktop のみ） |
 | `Mod+Alt+L` | 画面をロックする |
 | `Mod+Escape` | アプリによるショートカットの抑止を切り替える |
 | `Mod+Shift+Slash` | キー操作の一覧を開く |

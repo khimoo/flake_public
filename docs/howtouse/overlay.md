@@ -43,6 +43,7 @@ Hub からアプリ、ファイル、ウェブ検索を開くと、Hub が先に
 | TwinDesk | [TwinDesk](twindesk.md) 本体のウィンドウ。接続や設定もここで操作できる |
 | Thunderbird、Discord、Slack | それぞれのアプリ。Discord と Slack は Wayland で起動する |
 | Media Pinboard | 付箋、画像、動画、ファイルを並べておく透明背景のボード。`Ctrl+O` で追加、ホイール / ピンチ / `Ctrl+=` / `Ctrl+-` / `Ctrl+0` でズーム |
+| PLaMo 翻訳 | [plamo-paste](../../projects/plamo-lens/README.md#貼り付けて訳す)。コピーした文章や画像を貼り付けて訳す（nixos-desktop のみ） |
 | 下書き | `draft` コマンド。Wayland の [ng](neovim/ng.md) で `${XDG_STATE_HOME:-$HOME/.local/state}/niri-overlay/draft.md` を開く |
 
 下書きのファイルが無いときは、`draft` が以前のオーバーレイの `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を写してから開きます。

@@ -38,6 +38,8 @@
         touch "$out"
       '';
 
+  plamo-lens = pkgs.callPackage ../projects/plamo-lens { };
+
   plamo-translate = pkgs.callPackage ../projects/plamo-translate { };
 
   # The kitty side of smart-splits, with the local patch of the overlay, a real PTY and Neovim, and a kitty

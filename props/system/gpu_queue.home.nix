@@ -10,7 +10,7 @@ let
   release = pkgs.callPackage ../agents/polystrata/release.nix { };
 in
 {
-  # デーモンに渡す翻訳サーバのコマンド。書けるのは1つの機能だけ（translate_claude）。
+  # デーモンに渡す翻訳サーバのコマンド。書けるのは1つの機能だけ（plamo_server）。
   options.local.gpu_queue.server = lib.mkOption {
     type = lib.types.nullOr (lib.types.uniq lib.types.path);
     default = null;

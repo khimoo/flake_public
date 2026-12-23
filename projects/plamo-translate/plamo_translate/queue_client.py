@@ -12,7 +12,7 @@ import time
 
 _HOST = "127.0.0.1"
 _GPU_PORT = 18080
-_CPU_PORT = 18081
+CPU_PORT = 18081
 _READY = b"ready\n"
 _GPU_WAIT = 5
 _STARTUP_TIMEOUT = 30
@@ -95,6 +95,6 @@ def translation_lease():
             server = _server(_GPU_PORT, _GPU_REQUEST_TIMEOUT, _GPU_CONTEXT_TOKENS)
         except (OSError, TranslationError) as reason:
             logger.info("Translating on the CPU because the GPU is unavailable: %s", reason)
-            _wait_for_health(_CPU_PORT, _STARTUP_TIMEOUT)
-            server = _server(_CPU_PORT, _CPU_REQUEST_TIMEOUT, _CPU_CONTEXT_TOKENS)
+            _wait_for_health(CPU_PORT, _STARTUP_TIMEOUT)
+            server = _server(CPU_PORT, _CPU_REQUEST_TIMEOUT, _CPU_CONTEXT_TOKENS)
         yield server

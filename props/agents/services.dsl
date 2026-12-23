@@ -27,6 +27,12 @@ remote_agent_dispatch(m, u) <= {
   ```,
   tailscale(m)
 }
+plamo_server(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./plamo_server.home.nix
+  ```,
+  gpu_queue(m, u)
+}
 serve_aiboard(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./serve_aiboard.home.nix
@@ -55,7 +61,14 @@ translate_claude(m, u) <= {
   ```,
   claude_code(m, u),
   agent_sync(m, u),
-  gpu_queue(m, u)
+  plamo_server(m, u)
+}
+translate_desktop(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./translate_desktop.home.nix
+  ```,
+  niri_config(m, u),
+  plamo_server(m, u)
 }
 use_aiboard(m, u) <= {
   serve_aiboard(service_host(aiboard), service_user(aiboard)),

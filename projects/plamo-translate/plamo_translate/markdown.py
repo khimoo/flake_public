@@ -74,8 +74,10 @@ def restore(text: str, kept: list[str]) -> str | None:
     return text
 
 
-def needs_translation(protected: str) -> bool:
-    """False for Japanese prose and for text without words."""
+def needs_translation(protected: str, target: str = "ja") -> bool:
+    """False for prose that is in the target language already, and for text without words."""
     prose = _KEPT.sub("", protected)
     japanese, latin = len(_JAPANESE.findall(prose)), len(_LATIN.findall(prose))
+    if target == "en":
+        return japanese > 0
     return latin > 0 and japanese < 0.3 * (japanese + latin)

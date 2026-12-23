@@ -98,6 +98,7 @@ select {
   game_development(nixos-desktop, pomu)
   collect_xsaved(nixos-desktop, pomu)
   translate_claude(nixos-desktop, pomu)
+  translate_desktop(nixos-desktop, pomu)
   xsaved_data(nixos-desktop, pomu)
   remote_agent_dispatch(nixos-desktop, pomu)
   oci_agent(nixos-desktop, pomu)
