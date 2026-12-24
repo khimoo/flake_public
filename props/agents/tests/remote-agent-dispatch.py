@@ -222,8 +222,9 @@ class RemoteAgentDispatchTests(unittest.TestCase):
 
     def test_rejects_unlisted_command(self):
         buf = io.StringIO()
-        with redirect_stdout(buf):
-            rc = MOD.dispatch(["rm", "-rf", "/"], {})
+        # Without a state directory of its own, this would be logged in the user's real audit log.
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(buf):
+            rc = MOD.dispatch(["rm", "-rf", "/"], {"REMOTE_AGENT_STATE_DIR": tmp})
         self.assertEqual(rc, 2)
         self.assertIn("command not allowed", buf.getvalue())
 
