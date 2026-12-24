@@ -265,6 +265,9 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * `nixos-desktop` の Gateway を止めると、Hermes のデスクトップアプリ（`hermes-desktop-1.0.7`、`app-hermes-*.scope`）が同梱の `hermes-agent-1.0.7` で Gateway を起こし直す。2026-12-25 の再起動の後は、固定した `1.0.6` ではなくこの `1.0.7` が `default` と `aiboard-*` を動かしている。アプリを開いている間は、アプリの版が Gateway の版になる。
 * `gemini-3.8-flash` と `gemini-flash-latest` は、2026-12-24 に `nixos-desktop` からも OpenAI 互換・ネイティブの両 API で、すぐの 503（high demand）か、150 秒間 1 バイトも返さない応答を返した。Google 側の過負荷で、OCI や Hermes の問題ではない。最初の試験の 116 秒の停止は、この無応答をこちらの `timeout 120` が打ち切ったもの。Hermes はクラウドの無応答を既定で 180 秒（文脈が大きいと最大 300 秒）待ってから `agent.api_max_retries`（3）回まで再試行し、`fallback_providers` が空なので別モデルへは切り替えない。過負荷のモデルを選ぶと失敗の報告まで最大十数分かかる。短くするなら `providers.<id>.stale_timeout_seconds` で設定できるが、思考の長いモデルの正当な沈黙も切るので既定のままにした。
 
+* ユーザーの決定（2026-12-25）: OCI の `default`（普段使いのプロファイル）の既定のモデルは、料金のかからないローカルモデル（`nixos-desktop` の `llm-fallback-router`、`glimmer-or-qwen4`）にする。モデルは `hermes model`・Webapp・`/model` で自由に替えられる（managed scope は `model.*` を固定しない）。選べるのは OCI でログインしたプロバイダだけで、Codex・Claude サブスクは上の理由で Stage 2 まで入らない。`nixos-desktop` が止まっていると `default` は答えない（対策は後で決める）。
+* 経路: ルーターは `nixos-desktop` の `127.0.0.1:8082` で待ち、認証を持たない。`serve_llm_router` が門番（[tailnet-web](./tailnet-web.md)）に `http://llm.home.arpa` を足し、`use_llm_router` を選んだホスト（`hermes_gateway` が要求する `nixos-oci`）だけを通す。Hermes のプロバイダ `local-router` は managed scope に入れた。2026-12-25 に `nixos-oci` から `/v1/models` が 200、`nixos-desktop` の tailnet アドレスからは 403、`hermes chat` の 1 ターンが完了した（2 分 9 秒）。
+
 ### 10.7 検証の記録
 
 2026-12-24 に行った確認（実測）:
