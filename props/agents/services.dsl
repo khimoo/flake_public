@@ -9,18 +9,6 @@ gh_oneshot_token(m, u) <= {
   ```,
   secrets(m, u)
 }
-hermes_gateway(m, u) <= {
-  home.unsafe(m, u) ```nix
-    import ./hermes_gateway.home.nix
-  ```,
-  nixos.unsafe(m) ```nix
-    import ./hermes_gateway.nixos.nix
-  ```,
-  expose_services(m, u),
-  failure_notify(m, u),
-  hermes_agent(m, u),
-  use_local_llm(m)
-}
 local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
@@ -64,8 +52,16 @@ serve_alook(m, u) <= {
   ```
 }
 serve_hermes(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./serve_hermes.home.nix
+  ```,
+  nixos.unsafe(m) ```nix
+    import ./serve_hermes.nixos.nix
+  ```,
   expose_services(m, u),
-  hermes_agent(m, u)
+  failure_notify(m, u),
+  hermes_agent(m, u),
+  use_local_llm(m)
 }
 serve_local_llm(m) <= {
   nixos.unsafe(m) ```nix

@@ -2,7 +2,7 @@
 
 * **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
 
-* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は未実施で、手順は [11.3](#113-stage-1default-の移行の手順案)。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
 
 * **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
 
@@ -240,7 +240,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * `config.yaml` の注意: `web.backend: openai-native` は OCI では managed scope が上書きする。`dashboard.basic_auth` に平文の `password` が入っているので、そのまま移さず、OCI では `hermes webapp password`（scrypt のハッシュを保存）か Nous Portal OAuth で作り直す。`webapp.public_url` は `nixos-desktop` の `:9120` を指す（Tailscale Serve の経路は 2026-12-24 にはなく、2026-12-25 にはある）。
 * skills: `~/.hermes/skills` → Home Manager の `home-files` → `/home/pomu/sagyo/agents-private/hermes-skills`（`drwx------ pomu`、分類 16 個に `SKILL.md` 65 個）。リンクは `agent_links`（`props/agents/agent_links.home.nix` の `home.file.".hermes/skills"`）が張る。`homeFileGuard.targets` は `.claude/skills` と pstack の catalog だけで、`.hermes/skills` は含まない。Hermes が書くスキルはリンク越しに `agents-private` へ直接入る。
-* `nixos-oci` の `pomu` は `agent_links` を選んでいないので、OCI の `~/.hermes/skills` は Hermes が作る普通のディレクトリになる。`nixos-desktop` の `aiboard-*` も `skills.external_dirs` で同じ `~/.hermes/skills` を読むので、Stage 2 までは移動ではなく複製する（[11.3](#113-stage-1default-の移行の手順案)）。
+* `nixos-oci` の `pomu` は `agent_links` を選んでいないので、OCI の `~/.hermes/skills` は Hermes が作る普通のディレクトリになる。`nixos-desktop` の `aiboard-*` も `skills.external_dirs` で同じ `~/.hermes/skills` を読むので、Stage 2 までは移動ではなく複製する（[11.3](#113-stage-1default-の移行)）。
 
 ### 10.5 Web 検索と本文抽出
 
@@ -266,7 +266,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * `gemini-3.8-flash` と `gemini-flash-latest` は、2026-12-24 に `nixos-desktop` からも OpenAI 互換・ネイティブの両 API で、すぐの 503（high demand）か、150 秒間 1 バイトも返さない応答を返した。Google 側の過負荷で、OCI や Hermes の問題ではない。最初の試験の 116 秒の停止は、この無応答をこちらの `timeout 120` が打ち切ったもの。Hermes はクラウドの無応答を既定で 180 秒（文脈が大きいと最大 300 秒）待ってから `agent.api_max_retries`（3）回まで再試行し、`fallback_providers` が空なので別モデルへは切り替えない。過負荷のモデルを選ぶと失敗の報告まで最大十数分かかる。短くするなら `providers.<id>.stale_timeout_seconds` で設定できるが、思考の長いモデルの正当な沈黙も切るので既定のままにした。
 
 * ユーザーの決定（2026-12-25）: OCI の `default`（普段使いのプロファイル）の既定のモデルは、料金のかからないローカルモデル（`nixos-desktop` の PolyStrata、`qwen4-35b-a3b-gsq-rco-iq3_xxs`）にする。モデルは `hermes model`・Webapp・`/model` で自由に替えられる（managed scope は `model.*` を固定しない）。選べるのは OCI で認証したプロバイダだけで、Codex・Claude サブスクは上の理由で Stage 2 まで入らない。`nixos-desktop` が止まっていると `default` は答えない（対策は後で決める）。
-* 経路: PolyStrata は `nixos-desktop` の `127.0.0.1:8080` で待ち、認証を持たない。`serve_local_llm` が門番（[tailnet-web](./tailnet-web.md)）に `http://llm.home.arpa` を足し、`use_local_llm` を選んだホスト（`hermes_gateway` が要求する `nixos-oci`）だけに `/v1/chat/completions` と `/v1/models` を通す。Hermes のプロバイダ `local-qwen4` は managed scope に入れた。
+* 経路: PolyStrata は `nixos-desktop` の `127.0.0.1:8080` で待ち、認証を持たない。`serve_local_llm` が門番（[tailnet-web](./tailnet-web.md)）に `http://llm.home.arpa` を足し、`use_local_llm` を選んだホスト（`serve_hermes` が要求する `nixos-oci`）だけに `/v1/chat/completions` と `/v1/models` を通す。Hermes のプロバイダ `local-qwen4` は managed scope に入れた。
 * `llm-fallback-router`（`8082`）は OCI に出さない。Colab を優先するので、常駐の Hermes が CU を使い得る（[6 章](#6-llm-fallback-router-と-colab-の位置づけ) の方針に反する）。ルーターが行う古いツール出力の省略は効かないので、代わりに `context_length: 65536` を知らせて Hermes に早めに圧縮させる。
 * Hermes は `home.arpa` をローカルと見なさず（`agent/model_metadata.py` の `is_local_endpoint`）、無応答をクラウド向けの 180 秒で打ち切るので、`stale_timeout_seconds: 900` を明示した。
 * PolyStrata が長いプロンプトの読み込み中に落ちる不具合（2026-12-22 から）は、`HSA_ENABLE_SDMA=0` で避けた（[local-llm](../howtouse/local-llm.md#長いプロンプトで落ちるとき)）。これが無いと、毎回長いプロンプトを送る Hermes の既定には使えない。
@@ -286,9 +286,9 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 ### 11.1 実装
 
-* 規則 `hermes_gateway(m, u)`（`props/agents/services.dsl`）を足し、`hosts/purposes.dsl` で `hermes_gateway(nixos-oci, pomu)` を選んだ。`service_host(hermes)` は `nixos-desktop` のままにした。
-* `props/agents/hermes_gateway.home.nix`: `pomu` のユーザーサービス `hermes-agent.service`。`HERMES_HOME=~/.hermes`、失敗時は `failure_notify` で通知する。
-* `props/agents/hermes_gateway.nixos.nix`: managed scope（`/etc/hermes/config.yaml`）と、Tailscale Serve の単位 `hermes-tailscale-serve.service`（`https://<nixos-oci の MagicDNS 名>/` → `http://127.0.0.1:9120`）。固定するキーは `fallback_providers: []`、`web.*`（鍵なし Tavily）、`providers.local-qwen4`、`agent.disabled_toolsets: [tts, image_gen, video_gen]`、`stt.enabled: false`、`webapp.{enabled, host: 127.0.0.1, port: 9120}`。
+* 常駐の Gateway を規則にし（`props/agents/services.dsl`。試験中は `hermes_gateway`、Stage 1 で `serve_hermes` にまとめた）、`nixos-oci` の `pomu` に選んだ。
+* `props/agents/serve_hermes.home.nix`: `pomu` のユーザーサービス `hermes-agent.service`。`HERMES_HOME=~/.hermes`、失敗時は `failure_notify` で通知する。
+* `props/agents/serve_hermes.nixos.nix`: managed scope（`/etc/hermes/config.yaml`）と、Tailscale Serve の単位 `hermes-tailscale-serve.service`（`https://<nixos-oci の MagicDNS 名>/` → `http://127.0.0.1:9120`）。固定するキーは `fallback_providers: []`、`web.*`（鍵なし Tavily）、`providers.local-qwen4`、`agent.disabled_toolsets: [tts, image_gen, video_gen]`、`stt.enabled: false`、`webapp.{enabled, host: 127.0.0.1, port: 9120}`。
 * Webapp の認証は fail-closed になる。`webapp.public_url` が無い間は Host の検査で ts.net からの要求を拒み、`public_url` を入れると認証の設定が無い限り Webapp を起動しない（`apps/docs/content/en/user-guide/features/webapp-auth.md`、`hermes_cli/web_server_boundary.py`）。`public_url` は tailnet の名前を含むので Nix に書かず、適用後に人間が入れる。
 * Funnel は使わない。tailnet のポリシー（`props/network/tailnet-policy.hujson`）は `funnel` を `tag:remote-agent-host` にだけ許し、`nixos-oci` にはタグがない（2026-12-24 確認）。
 
@@ -303,26 +303,28 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 残りの人間の作業: スマホのブラウザで `https://<nixos-oci の MagicDNS 名>/` を開き、`pomu` とパスワードでログインできることを確かめる（エージェントはパスワードを保持していない）。
 
-### 11.3 Stage 1（`default` の移行）の手順（案）
+### 11.3 Stage 1（`default` の移行）
 
-未実施。ユーザーの確認を待つ。
+2026-12-25 に行った。`nixos-desktop` のデータは消しておらず、そのまま切り戻し先になる。
 
-移すのは `default` の会話・記憶・スキルだけで、`aiboard-*` は Stage 2 まで `nixos-desktop` に残す。Claude Code・Codex・T3 Code と、その設定を配る `agent_links`・`agent_sync` は `nixos-desktop` と `nixos-spin713` で今のまま使い、`nixos-oci` には入れない。
+`aiboard-*` は Stage 2 まで `nixos-desktop` に残す。`aiboard` は `hermes -p aiboard-<名前> chat` を起動し、Gateway がなければ `hermes` が自分で起こすので、`default` の移行の影響を受けない。Claude Code・Codex・T3 Code と、その設定を配る `agent_links`・`agent_sync` は `nixos-desktop` と `nixos-spin713` で今のまま使う。
 
-分かっていること（2026-12-25 確認）:
+行ったこと:
 
-* `aiboard` は `hermes -p aiboard-<名前> chat` を起動する。Gateway がなければ `hermes` が自分で起こすので、Hermes Desktop を `nixos-oci` につなぎ替えても `aiboard` は動く。逆に、`nixos-desktop` の Gateway を止めたままにはできない。
-* `nixos-desktop` の `default` には cron のジョブもメッセージの接続もない。Gateway が残っていても、2 台で同じジョブや返信が二重に動くことはない。
-* `state.db` の schema は両方とも 35。`nixos-desktop` の Gateway は Hermes Desktop 同梱の 1.0.7、`nixos-oci` は 1.0.6 なので、写す直前にもう一度比べ、`nixos-desktop` の方が新しければ先に `nixos-oci` を上げる。
+1. `nixos-desktop` を動かしたまま `hermes backup` で控えを取り、`state.db`・`sessions/`・`memories/`・`SOUL.md` などを許可リストで選んだ。`auth.json`・`.env`・`config.yaml`・`profiles/`（`aiboard-*`）・Webapp の認証は入れていない。
+2. 控えに入らないスキル（リンク先の `agents-private/hermes-skills`）を足した。`aiboard` への symlink の 1 個を除く 64 個。
+3. 会話の中にあった API キー・GitHub のトークン・秘密鍵を、写す側だけで伏せ字にした（3 件のメッセージ）。クラウドの VM にほかへ入れる鍵を置かないため。
+4. `nixos-oci` で `hermes import --force`。`--keep-host` は、控えにないファイル（プラグインなど）を消すので使わない。前もって `~/.hermes/skills` を書き込み可能にする。同梱のスキルは読み取り専用で入っており、上書きに失敗する。
+5. `service_host(hermes)` を `nixos-oci` に替え、`nixos-desktop` でも `use_hermes` を選んだ。
 
-先に決めること: `t3-pstack` スキルは手元の `t3` で T3 Code に作業を渡すので、`nixos-oci` では動かない。`t3 thread` に別のマシンを指定する引数はない。候補は T3 Code の MCP（`t3 mcp url`。外部のエージェントの接続用で、`3773` は tailnet に出ている）を Hermes に登録することで、認証の方法と権限の範囲は未確認。決まるまで重いコーディングは `nixos-desktop` の T3 Code を直接使う。
+結果: 会話 195 件・メッセージ 21,689 件・スキル 64 個。`nixos-oci` の設定・鍵・ログインは変わっていない。試験環境の控えは `~/hermes-migration/trial-undo/` にある。
 
-手順:
+残る制約:
 
-1. Nix を変える。`service_host(hermes) = nixos-oci`、`serve_hermes` に `hermes_gateway` を加え、`hosts/purposes.dsl` の `hermes_gateway(nixos-oci, pomu)` を消し、`nixos-desktop` にも `use_hermes` を選ぶ。まだ switch しない。
-2. `nixos-desktop` で Hermes Desktop を閉じ、`aiboard-web` と Gateway を止める。`state.db`・`kanban.db`・`projects.db`・`shared-state.db` を `sqlite3 .backup` で写し、[10.4](#104-nixos-desktop-の-hermes_home-と-skills) の「移行する（Stage 1）」と合わせて 1 つにまとめる。元のデータは消さない。
-3. `nixos-oci` で `hermes-agent` を止め、試験の `~/.hermes` を日付つきの名前へ退避して、まとめたデータを置く。`config.yaml`・`.env`・Webapp の認証・`google` プラグインは試験環境のものを使い、`nixos-desktop` の `config.yaml` は必要なキーだけを写す（平文のパスワードと `web.*` は写さない）。
-4. スキル 65 個を `agents-private/hermes-skills` から `~/.hermes/skills` へ複製する。以後 `default` が育てるスキルは `nixos-oci` にだけ増える。`nixos-desktop` の元は `aiboard-*` が使い続けるので、Stage 2 で差分をまとめる。
-5. 両方を switch して起動し、`aiboard-web` を戻す。Hermes Desktop の接続を `nixos-oci` に替える。
-6. 確かめる: 以前の会話を開いて続けられる、記憶とスキル 65 個が見える、スキルを 1 つ作れる、スマホからつながる、再起動後に続けられる、`aiboard` の住人が 1 人答える。
-7. テスト期間は `nixos-oci` の `~/.hermes` を毎日 `sqlite3 .backup` 込みで控える（控えの仕組みは手順 1 で作る）。戻すときは [8 章](#8-移行テスト期間双方向切り戻し手順) の 4 に従い、最新の控えを `nixos-desktop` へ戻してから使う。
+* `nixos-oci` の Hermes は `nixos-desktop` のファイル（リポジトリ、`WIKI_PATH` の `~/sagyo/llm-wiki`）・実ブラウザ・`computer_use` に届かない。手足は Phase 3。それまでリポジトリの作業は `nixos-desktop` で行い、その会話は `nixos-oci` には入らない。
+* `t3-pstack` スキルは手元の `t3` を呼ぶので動かない。`t3 thread` に別のマシンを指定する引数はない。候補は T3 Code の MCP（`t3 mcp url`。`3773` は tailnet に出ている）を Hermes に登録することで、認証の方法と権限の範囲は未確認。
+* スキルは 2 か所に分かれた。`default` が育てる分は `nixos-oci` に、`aiboard-*` が使う分は `agents-private` にある。Stage 2 で差分をまとめる。
+* 毎日の控え（`hermes-backup.timer`、7 日分）は同じディスクにある。別の場所への控えは未決定。
+* 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。
+
+切り戻すときは [8 章](#8-移行テスト期間双方向切り戻し手順) の 4 に従い、`nixos-oci` の最新の控えを `nixos-desktop` に戻してから `service_host(hermes)` を戻す。

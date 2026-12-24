@@ -29,19 +29,33 @@ hermes
 
 ## 別の PC から開く
 
-`use_hermes` を選んだ PC では、自分用サーバの Hermes への接続を switch 時に Hermes Desktop へ登録する。アプリのゲートウェイの選択で `desktop` を選ぶと、サーバのプロファイル・セッション・スキルを使える。サーバ側で必要なプロセスは、接続したアプリが起動する。
+`use_hermes` を選んだ PC では、自分用サーバの Hermes への接続を switch 時に Hermes Desktop へ登録する。アプリのゲートウェイの選択で `oci` を選ぶと、サーバのプロファイル・セッション・スキルを使える。サーバでは [serve_hermes.home.nix](../../../props/agents/serve_hermes.home.nix) の `hermes-agent.service` が常駐する。
 
-接続は tailnet の ssh の接続名（`ssh desktop-ts`）を使うので、家でも外でも同じ登録で開ける。サーバは [hosts/purposes.dsl](../../../hosts/purposes.dsl) の事実 `service_host(hermes)` と `service_user(hermes)` で決まる。接続できるかは次で確かめる。
+接続は tailnet の ssh の接続名（`ssh oci-ts`）を使うので、家でも外でも同じ登録で開ける。サーバは [hosts/purposes.dsl](../../../hosts/purposes.dsl) の事実 `service_host(hermes)` と `service_user(hermes)` で決まる。接続できるかは次で確かめる。
 
 ```bash
-hermes machines test desktop
+hermes machines test oci
 ```
 
 - 起動時に開く接続は、アプリの設定で選ぶ。サーバを変えて switch すると、この選択は手元の Hermes に戻る。
-- 手元のエージェントには、サーバでのコマンド実行を許可しない。`hermes machines allow desktop` で許可しても、次の switch で戻る。
+- 手元のエージェントには、サーバでのコマンド実行を許可しない。`hermes machines allow oci` で許可しても、次の switch で戻る。
 - 登録できないとき、switch は警告を出して続く。同じ接続先を別の名前で登録しているときは、その接続を消してから switch し直す。
 
 登録は [use_hermes.home.nix](../../../props/agents/use_hermes.home.nix) が行う。
+
+### サーバの Hermes でできないこと
+
+サーバは `nixos-oci` なので、ファイル・端末・ブラウザの操作は `nixos-oci` の上で行われ、手元の PC のファイルには届かない。手元のリポジトリを扱う作業は、T3 Code か手元の Hermes で行う。
+
+### 控え
+
+`hermes-backup.timer` が毎日 5 時に `~/.local/state/hermes-backup/` へ 7 日分を残す。同じディスクにあるので、`nixos-oci` を失うと一緒に失う。戻すときは、Gateway を止めて入れ直す。
+
+```bash
+systemctl --user stop hermes-agent
+hermes import --force ~/.local/state/hermes-backup/<控え>.zip
+systemctl --user start hermes-agent
+```
 
 ## やめる
 

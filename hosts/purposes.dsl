@@ -19,7 +19,7 @@ service_user(alook) = pomu
 service_host(aiboard) = nixos-desktop
 service_user(aiboard) = pomu
 
-service_host(hermes) = nixos-desktop
+service_host(hermes) = nixos-oci
 service_user(hermes) = pomu
 
 service_host(local_llm) = nixos-desktop
@@ -94,6 +94,7 @@ select {
 
   admin_user(nixos-desktop, pomu)
   personal_workstation_user(nixos-desktop, pomu)
+  use_hermes(nixos-desktop, pomu)
   personal_folders(nixos-desktop, pomu)
   make_music(nixos-desktop, pomu)
   game(nixos-desktop, pomu)
@@ -149,9 +150,6 @@ select {
   github_git_protocol(nixos-oci, pomu)
   xsaved_web_resident(nixos-oci, pomu)
   xsaved_backup(nixos-oci, pomu)
-  # Hermes の母艦の試験運用。移行（docs/architecture/hermes-architecture.md の Stage 1）で
-  # service_host(hermes) を nixos-oci に替え、serve_hermes に入れてからこの行を消す。
-  hermes_gateway(nixos-oci, pomu)
 
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)
