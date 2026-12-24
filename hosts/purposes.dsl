@@ -22,9 +22,7 @@ service_user(aiboard) = pomu
 service_host(hermes) = nixos-desktop
 service_user(hermes) = pomu
 
-# ローカルモデルのルーター。GPU で Qwen4 を動かす local_llm のホストに置く。
-service_host(llm_router) = nixos-desktop
-service_user(llm_router) = pomu
+service_host(local_llm) = nixos-desktop
 
 service_host(xsaved) = nixos-oci
 service_user(xsaved) = pomu

@@ -2,6 +2,7 @@
 # OpenAI / Anthropic 互換の API を http://127.0.0.1:8080/v1 に出す（docs/howtouse/local-llm.md）。
 { pkgs, ... }:
 let
+  local_llm = import ./local_llm.nix { };
   polystrata = pkgs.callPackage ./polystrata {
     gpu-queue = (import ../system/gpu_queue.nix { inherit pkgs; }).cli;
   };
@@ -32,7 +33,7 @@ in
       StateDirectory = "polystrata";
       StateDirectoryMode = "0750";
       ExecStartPre = "${polystrata}/bin/polystrata-fetch-models ${stateDir}";
-      ExecStart = "${polystrata}/bin/polystrata-server ${stateDir} 8080";
+      ExecStart = "${polystrata}/bin/polystrata-server ${stateDir} ${toString local_llm.port}";
       Restart = "on-failure";
       RestartSec = 5;
       # 一つの NUMA ノードに重みを寄せるとメモリが偏るため全ノードに分散する。

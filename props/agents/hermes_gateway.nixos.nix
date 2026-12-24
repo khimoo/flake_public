@@ -10,14 +10,14 @@ let
   webapp_port = 9120;
   tailscale = lib.getExe config.services.tailscale.package;
   tailnet_web = import ../network/tailnet_web.nix { inherit lib; };
-  llm_router = import ./llm_router.nix { };
+  local_llm = import ./local_llm.nix { };
 in
 {
   # Hermes は /etc/hermes/config.yaml を利用者の config.yaml へキーごとに上書きして読み、ここのキーへの書き込みを拒む
   # （hermes_cli/managed_scope.py）。model.* を入れると /model の変更が次の読み込みで黙って戻るので入れない。
   # 全員が読めるファイルなので秘密は置かない。
   environment.etc."hermes/config.yaml".source = (pkgs.formats.yaml { }).generate "hermes-managed.yaml" {
-    # 自動の切り替えは専用の router に任せ、Hermes は利用者が選んだモデルだけを呼ぶ。
+    # 別のモデルへ自動で切り替えず、利用者が選んだモデルだけを呼ぶ。
     fallback_providers = [ ];
     # 検索と本文取得を Codex の枠から外す。Nix 版には ddgs が入っていないので、鍵なしの Tavily を使う。
     # 鍵なしの Tavily は IP ごとの制限で 429 を返すことがある（2026-12-24、OCI の最初の呼び出しで確認）。
@@ -35,14 +35,19 @@ in
       "video_gen"
     ];
     stt.enabled = false;
-    # ローカルモデルのルーター（use_llm_router が llm.home.arpa を引けるようにする）。ルーターは鍵を見ないので、
-    # api_key は Hermes が空の鍵を拒まないための値。既定のモデルにするかどうかは利用者が hermes model で選ぶ。
-    providers.local-router = {
-      name = "Colab Glimmer / local Qwen4 (nixos-desktop)";
-      api = "http://${tailnet_web.names.llm_router}/v1";
+    # nixos-desktop のローカルモデル（use_local_llm が llm.home.arpa を引けるようにする）。
+    # 既定のモデルにするかどうかは利用者が hermes model で選ぶ。
+    providers.local-qwen4 = {
+      name = "Qwen4 35B (local)";
+      api = "http://${tailnet_web.names.local_llm}/v1";
       api_key = "local";
       transport = "chat_completions";
-      default_model = llm_router.model;
+      default_model = local_llm.model;
+      # Hermes は home.arpa をローカルと見なさず（agent/model_metadata.py の is_local_endpoint）、クラウド向けの 180 秒で
+      # 打ち切る。長いプロンプトの読み込みはそれを超えるので、ローカル向けの既定と同じ 900 秒を明示する。
+      stale_timeout_seconds = 900;
+      # サーバは 131,072 を知らせるが、3 ビット量子化のモデルは長いプロンプトで指示を見失う（docs/howtouse/local-llm.md）。
+      models.${local_llm.model}.context_length = 65536;
     };
     # 待ち受けは loopback に限り、tailnet からは下の Tailscale Serve を通す。public_url は tailnet の名前を含むので、
     # 認証の設定と一緒に利用者が入れる。入れるまで Webapp は ts.net の Host を拒む。
