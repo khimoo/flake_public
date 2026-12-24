@@ -258,7 +258,8 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * `openai-codex` と `claude-subscription-*` は、Stage 2（`aiboard` 移行）が終わるまで `nixos-desktop` だけでログインを保つ。`aiboard-*` が Stage 2 まで `nixos-desktop` に残り、同じアカウントで OCI にもログインすると旧ログインを失効させ得るため。
 * したがって OCI の試験環境と Stage 1 の `default` は、Codex・Claude サブスク以外（Gemini の API Key、`local-router`）で動かす。Codex を `default` で使い続けたい場合は、Stage 1 と Stage 2 を同時に行う。
 * `nixos-desktop` の `vertexcloud` は SA 鍵ではなく `key_cmd` の `gcloud auth print-access-token`（Google の OAuth ログイン）で認証するので、OCI では使っていない。`local-router` は `nixos-desktop` の `127.0.0.1:8082` だけで待ち受け、OCI から届かない。
-* 組み込みの `gemini` プロバイダは `google` プラグインへ移り、Nix 版は版が `0.0.0` のため `google needs Hermes >=0.23.6` でインストールを拒まれる。試験環境では、OpenAI 互換の `https://generativelanguage.googleapis.com/v1beta/openai` を独自プロバイダ `gemini-studio`（`key_env: GOOGLE_API_KEY`）として `~/.hermes/config.yaml` に入れた。鍵は `nixos-desktop` の `~/.hermes/.env` の `GOOGLE_API_KEY` の行を表示せずに OCI の `~/.hermes/.env`（`600`）へ写した。`gemini-3.8-flash` と `gemini-flash-latest` は 503（高負荷）で、`gemini-3-flash-preview` を既定にした。
+* 組み込みの `gemini` プロバイダは `google` プラグインへ移った。上流の flake は `default` パッケージに `version` を渡さず（`nix/hermes-agent.nix` の `version ? "0.0.0"`）、Hermes は install stamp の版を `requires_hermes`（`google` は `>=0.23.6`）と比べるので、Nix 版はどのホストでもプラグインを拒む。`overlays/llm-agents.nix` で固定した input の `pyproject.toml` の版（1.0.6）を渡すように直し、OCI で `hermes plugins install google` を入れた。試験環境のプロバイダは `gemini`（`GOOGLE_API_KEY`）、既定のモデルは `gemini-3-flash-preview`。鍵は `nixos-desktop` の `~/.hermes/.env` の `GOOGLE_API_KEY` の行を表示せずに OCI の `~/.hermes/.env`（`600`）へ写した。
+* `gemini-3.8-flash` と `gemini-flash-latest` は、2026-12-24 に `nixos-desktop` からも OpenAI 互換・ネイティブの両 API で、すぐの 503（high demand）か、150 秒間 1 バイトも返さない応答を返した。Google 側の過負荷で、OCI や Hermes の問題ではない。最初の試験の 116 秒の停止は、この無応答をこちらの `timeout 120` が打ち切ったもの。Hermes はクラウドの無応答を既定で 180 秒（文脈が大きいと最大 300 秒）待ってから `agent.api_max_retries`（3）回まで再試行し、`fallback_providers` が空なので別モデルへは切り替えない。過負荷のモデルを選ぶと失敗の報告まで最大十数分かかる。短くするなら `providers.<id>.stale_timeout_seconds` で設定できるが、思考の長いモデルの正当な沈黙も切るので既定のままにした。
 
 ### 10.7 検証の記録
 
@@ -287,7 +288,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 1. `feat/hermes-oci-architecture` を main へ fast-forward して push し、`nixos-oci` で `nixos-upgrade.service`（`auto_upgrade` と同じ単位）を起動した。GitHub の main から `nixos-system-nixos-oci-26.11.20261220.1fbe61b` に切り替わった（成功）。`nixos-desktop` と `nixos-spin713` は構成が変わらないので switch していない。
 2. `hermes-agent.service` は `active`、再起動回数 0。`hermes-tailscale-serve.service` は `active`。`tailscale serve status` は 443 → `http://127.0.0.1:9120` だけで「tailnet only」（Funnel なし）。9120 は `127.0.0.1` だけで待ち受ける。`hermes config get` で固定したキーが managed scope の値を返した。`free -m` の available は 8570 MiB。
 3. `public_url` を入れる前は、ts.net 経由の要求を `400 Invalid Host header` で拒んだ。`webapp.public_url` に MagicDNS 名を入れ、`hermes webapp password --username pomu --password-stdin` でパスワード（ユーザーが非公開の入力欄で入れた値）の scrypt ハッシュを保存した。再起動後、ts.net 経由で `/` は `302`（ログインへ）、`/api/sessions` は `401 no_cookie`、`/api/status` は `auth_required: true` を返した。
-4. 試験用プロバイダは [10.6](#106-過渡期の-oauth-所有権の決定) の `gemini-studio`。`hermes chat -Q` で 1 ターン完了し、`systemctl --user restart hermes-agent` の後に `-r <session>` で同じセッションを再開して前の返答を引用できた。鍵なし Tavily の結果は [10.5](#105-web-検索と本文抽出)。
+4. 試験用プロバイダは [10.6](#106-過渡期の-oauth-所有権の決定) の `gemini`。`hermes chat -Q` で 1 ターン完了し、`systemctl --user restart hermes-agent` の後に `-r <session>` で同じセッションを再開して前の返答を引用できた。鍵なし Tavily の結果は [10.5](#105-web-検索と本文抽出)。
 
 残りの人間の作業:
 
