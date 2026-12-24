@@ -1,4 +1,4 @@
-# PolyStrata v0.2.20-poly.17 (Linux x64 HIP RDNA2) + Python API server + model fetcher.
+# PolyStrata v0.2.20-poly.16 (Linux x64 HIP RDNA2) + Python API server + model fetcher.
 # 37.3 GB のモデル本体は /nix/store に複製せず、起動前スクリプト（polystrata-fetch-models）が
 # 固定の URL と SHA-256 で /var/lib/polystrata/models に配置・検証する。
 {
@@ -14,19 +14,19 @@
   gpu-queue,
 }:
 let
-  version = "0.2.20-poly.17";
-  rev = "bac6c1c3e26990e20ba6a17304d3ef5e5d4be63e";
+  version = "0.2.20-poly.16";
+  rev = "bb3381bda362cfac82dd15ae5ff791f95672f9ce";
 
   polystrataSrc = fetchFromGitHub {
     owner = "simplexai-labs";
     repo = "PolyStrata";
     inherit rev;
-    hash = "sha256-zWlOZUYKl24Xfta1ZWli6QRxoa8W5tgldR2VwkA7XFo=";
+    hash = "sha256-6K4ubdL4iwUQClHrZZannAqCcYHZc03VtUNB27sLZlw=";
   };
 
   engineTarball = fetchurl {
-    url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v${version}/strata-poly-linux-x64-hip-rdna2-9efc4ee60167d888.tar.gz";
-    hash = "sha256-X+o/Ih5v2xRdKooLwAjduFti9N52dBodC5s2kdQNP5E=";
+    url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v${version}/strata-poly-linux-x64-hip-rdna2-9116f14677184588.tar.gz";
+    hash = "sha256-mYmmw/9SzgzvuFXjuG/Z8sO8XPblXrYCPmWkajawf60=";
   };
 
   pyEnv = python3.withPackages (

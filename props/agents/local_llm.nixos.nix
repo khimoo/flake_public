@@ -27,6 +27,9 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
+    # 長いプロンプトの読み込み中に、GPU のコピーエンジン（SDMA）が割り当ての外れた RAM を読んでエンジンが落ちる
+    # （docs/howtouse/local-llm.md）。コピーを SDMA に任せない。読み込みは 1〜2 割遅くなる。
+    environment.HSA_ENABLE_SDMA = "0";
     serviceConfig = {
       User = "polystrata";
       Group = "polystrata";
