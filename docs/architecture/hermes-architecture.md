@@ -323,7 +323,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、プロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`。`-q '/model …'` では直らない。対話画面でのモデルの選び直しは未確認）。古い会話の続きは `nixos-desktop` の Hermes で書く。
 * `nixos-oci` の Hermes は、`nixos-desktop` の端末とファイルを [11.4](#114-手足nixos-desktop-の操作) の経路で操作する。実ブラウザと `computer_use` には届かず、`nixos-spin713` はまだ操作できない。`WIKI_PATH`（`~/sagyo/llm-wiki`）は移していない。
-* `t3-pstack` スキルは手元の `t3` を呼ぶので動かない。`t3 thread` に別のマシンを指定する引数はない。候補は T3 Code の MCP（`t3 mcp url`。`3773` は tailnet に出ている）を Hermes に登録することで、認証の方法と権限の範囲は未確認。
+* T3 Code へは、[11.4](#114-手足nixos-desktop-の操作) の SSH で `nixos-desktop` の `t3` を実行して渡す。追加の設定は要らない。`t3-pstack` スキルに実行する場所を書き、2026-12-25 に `nixos-oci` の Hermes から小さな作業を 1 件渡して完了した（6 分、ローカルモデル）。
 * スキルは 2 か所に分かれた。`default` が育てる分は `nixos-oci` に、`aiboard-*` が使う分は `agents-private` にある。Stage 2 で差分をまとめる。
 * 毎日の控え（`hermes-backup.timer`、7 日分）は同じディスクにある。別の場所への控えは未決定。
 * 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。
