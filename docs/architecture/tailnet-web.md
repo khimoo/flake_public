@@ -4,7 +4,7 @@
 
 ## 目的
 
-自分用サーバの Web UI（aiboard、xsaved）を、次の形で使う。
+自分用サーバの Web UI（aiboard、xsaved）を、次の形で使う。ローカルモデルの API（`http://llm.home.arpa/v1`、`use_local_llm`）も同じ経路で届けるが、使うのはブラウザではなく Hermes で、サーバ自身は通す端末に入らない。
 
 - 本体は 1 台だけで動く（所在は [hosts/purposes.dsl](../../hosts/purposes.dsl) の `service_host` / `service_user` で 1 度だけ宣言する）。
 - 使う端末を、`hosts/purposes.dsl` で `use_*` を選んで列挙する。ほかの利用目的から自動では入らない。

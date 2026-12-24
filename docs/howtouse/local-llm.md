@@ -128,6 +128,10 @@ model:
 
 `poly.17` の HIP 版には上げません。すべての要求が `dependency created on uncaptured work in another stream` で失敗します（[#1066](https://github.com/simplexai-labs/PolyStrata/issues/1066)。`--no-graphs` で避けられますが、上の不具合は残ります）。
 
+## ほかのホストから使う
+
+[hosts/purposes.dsl](../../hosts/purposes.dsl) で `use_local_llm(<ホスト>)` を選び、そのホストと `service_host(local_llm)` のホストを switch すると、`http://llm.home.arpa/v1` で PolyStrata を使えます。選んでいないホストは門番が 403 で断ります（[tailnet-web](../architecture/tailnet-web.md)）。通すのは `/v1/chat/completions` と `/v1/models` だけです。
+
 ## T3 Code から使う
 
 [t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。
