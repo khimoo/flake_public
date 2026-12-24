@@ -321,6 +321,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 残る制約:
 
+* 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、プロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`。`-q '/model …'` では直らない。対話画面でのモデルの選び直しは未確認）。古い会話の続きは `nixos-desktop` の Hermes で書く。
 * `nixos-oci` の Hermes は `nixos-desktop` のファイル（リポジトリ、`WIKI_PATH` の `~/sagyo/llm-wiki`）・実ブラウザ・`computer_use` に届かない。手足は Phase 3。それまでリポジトリの作業は `nixos-desktop` で行い、その会話は `nixos-oci` には入らない。
 * `t3-pstack` スキルは手元の `t3` を呼ぶので動かない。`t3 thread` に別のマシンを指定する引数はない。候補は T3 Code の MCP（`t3 mcp url`。`3773` は tailnet に出ている）を Hermes に登録することで、認証の方法と権限の範囲は未確認。
 * スキルは 2 か所に分かれた。`default` が育てる分は `nixos-oci` に、`aiboard-*` が使う分は `agents-private` にある。Stage 2 で差分をまとめる。
