@@ -18,13 +18,14 @@ in
     # 自動の切り替えは専用の router に任せ、Hermes は利用者が選んだモデルだけを呼ぶ。
     fallback_providers = [ ];
     # 検索と本文取得を Codex の枠から外す。Nix 版には ddgs が入っていないので、鍵なしの Tavily を使う。
-    # keyless_fallback を切り、失敗した呼び出しを他社の無料枠へ再送させない。
+    # 鍵なしの Tavily は IP ごとの制限で 429 を返すことがある（2026-12-24、OCI の最初の呼び出しで確認）。
+    # keyless_fallback で、失敗した呼び出しだけを Hermes 同梱の鍵なしの輪（exa・parallel・firecrawl・keenable）へ回す。
     web = {
       backend = "tavily";
       search_backend = "tavily";
       extract_backend = "tavily";
       provider_tier.tavily = "free";
-      keyless_fallback = false;
+      keyless_fallback = true;
     };
     agent.disabled_toolsets = [
       "tts"

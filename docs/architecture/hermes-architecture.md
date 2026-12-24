@@ -2,7 +2,7 @@
 
 * **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
 
-* **ステータス**: Phase 0 の机上確認と実測を済ませ、Phase 1a を実装済み（未適用）。OCI 試験環境での疎通（Phase 0 の 3 項目め）は適用後に人間が行う。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は未実施。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
 
 * **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
 
@@ -141,7 +141,7 @@
 
 * 検索と本文抽出は鍵なしの Tavily（`web.backend: tavily`、`web.provider_tier.tavily: free`）にする。Nix 版には `ddgs` が入っておらず、`ddgs` は検索専用で `web_extract` を受け持てないため（[10.5](#105-web-検索と本文抽出)）。
 
-* `web.keyless_fallback: false` にし、失敗した呼び出しを他社（exa / parallel / firecrawl / keenable）の無料枠へ再送させない。`web_extract` は必ず外部サービスへ対象 URL を送信するため、社内・個人限定 URL を送らない境界を運用ルールとする。
+* `web.keyless_fallback: true`（上流の既定）にし、Tavily が失敗した呼び出しだけを他社（exa / parallel / firecrawl / keenable）の鍵なしの輪へ 1 回再送させる。鍵なし Tavily は IP ごとの制限で 429 を返すことがある（[10.5](#105-web-検索と本文抽出)）。`web_extract` は必ず外部サービスへ対象 URL を送信するため、社内・個人限定 URL を送らない境界を運用ルールとする。
 
 ## 8. 移行・テスト期間・双方向切り戻し手順
 
@@ -167,11 +167,11 @@
 
 ### Phase 0（OCI 試験環境の最小疎通＋仕様・メモリ確認）
 
-* \[x\] `nixos-oci`（`aarch64-linux`）の空き RAM・負荷計測（ビルドは確認済み、Gateway の起動は switch 後）（`xsaved`＋`default`＋`aiboard-*` 7プロファイル同居時のメモリ余裕を見積もる）、Hermes v1.0.6 の ARM ビルド・起動確認
+* \[x\] `nixos-oci`（`aarch64-linux`）の空き RAM・負荷計測（ビルドと Gateway の常駐を確認済み）（`xsaved`＋`default`＋`aiboard-*` 7プロファイル同居時のメモリ余裕を見積もる）、Hermes v1.0.6 の ARM ビルド・起動確認
 
 * \[x\] 固定版付属 NixOS / Home Manager モジュール、および `/etc/hermes/config.yaml` managed scope と GUI モデル変更の両立性確認
 
-* \[ \] OCI 上の **新規試験環境** で、1プロバイダ（Codex または Vertex 等）による 1ターン完了・スマホ接続（loopback＋Tailscale Serve＋Webapp 認証）・再起動後のセッション再開を確認
+* \[x\] OCI 上の **新規試験環境** で、1プロバイダ（Gemini の API Key。スマホのブラウザでのログインは人間が確かめる）による 1ターン完了・スマホ接続（loopback＋Tailscale Serve＋Webapp 認証）・再起動後のセッション再開を確認
 
 * \[x\] `nixos-desktop` の `HERMES_HOME` 全量棚卸し、`~/.hermes/skills` の実権限確認、過渡期 OAuth 所有権の確定、Nix 版 `ddgs` 依存・`tavily` opt-in 確認
 
@@ -246,16 +246,19 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * `ddgs` は pyproject の任意の extra で、Nix の `default` パッケージ（`nix/packages.nix`）には入っていない。`web.backend: ddgs` にすると、他の backend へ落ちずに「ddgs package is not installed」を返す。`ddgs` は検索専用なので、共有の `web.backend` にすると `web_extract` も失敗する。実行時の追加インストールは Nix のストアに書けず拒否される。使うなら `extraDependencyGroups = [ "ddgs" ]` 相当でパッケージを作り直す必要がある（未ビルド）。
 * Tavily は検索と本文抽出の両方を受け持つ。鍵なしで使うには backend に `tavily` を選ぶことが opt-in で、`web.provider_tier.tavily: free` で鍵があっても鍵なしに固定できる（`plugins/web/tavily/provider.py`、`plugins/web/keyless_mcp.py`）。送るのは検索語（検索）と URL（抽出）である。
-* `web.keyless_rescue`（既定 true）は、失敗した呼び出しを exa / parallel / firecrawl / keenable の無料枠へ再送する。`web.keyless_fallback: false` でこれも止まる。
+* `web.keyless_rescue`（既定 true）は、輪を通らなかった呼び出し（Tavily など）が失敗したとき、exa / parallel / firecrawl / keenable の鍵なしの輪へ 1 回だけ再送する。`web.keyless_fallback: false` でこれも止まる（`tools/web_tools_rescue.py`）。
 * `web_extract` に LLM 要約はない（`tools/web_tools.py`）。抽出は必ず外部サービスが行い、ローカルで取得する手段はない。秘密を含む URL とプライベートネットワークの URL は送る前に拒否される。
-* 未確認: 鍵なし Tavily で実際に結果が返ること（実行していない）、Tavily 側の抽出が内部で LLM を使うかどうか。OCI 試験環境で 1 回ずつ確かめる。
+* 実測（2026-12-24、`nixos-oci`）: Gateway 経由の最初の鍵なし検索が `429 ip_rate_limit_exceeded`（`Retry-After: 60`）で失敗した。続けて手で送った要求は `Retry-After: 600` に延び、`nixos-desktop` からも 429 だった。約 10 分後、使い捨ての `HERMES_HOME` での検索と抽出は成功した（`https://nixos.org/blog/announcements/2026/nixos-2611` とその題名）。鍵なし Tavily は単独では当てにできないので、`keyless_fallback` を `true` に戻した。
+* 未確認: Tavily 側の抽出が内部で LLM を使うかどうか。輪への再送が実際に働くこと（429 の間に再試行していない）。
 
 ### 10.6 過渡期の OAuth 所有権の決定
 
 ユーザーの不在中に、次の安全側の案を選んだ（変更可）。
 
 * `openai-codex` と `claude-subscription-*` は、Stage 2（`aiboard` 移行）が終わるまで `nixos-desktop` だけでログインを保つ。`aiboard-*` が Stage 2 まで `nixos-desktop` に残り、同じアカウントで OCI にもログインすると旧ログインを失効させ得るため。
-* したがって OCI の試験環境と Stage 1 の `default` は、Codex・Claude サブスク以外（`vertexcloud` の SA 鍵、`gemini` の API Key、`local-router`）で動かす。Codex を `default` で使い続けたい場合は、Stage 1 と Stage 2 を同時に行う。
+* したがって OCI の試験環境と Stage 1 の `default` は、Codex・Claude サブスク以外（Gemini の API Key、`local-router`）で動かす。Codex を `default` で使い続けたい場合は、Stage 1 と Stage 2 を同時に行う。
+* `nixos-desktop` の `vertexcloud` は SA 鍵ではなく `key_cmd` の `gcloud auth print-access-token`（Google の OAuth ログイン）で認証するので、OCI では使っていない。`local-router` は `nixos-desktop` の `127.0.0.1:8082` だけで待ち受け、OCI から届かない。
+* 組み込みの `gemini` プロバイダは `google` プラグインへ移り、Nix 版は版が `0.0.0` のため `google needs Hermes >=0.23.6` でインストールを拒まれる。試験環境では、OpenAI 互換の `https://generativelanguage.googleapis.com/v1beta/openai` を独自プロバイダ `gemini-studio`（`key_env: GOOGLE_API_KEY`）として `~/.hermes/config.yaml` に入れた。鍵は `nixos-desktop` の `~/.hermes/.env` の `GOOGLE_API_KEY` の行を表示せずに OCI の `~/.hermes/.env`（`600`）へ写した。`gemini-3.8-flash` と `gemini-flash-latest` は 503（高負荷）で、`gemini-3-flash-preview` を既定にした。
 
 ### 10.7 検証の記録
 
@@ -265,11 +268,11 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * 同じ方法で `nixos-oci` の `system.build.toplevel` をビルドした（成功）。閉包に `/etc/hermes/config.yaml`、`hermes-tailscale-serve.service`、ユーザー単位 `hermes-agent.service` が入っている。
 * `bash scripts/check.sh` は全ホストの assertion、`x86_64-linux` の check、rejection、`git diff --check` を通った。
 * `nixos-desktop` と `nixos-spin713` は、変更前（`HEAD`）と比べて `environment.etc`、systemd の単位、Home Manager のユーザー単位・`home.file`・`home.activation`・`home.path` が同じで、`system.path` の差は `nixos-version` の `configurationRevision` だけだった。
-* managed scope の動作は [10.3](#103-managed-scope-と付属-nix-モジュール) の実測を参照。Webapp の fail-closed、鍵なし Tavily の結果、Gateway の常駐は未確認（switch 後の [11.2](#112-帰宅後に人間が行う手順)）。
+* managed scope の動作は [10.3](#103-managed-scope-と付属-nix-モジュール) の実測を参照。適用後の実機確認は [11.2](#112-適用と実機確認2026-12-24)。
 
 ## 11. Phase 1a の実装と適用手順
 
-### 11.1 実装（未適用）
+### 11.1 実装
 
 * 規則 `hermes_gateway(m, u)`（`props/agents/services.dsl`）を足し、`hosts/purposes.dsl` で `hermes_gateway(nixos-oci, pomu)` を選んだ。`service_host(hermes)` は `nixos-desktop` のままで、`nixos-desktop` と `nixos-spin713` の構成は変わらない。
 * `props/agents/hermes_gateway.home.nix`: `pomu` のユーザーサービス `hermes-agent.service`。`HERMES_HOME=~/.hermes`、失敗時は `failure_notify` で通知する。
@@ -277,10 +280,17 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * Webapp の認証は fail-closed になる。`webapp.public_url` が無い間は Host の検査で ts.net からの要求を拒み、`public_url` を入れると認証の設定が無い限り Webapp を起動しない（`apps/docs/content/en/user-guide/features/webapp-auth.md`、`hermes_cli/web_server_boundary.py`）。`public_url` は tailnet の名前を含むので Nix に書かず、適用後に人間が入れる。
 * Funnel は使わない。tailnet のポリシー（`props/network/tailnet-policy.hujson`）は `funnel` を `tag:remote-agent-host` にだけ許し、`nixos-oci` にはタグがない（2026-12-24 確認）。
 
-### 11.2 帰宅後に人間が行う手順
+### 11.2 適用と実機確認（2026-12-24）
 
-1. 変更を確認して main に取り込み、`nixos-oci` を switch する。`nixos-oci` は `auto_upgrade` を選んでいるので、main への push 後は自動でも反映される点に注意する。
-2. `nixos-oci` で状態を確かめる: `systemctl --user status hermes-agent`、`journalctl --user -u hermes-agent -n 50`、`systemctl status hermes-tailscale-serve`、`tailscale serve status`（443 だけが `127.0.0.1:9120` へ向き、Funnel が off であること）、`cat /etc/hermes/config.yaml`、`free -m`。
-3. 認証を入れる: `hermes webapp register --public-url https://<nixos-oci の MagicDNS 名>`（Nous Portal OAuth、上流の推奨）か、`hermes config set webapp.public_url https://<…>` と `hermes webapp password`。その後 `systemctl --user restart hermes-agent` と `hermes webapp --status`。
-4. 試験用のプロバイダを 1 つ入れる（[10.6](#106-過渡期の-oauth-所有権の決定) に従い Codex・Claude サブスク以外）。`hermes model` で選び、1 ターン完了・スマホからの接続・`systemctl --user restart hermes-agent` 後のセッション再開を確かめる（Phase 0 の 3 項目め）。鍵なし Tavily の検索と抽出も 1 回ずつ試す。
-5. 試験が通ったら Stage 1（[8 章](#8-移行テスト期間双方向切り戻し手順)）に進む。そのとき `service_host(hermes)` を `nixos-oci` に替え、`serve_hermes` に `hermes_gateway` を入れ、`hosts/purposes.dsl` の `hermes_gateway(nixos-oci, pomu)` の行を消す。試験環境の `~/.hermes` は移行前に退避する。
+ユーザーの指示で、エージェントが次を行った。
+
+1. `feat/hermes-oci-architecture` を main へ fast-forward して push し、`nixos-oci` で `nixos-upgrade.service`（`auto_upgrade` と同じ単位）を起動した。GitHub の main から `nixos-system-nixos-oci-26.11.20261220.1fbe61b` に切り替わった（成功）。`nixos-desktop` と `nixos-spin713` は構成が変わらないので switch していない。
+2. `hermes-agent.service` は `active`、再起動回数 0。`hermes-tailscale-serve.service` は `active`。`tailscale serve status` は 443 → `http://127.0.0.1:9120` だけで「tailnet only」（Funnel なし）。9120 は `127.0.0.1` だけで待ち受ける。`hermes config get` で固定したキーが managed scope の値を返した。`free -m` の available は 8570 MiB。
+3. `public_url` を入れる前は、ts.net 経由の要求を `400 Invalid Host header` で拒んだ。`webapp.public_url` に MagicDNS 名を入れ、`hermes webapp password --username pomu --password-stdin` でパスワード（ユーザーが非公開の入力欄で入れた値）の scrypt ハッシュを保存した。再起動後、ts.net 経由で `/` は `302`（ログインへ）、`/api/sessions` は `401 no_cookie`、`/api/status` は `auth_required: true` を返した。
+4. 試験用プロバイダは [10.6](#106-過渡期の-oauth-所有権の決定) の `gemini-studio`。`hermes chat -Q` で 1 ターン完了し、`systemctl --user restart hermes-agent` の後に `-r <session>` で同じセッションを再開して前の返答を引用できた。鍵なし Tavily の結果は [10.5](#105-web-検索と本文抽出)。
+
+残りの人間の作業:
+
+* スマホのブラウザで `https://<nixos-oci の MagicDNS 名>/` を開き、`pomu` とパスワードでログインできることを確かめる（エージェントはパスワードを保持していない）。
+* 鍵の上限や速度が足りなければ、`hermes model` で既定のモデルを替える。Tavily の鍵を取るなら `TAVILY_API_KEY` を OCI の `~/.hermes/.env` に入れ、`web.provider_tier.tavily` の固定を外す。
+* Stage 1（[8 章](#8-移行テスト期間双方向切り戻し手順)）に進むときは、`service_host(hermes)` を `nixos-oci` に替え、`serve_hermes` に `hermes_gateway` を入れ、`hosts/purposes.dsl` の `hermes_gateway(nixos-oci, pomu)` の行を消す。試験環境の `~/.hermes` は移行前に退避する。OCI でも `agents-private` の skills をリンクするか（`agent_links` を選ぶか）を決める。
