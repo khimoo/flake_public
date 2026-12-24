@@ -175,6 +175,51 @@ class RemoteAgentDispatchTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_session_key_lives_only_as_long_as_its_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            first, exp = MOD.open_session(state, 60, now=1000)
+            key = (state / "hmac.key").read_bytes().strip()
+            second, _ = MOD.open_session(state, 600, now=1030)
+            self.assertTrue(MOD.verify_hmac_token(key, first, now=exp))
+            self.assertTrue(MOD.verify_hmac_token(key, second, now=1500))
+
+            self.assertFalse(MOD.close_expired_session(state, now=exp + 1), "the longer token is still valid")
+            self.assertTrue((state / "hmac.key").exists())
+            self.assertTrue(MOD.close_expired_session(state, now=1631))
+            self.assertFalse((state / "hmac.key").exists())
+
+            MOD.open_session(state, 60, now=2000)
+            new_key = (state / "hmac.key").read_bytes().strip()
+            stolen, _ = MOD.mint_hmac_token(key, 86400, now=1500)
+            self.assertFalse(MOD.verify_hmac_token(new_key, stolen, now=2000))
+
+    def test_an_expired_key_is_replaced_even_if_the_server_never_closed_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            MOD.open_session(state, 60, now=1000)
+            old = (state / "hmac.key").read_bytes()
+            MOD.open_session(state, 60, now=5000)
+            self.assertNotEqual(old, (state / "hmac.key").read_bytes())
+
+    def test_server_refuses_to_listen_without_a_token_and_stops_after_the_last_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            env = {"REMOTE_AGENT_STATE_DIR": tmp}
+            (state / "hmac.key").write_text("left over\n")
+            self.assertEqual(MOD.run_server("127.0.0.1:0", env), 0)
+            self.assertFalse((state / "hmac.key").exists())
+
+            MOD.open_session(state, 60)
+            server = threading.Thread(target=MOD.run_server, args=("127.0.0.1:0", env, 0.05), daemon=True)
+            server.start()
+            server.join(0.5)
+            self.assertTrue(server.is_alive())
+            (state / "deadline").write_text("1\n")
+            server.join(5)
+            self.assertFalse(server.is_alive())
+            self.assertFalse((state / "hmac.key").exists())
+
     def test_rejects_unlisted_command(self):
         buf = io.StringIO()
         with redirect_stdout(buf):

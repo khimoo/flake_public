@@ -10,7 +10,7 @@ Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通
    [props/network/tailnet-policy.hujson](../../props/network/tailnet-policy.hujson) の `nodeAttrs` に `funnel` 属性を定義し、GitOps（[.github/workflows/tailscale-acl.yml](../../.github/workflows/tailscale-acl.yml)）で適用します。Tailscale Admin Console の Machines で `nixos-desktop` に `tag:remote-agent-host` を付与しておきます。
 2. **`nixos-desktop` で有効化して Funnel を開ける**
    - [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に `remote_agent_dispatch(nixos-desktop, pomu)` を入れて rebuild すると、`remote-agent-dispatch.service`（`127.0.0.1:8785`）・`remote-agent-token`・`agent-quota` が入ります。
-   - 外部から受け付けるときだけ（または常時）Funnel を有効化します：
+   - Funnel を有効化します（窓口が閉じている間は、外部には 502 が返るだけです）：
      ```sh
      sudo tailscale funnel --bg 8785
      # 閉じるとき
@@ -19,7 +19,7 @@ Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通
 
 ## 使い方
 
-1. 手元（`nixos-desktop`）で 1 時間自動失効トークンと接続 URL を発行する:
+1. 手元（`nixos-desktop`）で 1 時間自動失効トークンと接続 URL を発行する。同時に窓口が開き、最後のトークンの期限が切れると自動で閉じる:
    ```sh
    remote-agent-token
    ```
@@ -66,5 +66,7 @@ Web 版 Gemini（Tasks VM）などの外部環境から、Tailscale Funnel（通
 
 - **VM 内 Tailscale ではなく Tailscale Funnel（HTTPS/443）を使う**: Web 版 Gemini のサンドボックス VM は UDP 遮断と透過プロキシにより `tailscale up`（`ts2021` 制御プロトコル）が通らないため、通常の HTTPS POST で確実に到達できる Funnel 経由にする。
 - **防衛線を入口の 1 時間自動失効 HMAC 認証に集約する**: 署名鍵（`~/.local/state/remote-agent-dispatch/hmac.key`、`600`）は `nixos-desktop` 内に閉じ、外部には期限付き署名トークンだけを渡す。ディスパッチャー本体は汎用コマンド 4 種（`exec` / `sh` / `read-file` / `write-file`）だけに絞り、エージェント固有のオプション追従やホワイトリスト管理を持たない。
+- **トークンが有効な間だけ窓口を開け、鍵を使い捨てる**: トークンを持つ側は `pomu` として任意のコマンドを実行できるので、署名鍵も読める。常駐させて同じ鍵を使い続けると、1 回漏れた 1 時間のトークンから、いつまでも有効なトークンを作れてしまう。窓口は `remote-agent-token` が開け、最後の期限で閉じて鍵を消す。期限内にもう一度発行すると、同じ鍵のまま期限が延びる。`--detach` のジョブは閉じた後も続く。
+  - 防げないこと: 期限内のトークンを持つ側は、`authorized_keys` への追記など、別の入口を作れる。信頼できる相手にだけ渡す。
 - **事故防止の最小ガードと監査ログ**: タイムアウト・256 KiB 出力上限による安全な打ち切り、`read-file`/`write-file` での `hmac.key` 保護、および `~/.local/state/remote-agent-dispatch/audit.jsonl` への実行履歴記録（ファイル本文は記録しない）を行う。
 - **課金枠の取得を `agent-quota` に分離する**: 3 本を並列に取得し、Codex は 3 秒、Antigravity は 8 秒で打ち切ります。取得に失敗した枠があっても終了コード 0 で結果を返し、CLI の生出力や例外本文は出力しません。

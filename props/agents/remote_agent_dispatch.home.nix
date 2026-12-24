@@ -40,10 +40,11 @@ let
     runtimeEnv = env;
     text = (
       lib.concatStrings [
-        "exec python3 \""
+        "python3 \""
         dispatch_script
         ''
           " --mint-token "$@"
+          systemctl --user start remote-agent-dispatch.service
         ''
       ]
     );
@@ -81,9 +82,9 @@ in
       ];
       Restart = "on-failure";
       RestartSec = 5;
+      # 期限で閉じた後も、--detach で始めたジョブは続ける。
+      KillMode = "process";
     };
-    Install = {
-      WantedBy = [ "default.target" ];
-    };
+    # Install は書かない。インターネットに面するので常駐させず、remote-agent-token がトークンの期限まで開ける。
   };
 }

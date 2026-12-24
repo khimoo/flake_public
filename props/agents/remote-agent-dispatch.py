@@ -2,14 +2,17 @@
 """Authenticated remote exec/file gateway over HTTPS (Tailscale Funnel) or CLI.
 
 Security relies on the 1-hour HMAC-SHA256 Bearer token and Tailscale Funnel at the perimeter.
+A token holder can run any command as the local user, so also read the signing key. The server
+therefore runs only while a token is valid, and the key is thrown away when the last one expires.
 Commands run as the local user with timeout, output-size caps, hmac.key protection, and audit logs.
 
 Modes:
-  --serve [--listen 127.0.0.1:8785]  Run local HTTP server accepting POST /dispatch with 1-hour HMAC Bearer token.
+  --serve [--listen 127.0.0.1:8785]  Accept POST /dispatch with a Bearer token until the last token expires.
   --mint-token [--ttl 3600] [--raw]  Mint a 1-hour HMAC-SHA256 Bearer token and print Funnel URL + env vars.
   <subcommand> [args...]             Direct CLI invocation (also supports SSH_ORIGINAL_COMMAND).
 """
 import argparse
+import fcntl
 import hashlib
 import hmac
 import io
@@ -24,11 +27,12 @@ import sys
 import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Thread
 
 
 DEFAULT_LISTEN = "127.0.0.1:8785"
@@ -59,6 +63,45 @@ def mint_hmac_token(secret: bytes, ttl_seconds: int = 3600, now: int | None = No
     msg = str(exp).encode("ascii")
     sig = hmac.new(secret, msg, hashlib.sha256).hexdigest()
     return f"{exp}.{sig}", exp
+
+
+@contextmanager
+def session_lock(state_dir: Path):
+    state_dir.mkdir(parents=True, exist_ok=True)
+    with open(state_dir / "session.lock", "w", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        yield
+
+
+def read_deadline(state_dir: Path) -> int:
+    """When the last token expires (Unix time); 0 when no session is open."""
+    try:
+        return int((state_dir / "deadline").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+
+
+def open_session(state_dir: Path, ttl_seconds: int, now: int | None = None) -> tuple[str, int]:
+    """Mint a token. An expired session starts over with a new key; an open one is extended."""
+    ts = int(time.time()) if now is None else int(now)
+    with session_lock(state_dir):
+        deadline = read_deadline(state_dir)
+        if deadline < ts:
+            (state_dir / "hmac.key").unlink(missing_ok=True)
+        token, exp = mint_hmac_token(ensure_hmac_secret(state_dir), ttl_seconds=ttl_seconds, now=ts)
+        (state_dir / "deadline").write_text(f"{max(deadline, exp)}\n", encoding="utf-8")
+    return token, exp
+
+
+def close_expired_session(state_dir: Path, now: int | None = None) -> bool:
+    """Throw the key away once the last token has expired. True when no session is open."""
+    ts = int(time.time()) if now is None else int(now)
+    with session_lock(state_dir):
+        if read_deadline(state_dir) >= ts:
+            return False
+        (state_dir / "hmac.key").unlink(missing_ok=True)
+        (state_dir / "deadline").unlink(missing_ok=True)
+        return True
 
 
 def verify_hmac_token(secret: bytes, token: str, now: int | None = None) -> bool:
@@ -441,10 +484,22 @@ def make_http_handler(env: dict[str, str]):
     return Handler
 
 
-def run_server(listen: str, env: dict[str, str]) -> int:
+def run_server(listen: str, env: dict[str, str], poll_seconds: float = 5) -> int:
+    state_dir = Path(env.get("REMOTE_AGENT_STATE_DIR", str(Path.home() / ".local/state/remote-agent-dispatch")))
+    if close_expired_session(state_dir):
+        sys.stderr.write("[remote-agent-dispatch] no valid token: not listening (run remote-agent-token)\n")
+        return 0
     host, port_str = listen.rsplit(":", 1)
     server = ThreadingHTTPServer((host, int(port_str)), make_http_handler(env))
     sys.stderr.write(f"[remote-agent-dispatch] listening on http://{host}:{port_str}\n")
+
+    def stop_when_expired() -> None:
+        while not close_expired_session(state_dir):
+            time.sleep(poll_seconds)
+        sys.stderr.write("[remote-agent-dispatch] the last token expired: closing\n")
+        server.shutdown()
+
+    Thread(target=stop_when_expired, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -477,8 +532,7 @@ def main() -> int:
         parser.add_argument("--raw", action="store_true", help="Print only the raw token")
         ns = parser.parse_args(sys.argv[2:])
         state_dir = Path(env.get("REMOTE_AGENT_STATE_DIR", str(Path.home() / ".local/state/remote-agent-dispatch")))
-        secret = ensure_hmac_secret(state_dir)
-        token, exp = mint_hmac_token(secret, ttl_seconds=ns.ttl)
+        token, exp = open_session(state_dir, ns.ttl)
         if ns.raw:
             print(token)
         else:
