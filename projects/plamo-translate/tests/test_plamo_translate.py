@@ -43,8 +43,6 @@ class HookTest(unittest.TestCase):
         self.enterContext(mock.patch.object(queue_client, "_GPU_WAIT", 0.2))
         self.lease = []
         self.requests = []
-        self.transcript = self.runtime / "transcript.jsonl"
-        self.transcript.touch()
         self.released = threading.Event()
 
     def claude(self, entrypoint, **started_with):
@@ -112,11 +110,14 @@ class HookTest(unittest.TestCase):
         self.serve(socketserver.ThreadingUnixStreamServer(str(self.runtime / "gpu-queue.sock"), Handler))
 
     def run_hook(self, **event):
-        event |= {"session_id": "session", "transcript_path": str(self.transcript)}
+        event |= {"session_id": "session"}
         output = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO(json.dumps(event))), redirect_stdout(output):
             hook.main()
         return json.loads(output.getvalue())["hookSpecificOutput"] if output.getvalue() else None
+
+    def say(self, prompt):
+        self.assertIsNone(self.run_hook(hook_event_name="UserPromptSubmit", prompt=prompt))
 
     def show(self, delta, index=0, final=True, **event):
         """Return what the user sees for one part of a message."""
@@ -192,13 +193,8 @@ class HookTest(unittest.TestCase):
     def test_conversation_is_context_for_the_next_reply(self):
         self.llama("CPU_PORT", lambda text: f"訳:{text}")
         self.show("The worktree is clean.")
-        entries = [
-            {"message": {"content": "<command-name>/x</command-name><command-args>作業ツリーは？</command-args>"}},
-            {"message": {"content": "skill text"}, "isMeta": True},
-            {"message": {"content": [{"type": "tool_result", "content": "output"}]}},
-            {"message": {"content": "[Request interrupted by user]"}},
-        ]
-        self.transcript.write_text("".join(json.dumps({"type": "user"} | entry) + "\n" for entry in entries))
+        self.say("作業ツリーは？")
+        self.say("<task-notification>\n<status>completed</status>\n</task-notification>")
         self.show("I removed it.")
         self.assertEqual(self.requests[-1]["chat_template_kwargs"]["context"].strip(), "作業ツリーは？")
         self.assertEqual([message["content"] for message in self.requests[-1]["messages"]], [
@@ -208,7 +204,7 @@ class HookTest(unittest.TestCase):
     def test_long_conversation_leaves_room_for_the_reply(self):
         size = 2048
         self.llama("CPU_PORT", lambda text: "訳文です。" * 60, size=size)
-        self.transcript.write_text(json.dumps({"type": "user", "message": {"content": "長い貼り付け" * 5000}}))
+        self.say("長い貼り付け" * 5000)
         for number in range(12):
             self.show(f"Reply {number}. " + "It works. " * 60)
         request = self.requests[-1]

@@ -31,7 +31,7 @@ queue_client._GPU_PORT = int(sys.argv[1])
 Path(sys.argv[2]).touch()
 sys.stdin = io.StringIO(json.dumps({
     "hook_event_name": "MessageDisplay", "session_id": sys.argv[2], "message_id": "message",
-    "index": 0, "final": True, "delta": "Here is the answer.", "transcript_path": sys.argv[2]}))
+    "index": 0, "final": True, "delta": "Here is the answer."}))
 sys.stdout = io.StringIO()
 hook.main()
 shown = json.loads(sys.stdout.getvalue())["hookSpecificOutput"]["displayContent"]

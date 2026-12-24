@@ -8,7 +8,7 @@ import time
 
 from .markdown import needs_translation, protect, split_code
 from .queue_client import TranslationError, translation_lease
-from .session import Pairs, open_fence, read_by_user, user_messages
+from .session import Conversation, open_fence, read_by_user
 from .translate import Translator
 
 # Below the hook timeout in the README: Claude Code drops the whole translation when the hook times out.
@@ -29,6 +29,12 @@ A hook translates what you write to the user from English into Japanese before t
 
 def _instruct(event: dict, deadline: float) -> dict:
     return {"additionalContext": _INSTRUCTIONS}
+
+
+def _said(event: dict, deadline: float) -> None:
+    # Claude Code also submits prompts of its own, such as <task-notification>.
+    if not event["prompt"].lstrip().startswith("<"):
+        Conversation(event["session_id"]).add_said(event["prompt"].strip())
 
 
 def _fence(event: dict) -> str:
@@ -55,11 +61,11 @@ def _message(event: dict, deadline: float) -> dict | None:
     text = event["delta"]
     if not _has_english(text, fence):
         return None
-    pairs = Pairs(event["session_id"])
+    conversation = Conversation(event["session_id"])
     with translation_lease() as server:
-        translator = Translator(server, deadline, user_messages(event["transcript_path"]), pairs.load())
+        translator = Translator(server, deadline, conversation.said(), conversation.pairs())
         shown = translator.markdown(text, fence)
-    pairs.add(translator.new_pairs)
+    conversation.add_pairs(translator.new_pairs)
     return {"displayContent": shown}
 
 
@@ -96,14 +102,14 @@ def _tool(event: dict, deadline: float) -> dict | None:
     translate_input(event["tool_input"], lambda text: texts.append(text) or text)
     if not any(map(_has_english, texts)):
         return None
-    pairs = Pairs(event["session_id"])
+    conversation = Conversation(event["session_id"])
     with translation_lease() as server:
-        translator = Translator(server, deadline, user_messages(event["transcript_path"]), pairs.load())
+        translator = Translator(server, deadline, conversation.said(), conversation.pairs())
         translated = translate_input(event["tool_input"], translator.markdown)
     return {"updatedInput": event["tool_input"] | translated}
 
 
-_HANDLERS = {"SessionStart": _instruct, "MessageDisplay": _message, "PreToolUse": _tool}
+_HANDLERS = {"SessionStart": _instruct, "UserPromptSubmit": _said, "MessageDisplay": _message, "PreToolUse": _tool}
 
 
 def main() -> None:

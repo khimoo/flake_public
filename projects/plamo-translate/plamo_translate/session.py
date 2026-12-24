@@ -1,12 +1,10 @@
 """Who reads the session, and what was said in it before, as context for the next translation."""
 
 from collections.abc import Iterator
-import json
+from contextlib import closing, contextmanager
 import os
 from pathlib import Path
-import re
-
-_COMMAND_ARGUMENTS = re.compile(r"<command-args>(.*?)</command-args>", re.DOTALL)
+import sqlite3
 
 
 def read_by_user() -> bool:
@@ -25,36 +23,37 @@ def _runtime_file(name: str) -> Path:
     return directory / name
 
 
-class Pairs:
-    """The (English, Japanese) pairs of the session, oldest first."""
+class Conversation:
+    """What was said in the session so far."""
 
     def __init__(self, session_id: str):
-        self._path = _runtime_file(f"{session_id}.jsonl")
+        self._path = _runtime_file(f"{session_id}.db")
 
-    def load(self) -> list[tuple[str, str]]:
-        if not self._path.exists():
-            return []
-        return [tuple(json.loads(line)) for line in self._path.read_text().splitlines()]
+    @contextmanager
+    def _database(self) -> Iterator[sqlite3.Connection]:
+        # Claude Code runs hooks in parallel, so one can read while another writes.
+        with closing(sqlite3.connect(self._path)) as database, database:
+            database.execute("CREATE TABLE IF NOT EXISTS said (text TEXT)")
+            database.execute("CREATE TABLE IF NOT EXISTS pairs (english TEXT, japanese TEXT)")
+            yield database
 
-    def add(self, pairs: list[tuple[str, str]]) -> None:
-        with self._path.open("a") as file:
-            file.writelines(json.dumps(pair, ensure_ascii=False) + "\n" for pair in pairs)
+    def said(self) -> list[str]:
+        """The messages of the user, newest first."""
+        with self._database() as database:
+            return [text for text, in database.execute("SELECT text FROM said ORDER BY rowid DESC")]
 
+    def add_said(self, text: str) -> None:
+        with self._database() as database:
+            database.execute("INSERT INTO said VALUES (?)", (text,))
 
-def user_messages(transcript: str) -> Iterator[str]:
-    """The messages that the user typed, newest first."""
-    for line in reversed(Path(transcript).read_text().splitlines()):
-        entry = json.loads(line)
-        if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
-            continue
-        content = entry["message"]["content"]
-        if isinstance(content, list):
-            content = "\n".join(block["text"] for block in content if block["type"] == "text")
-        if arguments := _COMMAND_ARGUMENTS.search(content):
-            content = arguments[1]
-        # The rest that starts with a tag, or with this bracket, was written by Claude Code.
-        if content.strip() and not content.lstrip().startswith(("<", "[Request interrupted")):
-            yield content.strip()
+    def pairs(self) -> list[tuple[str, str]]:
+        """The (English, Japanese) pairs, oldest first."""
+        with self._database() as database:
+            return database.execute("SELECT english, japanese FROM pairs ORDER BY rowid").fetchall()
+
+    def add_pairs(self, pairs: list[tuple[str, str]]) -> None:
+        with self._database() as database:
+            database.executemany("INSERT INTO pairs VALUES (?, ?)", pairs)
 
 
 def open_fence(message_id: str, fence_after) -> str:

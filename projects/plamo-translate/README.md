@@ -5,7 +5,7 @@ Claude Code のフックです。Claude に英語で書かせ、手元の PLaMo 
 - Claude の返信、`AskUserQuestion` の質問と選択肢、T3 Code の `send_to_user` の文章を訳します。
 - 返信は表示だけを変えます。Claude が読む会話の記録は英語のままです。質問への答えは、日本語で Claude に届きます。
 - コード、URL、日本語の文章はそのまま表示します。訳せなかった部分は英語のまま表示します。
-- 訳語をそろえるため、あなたの発言と、それまでの英文と訳を PLaMo に渡します。英文と訳は `$XDG_RUNTIME_DIR/plamo-translate/` に置くので、ログアウトすると消えます。
+- 訳語をそろえるため、あなたの発言と、それまでの英文と訳を PLaMo に渡します。どれもフックが `$XDG_RUNTIME_DIR/plamo-translate/` に記録するので、ログアウトすると消えます。
 
 次のものは訳しません。
 
@@ -46,6 +46,16 @@ nix-build -E 'with import <nixpkgs> { }; callPackage ./. { }'
 {
   "hooks": {
     "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "plamo-translate-hook"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
       {
         "hooks": [
           {
