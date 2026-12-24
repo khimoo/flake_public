@@ -261,7 +261,8 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * したがって OCI の試験環境と Stage 1 の `default` は、Codex・Claude サブスク以外（Gemini の API Key、`local-router`）で動かす。Codex を `default` で使い続けたい場合は、Stage 1 と Stage 2 を同時に行う。
 * `nixos-desktop` の `vertexcloud` は SA 鍵ではなく、`key_cmd` の `gcloud auth print-access-token --account=<個人のアカウント>`（Google の OAuth ログイン）で認証するので、OCI では使っていない。使うのは `aiboard-vertex-argon`・`aiboard-vertex-hydrogen`・`aiboard-vertex-neon` で、`default` は使わない。Phase 1b でこの 3 つを OCI へ移すときに、`gcloud` のログインを写す（10.6 の方針に反する）のではなく、Vertex Express の API キー（`google` プラグインの `gemini` が対応）かサービスアカウントを Google Cloud 側で作るかを決める。どちらも新しい認証情報を作るので、人間が決める。`local-router` は `nixos-desktop` の `127.0.0.1:8082` だけで待ち受け、OCI から届かない。
 * 組み込みの `gemini` プロバイダは `google` プラグインへ移った。上流の flake は `default` パッケージに `version` を渡さず（`nix/hermes-agent.nix` の `version ? "0.0.0"`）、Hermes は install stamp の版を `requires_hermes`（`google` は `>=0.23.6`）と比べるので、Nix 版はどのホストでもプラグインを拒む。`overlays/llm-agents.nix` で固定した input の `pyproject.toml` の版（1.0.6）を渡すように直し、OCI で `hermes plugins install google` を入れた。試験環境のプロバイダは `gemini`（`GOOGLE_API_KEY`）、既定のモデルは `gemini-3-flash-preview`。鍵は `nixos-desktop` の `~/.hermes/.env` の `GOOGLE_API_KEY` の行を表示せずに OCI の `~/.hermes/.env`（`600`）へ写した。
-* `nixos-desktop` の `aiboard-gemini-hydrogen` は組み込みの `gemini` を使う。2026-12-23 20:52 の Hermes 更新で `google` プラグインへの移行が版 `0.0.0` のため失敗し（`~/.hermes/logs`）、このプロファイルは `gemini` を使えない状態にある。`nixos-desktop` を `45a89fd` 以降で switch したあと、`hermes plugins install google` と Gateway の再起動で直る（未実施）。
+* `nixos-desktop` の `aiboard-gemini-hydrogen` は組み込みの `gemini` を使う。2026-12-23 20:52 の Hermes 更新で `google` プラグインへの移行が版 `0.0.0` のため失敗し（`~/.hermes/logs`）、このプロファイルは `gemini` を使えない状態にある。2026-12-25 に `nixos-desktop` を `f5d91fa` で switch し（`hermes` は `1.0.6`）、`hermes -p aiboard-gemini-hydrogen plugins install google`（プロファイルの `plugins/` に入る）と Gateway の再起動で直した。同日の `gemini-4-hydrogen` は Google 側の 503（high demand）で、`-m gemini-3-flash-preview` を一度だけ指定した 1 ターンは完了した。
+* `nixos-desktop` の Gateway を止めると、Hermes のデスクトップアプリ（`hermes-desktop-1.0.7`、`app-hermes-*.scope`）が同梱の `hermes-agent-1.0.7` で Gateway を起こし直す。2026-12-25 の再起動の後は、固定した `1.0.6` ではなくこの `1.0.7` が `default` と `aiboard-*` を動かしている。アプリを開いている間は、アプリの版が Gateway の版になる。
 * `gemini-3.8-flash` と `gemini-flash-latest` は、2026-12-24 に `nixos-desktop` からも OpenAI 互換・ネイティブの両 API で、すぐの 503（high demand）か、150 秒間 1 バイトも返さない応答を返した。Google 側の過負荷で、OCI や Hermes の問題ではない。最初の試験の 116 秒の停止は、この無応答をこちらの `timeout 120` が打ち切ったもの。Hermes はクラウドの無応答を既定で 180 秒（文脈が大きいと最大 300 秒）待ってから `agent.api_max_retries`（3）回まで再試行し、`fallback_providers` が空なので別モデルへは切り替えない。過負荷のモデルを選ぶと失敗の報告まで最大十数分かかる。短くするなら `providers.<id>.stale_timeout_seconds` で設定できるが、思考の長いモデルの正当な沈黙も切るので既定のままにした。
 
 ### 10.7 検証の記録
@@ -295,7 +296,6 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 残りの人間の作業:
 
-* `nixos-desktop` を switch し（`45a89fd` の版の修正が入る）、`hermes plugins install google` のあと Gateway を再起動して、`aiboard-gemini-hydrogen` が答えることを確かめる。作業中の机上機なので、エージェントは switch していない。
 
 * スマホのブラウザで `https://<nixos-oci の MagicDNS 名>/` を開き、`pomu` とパスワードでログインできることを確かめる（エージェントはパスワードを保持していない）。
 * 鍵の上限や速度が足りなければ、`hermes model` で既定のモデルを替える。Tavily の鍵を取るなら `TAVILY_API_KEY` を OCI の `~/.hermes/.env` に入れ、`web.provider_tier.tavily` の固定を外す。
