@@ -9,5 +9,10 @@ inputs: final: prev: {
     pi
     ;
   # upstream main を flake input として固定したもの（flake.nix の hermes-agent）。
-  hermes-agent = inputs.hermes-agent.packages.${prev.stdenv.hostPlatform.system}.default;
+  # 上流の flake は version を渡さず、版が 0.0.0 になる。Hermes は版を requires_hermes と比べるので、
+  # google などのプラグインを入れられない。版は固定した input の pyproject.toml から読み、lock の更新に追従させる。
+  hermes-agent =
+    inputs.hermes-agent.packages.${prev.stdenv.hostPlatform.system}.default.override {
+      version = (builtins.fromTOML (builtins.readFile "${inputs.hermes-agent}/pyproject.toml")).project.version;
+    };
 }
