@@ -11,6 +11,7 @@ in
   inherit auth;
   names = {
     aiboard = "aiboard.home.arpa";
+    llm_router = "llm.home.arpa";
     xsaved = "xsaved.home.arpa";
   };
   # 門番の Caddy のサイトに書く、接続元の確かめ方。header_up は、端末が同じ名前の見出しを送ってきても上書きする。

@@ -12,10 +12,11 @@ let
     root = config.local.owner.agent_config_root;
     home = config.home.homeDirectory;
   };
+  llm_router = import ./llm_router.nix { };
   polystrataPort = 8080;
-  routerPort = 8082;
+  routerPort = llm_router.port;
   polystrataModel = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
-  routerModel = "glimmer-or-qwen4";
+  routerModel = llm_router.model;
   polystrataName = "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)";
   routerName = "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)";
   # Colab の L4 で動く Glimmer の --ctx-size。これより大きく知らせると、クライアントが圧縮せずに送り、HTTP 400 を繰り返す。

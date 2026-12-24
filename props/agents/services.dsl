@@ -18,7 +18,8 @@ hermes_gateway(m, u) <= {
   ```,
   expose_services(m, u),
   failure_notify(m, u),
-  hermes_agent(m, u)
+  hermes_agent(m, u),
+  use_llm_router(m, u)
 }
 local_llm(m) <= {
   nixos.unsafe(m) ```nix
@@ -66,6 +67,13 @@ serve_hermes(m, u) <= {
   expose_services(m, u),
   hermes_agent(m, u)
 }
+serve_llm_router(m, u) <= {
+  nixos.unsafe(m) ```nix
+    import ./serve_llm_router.nixos.nix
+  ```,
+  t3code(m, u),
+  tailnet_gate(m)
+}
 translate_claude(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./translate_claude.home.nix
@@ -94,6 +102,13 @@ use_alook(m, u) <= {
   ssh_route(m, u, service_host(alook), service_user(alook)),
   home.unsafe(m, u, service_host(alook)) ```nix
     import ./use_alook.home.nix
+  ```
+}
+use_llm_router(m, u) <= {
+  serve_llm_router(service_host(llm_router), service_user(llm_router)),
+  nixos.local.tailnet_gate.allow.llm_router(service_host(llm_router)) has m,
+  nixos.unsafe(m, service_host(llm_router)) ```nix
+    import ./use_llm_router.nixos.nix
   ```
 }
 use_hermes(m, u) <= {

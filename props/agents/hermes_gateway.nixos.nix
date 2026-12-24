@@ -9,6 +9,8 @@
 let
   webapp_port = 9120;
   tailscale = lib.getExe config.services.tailscale.package;
+  tailnet_web = import ../network/tailnet_web.nix { inherit lib; };
+  llm_router = import ./llm_router.nix { };
 in
 {
   # Hermes は /etc/hermes/config.yaml を利用者の config.yaml へキーごとに上書きして読み、ここのキーへの書き込みを拒む
@@ -33,6 +35,15 @@ in
       "video_gen"
     ];
     stt.enabled = false;
+    # ローカルモデルのルーター（use_llm_router が llm.home.arpa を引けるようにする）。ルーターは鍵を見ないので、
+    # api_key は Hermes が空の鍵を拒まないための値。既定のモデルにするかどうかは利用者が hermes model で選ぶ。
+    providers.local-router = {
+      name = "Colab Glimmer / local Qwen4 (nixos-desktop)";
+      api = "http://${tailnet_web.names.llm_router}/v1";
+      api_key = "local";
+      transport = "chat_completions";
+      default_model = llm_router.model;
+    };
     # 待ち受けは loopback に限り、tailnet からは下の Tailscale Serve を通す。public_url は tailnet の名前を含むので、
     # 認証の設定と一緒に利用者が入れる。入れるまで Webapp は ts.net の Host を拒む。
     webapp = {
