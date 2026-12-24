@@ -9,6 +9,20 @@ gh_oneshot_token(m, u) <= {
   ```,
   secrets(m, u)
 }
+hermes_hands(m, u) <= {
+  serve_hermes(service_host(hermes), service_user(hermes)),
+  ssh_server(m),
+  tailscale(m),
+  nixos.unsafe(m, u) ```nix
+    import ./hermes_hands.user.nix
+  ```,
+  nixos.unsafe(service_host(hermes), m, u) ```nix
+    import ./hermes_hands.nixos.nix
+  ```,
+  home.unsafe(service_host(hermes), service_user(hermes), m) ```nix
+    import ./hermes_hands.home.nix
+  ```
+}
 local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix

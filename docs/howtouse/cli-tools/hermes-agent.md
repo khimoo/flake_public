@@ -37,15 +37,21 @@ hermes
 hermes machines test oci
 ```
 
-- 起動時に開く接続は、アプリの設定で選ぶ。サーバを変えて switch すると、この選択は手元の Hermes に戻る。
+- アプリは起動時にサーバの Hermes を開く。アプリの設定で変えても、次の switch でサーバに戻る。使っている間は、いつでもほかの接続に切り替えられる。
 - 手元のエージェントには、サーバでのコマンド実行を許可しない。`hermes machines allow oci` で許可しても、次の switch で戻る。
 - 登録できないとき、switch は警告を出して続く。同じ接続先を別の名前で登録しているときは、その接続を消してから switch し直す。
 
 登録は [use_hermes.home.nix](../../../props/agents/use_hermes.home.nix) が行う。
 
-### サーバの Hermes でできないこと
+### サーバの Hermes に手元の PC を操作させる
 
-サーバは `nixos-oci` なので、ファイル・端末・ブラウザの操作は `nixos-oci` の上で行われ、手元の PC のファイルには届かない。手元のリポジトリを扱う作業は、T3 Code か手元の Hermes で行う。
+[hosts/purposes.dsl](../../../hosts/purposes.dsl) で `hermes_hands(<ホスト>, <ユーザー>)` を選ぶと、サーバの Hermes がその PC でコマンドを実行し、ファイルを読み書きできる。会話で「desktop の `~/sagyo/…` を直して」のように頼む。スマホからでも、その PC が起動していれば使える。
+
+- Hermes は選んだユーザーとして入るので、そのユーザーにできることは全部できる。
+- 鍵は Hermes 専用で、秘密鍵はサーバの `~/.ssh/id_hermes` にだけある。tailnet からの接続だけを受け付ける。
+- 止めるときは、選択を消してその PC を switch する。急ぐときは、サーバで `hermes machines deny desktop` を実行する（次の switch で戻る）。
+- 鍵を作り直すときは、サーバで `ssh-keygen -t ed25519 -f ~/.ssh/id_hermes` を実行し、公開鍵を [hosts/owner.nix](../../../hosts/owner.nix) の `hermes_public_key` に書いて両方を switch する。
+- 操作できるのは端末とファイルだけで、その PC のブラウザは使えない。
 
 ### 控え
 

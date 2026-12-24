@@ -62,7 +62,7 @@
         ];
       }
       ''
-        export HOME="$TMPDIR"
+        export HOME="$TMPDIR" HERMES_PYTHON=${real.nixos-spin713.pkgs.hermes-agent.hermesVenv}/bin/python
         bash -euo pipefail ${./hermes-register-machine.sh} ${../hermes-register-machine.sh}
         touch "$out"
       '';

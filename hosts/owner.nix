@@ -22,6 +22,9 @@
   ];
   # 自宅のホストどうしの ssh に使う鍵（lan_ssh_key が置く id_lan）の公開鍵。
   lan_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMsQXfS2j/9NtGDBz7EAP4I3DamWH1I6cromNqWOZ2pb pomu@lan";
+  # nixos-oci の Hermes がほかのホストを操作するときの鍵（nixos-oci の ~/.ssh/id_hermes）の公開鍵。秘密鍵は nixos-oci の外に出さない。
+  # 作り直すときは nixos-oci で ssh-keygen -t ed25519 -f ~/.ssh/id_hermes を実行し、ここを書き換える（docs/howtouse/cli-tools/hermes-agent.md）。
+  hermes_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGAT1QweEIh3DtwLoesdPA+juW1jCUlvNJhPU0vB4LuM hermes@nixos-oci";
   # 自動更新（auto_upgrade）が参照する公開 flake リポジトリ。
   flake_repo = "github:khimoo/flake_public";
   # CI がビルド済み NixOS クロージャを公開する非公開 GCS バケット・信頼済み署名公開鍵・読取専用 SA。

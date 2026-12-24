@@ -41,7 +41,7 @@
 | **脳（単一母艦）** | `nixos-oci`（`aarch64-linux`） | 常駐 Gateway（`default` の `SOUL.md`・`memories/`・`state.db`・Webapp・Mobile App、および段階移行後の `aiboard-*` 7プロファイル） | 最終的に Hermes の稼働場所を 1台へ集約し、OAuth 2台重複を解消する。常駐定義は固定版付属の Nix モジュールと比較して決定。 |
 | **自律監視ワーカー** | `nixos-oci`（**別 OS ユーザーまたはコンテナ**） | `systemd timer`＋`gemini-decide` による監視・収集・通知 | 個人母艦の `HERMES_HOME` や認証ファイルへアクセス不可。結果のみ安全な経路で母艦へ送信。 |
 | **クライアント** | `nixos-desktop`、`nixos-spin713`、スマホ | Tailscale 経由で母艦へ接続 | スマホ（公式 Mobile / Webapp）は **loopback＋Tailscale Serve（HTTPS）＋Webapp 認証**（Funnel 禁止）。 |
-| **手足（限定ワーカー）** | `nixos-desktop`、`nixos-spin713` | 母艦からの明示指示のみを受け、対象端末の限定操作・実ブラウザ・`computer_use` を実行 | 汎用 LAN 鍵（`ssh_route`）は OCI に置かない。専用ワーカー認証・許可操作限定で分離。 |
+| **手足（限定ワーカー）** | `nixos-desktop`、`nixos-spin713` | 母艦からの明示指示のみを受け、対象端末の限定操作・実ブラウザ・`computer_use` を実行 | 汎用 LAN 鍵（`ssh_route`）は OCI に置かない。`nixos-desktop` には Hermes 専用の鍵で `pomu` として入る（[11.4](#114-手足nixos-desktop-の操作)）。 |
 | **GPU 推論提供** | `nixos-desktop` | 起動中のみ PolyStrata Qwen4（`:8080`）を Tailscale 内限定公開 | `aiboard` 移行完了後、`nixos-desktop` は Hermes 本体を持たずクライアント＋手足＋GPU 推論ノードに専念。 |
 
 ### スマホ・Webapp 接続のセキュリティ設計（P0）
@@ -322,10 +322,19 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 残る制約:
 
 * 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、プロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`。`-q '/model …'` では直らない。対話画面でのモデルの選び直しは未確認）。古い会話の続きは `nixos-desktop` の Hermes で書く。
-* `nixos-oci` の Hermes は `nixos-desktop` のファイル（リポジトリ、`WIKI_PATH` の `~/sagyo/llm-wiki`）・実ブラウザ・`computer_use` に届かない。手足は Phase 3。それまでリポジトリの作業は `nixos-desktop` で行い、その会話は `nixos-oci` には入らない。
+* `nixos-oci` の Hermes は、`nixos-desktop` の端末とファイルを [11.4](#114-手足nixos-desktop-の操作) の経路で操作する。実ブラウザと `computer_use` には届かず、`nixos-spin713` はまだ操作できない。`WIKI_PATH`（`~/sagyo/llm-wiki`）は移していない。
 * `t3-pstack` スキルは手元の `t3` を呼ぶので動かない。`t3 thread` に別のマシンを指定する引数はない。候補は T3 Code の MCP（`t3 mcp url`。`3773` は tailnet に出ている）を Hermes に登録することで、認証の方法と権限の範囲は未確認。
 * スキルは 2 か所に分かれた。`default` が育てる分は `nixos-oci` に、`aiboard-*` が使う分は `agents-private` にある。Stage 2 で差分をまとめる。
 * 毎日の控え（`hermes-backup.timer`、7 日分）は同じディスクにある。別の場所への控えは未決定。
 * 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。
 
 切り戻すときは [8 章](#8-移行テスト期間双方向切り戻し手順) の 4 に従い、`nixos-oci` の最新の控えを `nixos-desktop` に戻してから `service_host(hermes)` を戻す。
+
+### 11.4 手足（`nixos-desktop` の操作）
+
+2026-12-25 のユーザーの決定: 便利さを優先し、`nixos-oci` の Hermes に `nixos-desktop` を `pomu` として SSH で操作させる（`hermes_hands`）。Phase 3 の一部を先に行った。
+
+* 専用のユーザーで範囲を絞る案は採らない。`nixos-desktop` では、ほかの AI エージェントがすでに `pomu` として動き、外部の環境からも `remote-agent-dispatch` と SSH で入れる。Hermes だけを絞っても守れる範囲はほとんど変わらない。
+* その代わり、`nixos-oci` を失うと `nixos-desktop` の `pomu` も失う。鍵を Hermes 専用に分けたのは、ほかの接続に触れずに止められるようにするためで、できることを狭めるものではない。
+* 本来の対策は `nixos-desktop` 側にある。`pomu` から読める鍵とログイン（SSH、SOPS の age 鍵、`gh`・`gcloud`・Codex・Claude、ブラウザ）をエージェントから離すことで、計画は未作成。
+* 自律監視（[5 章](#5-24時間自律ループos-隔離と-systemd-timer-fail-closedp0)）にはこの鍵を渡さない。別の OS ユーザーで動かす方針は変えない。
