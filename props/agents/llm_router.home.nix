@@ -25,7 +25,11 @@ in
   systemd.user.services = {
     # CU を使うので自動では起動しない。`colab-glimmer start` か、colab-glimmer を名指しした要求が起動する。
     colab-glimmer = {
-      Unit.Description = "Google Colab で動く Muse Glimmer 1.5";
+      Unit = {
+        Description = "Google Colab で動く Muse Glimmer 1.5";
+        # 起動し直すと、switch は Google の返事を待って失敗し、動いている GPU も手放す。
+        X-SwitchMethod = "keep-old";
+      };
       Service = {
         Type = "notify";
         NotifyAccess = "all";
