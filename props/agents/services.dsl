@@ -23,11 +23,22 @@ hermes_hands(m, u) <= {
     import ./hermes_hands.home.nix
   ```
 }
+hermes_watch(m, u) <= {
+  serve_hermes(m, u),
+  nixos.unsafe(m, u) ```nix
+    import ./hermes_watch.nixos.nix
+  ```
+}
 local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
   ```,
   nixos.hardware.graphics.enable(m) = true
+}
+llm_router(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./llm_router.home.nix
+  ```
 }
 oci_agent(m, u) <= {
   home.unsafe(m, u) ```nix
@@ -83,6 +94,8 @@ serve_local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./serve_local_llm.nixos.nix
   ```,
+  expose_services(m, service_user(local_llm)),
+  llm_router(m, service_user(local_llm)),
   local_llm(m),
   tailnet_gate(m)
 }

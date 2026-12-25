@@ -113,6 +113,10 @@
     };
   };
 
+  hermes-watch = python "hermes-watch" ./hermes-watch.py {
+    env.WATCH_UNDER_TEST = ../hermes-watch.py;
+  };
+
   # The generated ~/.pi/agent, loaded by the pi that is installed with it.
   pi = python "pi" ./pi.py {
     tools = [ pkgs.bash ] ++ builtins.filter (p: pkgs.lib.getName p == "pi") fixtureUsers.carol.home.packages;

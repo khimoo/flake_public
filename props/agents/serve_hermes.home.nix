@@ -8,11 +8,11 @@
   ...
 }:
 let
-  secret_dir = "${config.xdg.configHome}/hermes-agent";
-  google_api_key = "${secret_dir}/google-api-key";
-  webapp_env = "${secret_dir}/webapp.env";
+  hermes = import ./hermes.nix { inherit lib; };
+  google_api_key = "${config.xdg.configHome}/${hermes.google_api_key}";
+  webapp_env = "${config.xdg.configHome}/hermes-agent/webapp.env";
   failure_notify = import ../system/failure_notify.nix { };
-  backup_dir = "${config.xdg.stateHome}/hermes-backup";
+  backup_dir = "${config.xdg.stateHome}/${hermes.backup_dir}";
   backup = pkgs.writeShellApplication {
     name = "hermes-daily-maintenance";
     runtimeInputs = [

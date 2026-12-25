@@ -14,13 +14,14 @@ let
   };
   local_llm = import ./local_llm.nix { };
   polystrataPort = local_llm.port;
-  routerPort = 8082;
+  routerPort = local_llm.router.port;
   polystrataModel = local_llm.model;
-  routerModel = "glimmer-or-qwen4";
   polystrataName = "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)";
-  routerName = "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)";
-  # Colab の L4 で動く Glimmer の --ctx-size。これより大きく知らせると、クライアントが圧縮せずに送り、HTTP 400 を繰り返す。
-  contextWindow = 65536;
+  routerModels = {
+    ${local_llm.router.auto_model} = "Muse Glimmer 1.5 (Colab) -> Qwen4 35B (local fallback)";
+    ${local_llm.router.colab_model} = "Muse Glimmer 1.5 (Colab only)";
+  };
+  contextWindow = local_llm.context_length;
   maxOutputTokens = 16384;
   openAiCompatSettings = port: {
     baseURL = "http://127.0.0.1:${toString port}/v1";
@@ -62,53 +63,36 @@ let
         name = "Colab Glimmer -> Local Qwen4 Router";
         package = "@ai-sdk/openai-compatible";
         settings = openAiCompatSettings routerPort;
-        models.${routerModel} = localModelSpec routerName;
+        models = lib.mapAttrs (_: localModelSpec) routerModels;
       };
     };
     agents.title.model = "polystrata/${polystrataModel}#low";
   };
-  piProvider = port: id: name: {
+  piProvider = port: models: {
     baseUrl = "http://127.0.0.1:${toString port}/v1";
     api = "openai-completions";
     # 認証の無いサーバーでも、apiKey が無いモデルは Pi の一覧に出ない。
     apiKey = "local";
     compat.maxTokensField = "max_tokens";
-    models = [
-      {
-        inherit id name contextWindow;
-        maxTokens = maxOutputTokens;
-        reasoning = true;
-        thinkingLevelMap = {
-          minimal = null;
-          xhigh = "xhigh";
-        };
-        input = [ "text" ];
-      }
-    ];
+    models = lib.mapAttrsToList (id: name: {
+      inherit id name contextWindow;
+      maxTokens = maxOutputTokens;
+      reasoning = true;
+      thinkingLevelMap = {
+        minimal = null;
+        xhigh = "xhigh";
+      };
+      input = [ "text" ];
+    }) models;
   };
   piModels.providers = {
-    local-router = piProvider routerPort routerModel routerName;
-    polystrata = piProvider polystrataPort polystrataModel polystrataName;
-  };
-  colabGlimmer = pkgs.writeShellApplication {
-    name = "colab-glimmer";
-    runtimeInputs = [
-      pkgs.python3
-      pkgs.curl
-      pkgs.coreutils
-    ];
-    runtimeEnv = {
-      COLAB_GLIMMER_NOTEBOOK = "${./llm-fallback-router/glimmer-1.5-colab.ipynb}";
-    };
-    text = builtins.readFile ./llm-fallback-router/colab-glimmer.sh;
+    local-router = piProvider routerPort routerModels;
+    polystrata = piProvider polystrataPort { ${polystrataModel} = polystrataName; };
   };
 in
 {
   imports = [ ./pstack-t3-catalog.nix ];
-  home.packages = [
-    colabGlimmer
-    pkgs.pi
-  ];
+  home.packages = [ pkgs.pi ];
   # pstack-t3 は flake の入力で revision を固定する。スキルのリンクは pstack-t3-catalog.nix が張る。
   home.file.".local/share/pstack-t3".source = pkgs.pstack-t3;
   # $setup-pstack が書く役割ごとのモデルの表（roles.json）を、設定 repo に置いて全ホストで共有する。
@@ -117,31 +101,10 @@ in
     agent_links.root + "/pstack-t3"
   );
   # OpenCode が読むローカルプロバイダ定義（PolyStrata 直接 / Colab 優先フォールバックルーター）。
-  # ポートやモデル ID を llm-fallback-router と 1 箇所で揃えて宣言的に管理する。
   xdg.configFile."opencode/opencode.json".text = builtins.toJSON opencodeConfig;
   # Pi はモデル定義と拡張を ~/.pi/agent から読む。認証や設定は Pi 自身が同じディレクトリに書くので、ファイル単位で置く。
   home.file.".pi/agent/models.json".text = builtins.toJSON piModels;
   home.file.".pi/agent/extensions/local-loop-guard.ts".source = ./pi/local-loop-guard.ts;
-  systemd.user.services.llm-fallback-router = {
-    Unit = {
-      Description = "OpenAI 互換フォールバックルーター（Colab Glimmer 1.5 優先 -> ローカル PolyStrata Qwen4）";
-    };
-    Service = {
-      ExecStart = "${lib.getExe pkgs.python3} ${./llm-fallback-router/router.py}";
-      Environment = [
-        "LLM_ROUTER_PORT=${toString routerPort}"
-        "LOCAL_QWEN4_BASE=http://127.0.0.1:${toString polystrataPort}"
-        "LOCAL_QWEN4_MODEL=${polystrataModel}"
-        "LLM_ROUTER_MODEL_ID=${routerModel}"
-        "LLM_ROUTER_CONTEXT_LENGTH=${toString contextWindow}"
-      ];
-      Restart = "on-failure";
-      RestartSec = 5;
-    };
-    Install = {
-      WantedBy = [ "default.target" ];
-    };
-  };
   systemd.user.services.t3code = {
     Unit = {
       Description = "T3 Code のサーバー（エージェントのスレッドを動かし、http://127.0.0.1:3773 に画面を出す）";

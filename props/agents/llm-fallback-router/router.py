@@ -7,6 +7,8 @@ Uses only Python 3 stdlib and forwards SSE streaming responses chunk-by-chunk.
 If Colab is unconfigured, unreachable, times out on connect, or returns 401/403/404/429/5xx,
 the request falls back to the local backend and enters a short cooldown.
 
+A client that names one of PINNED_MODELS gets that backend only, never the other one.
+
 Chat requests whose prompt outgrows the backend get their old tool outputs masked first
 (mask_old_tool_outputs).
 """
@@ -32,6 +34,9 @@ ENDPOINT_FILE = Path(
 FALLBACK_BASE = os.environ.get("LOCAL_QWEN4_BASE", "http://127.0.0.1:8080")
 FALLBACK_MODEL = os.environ.get("LOCAL_QWEN4_MODEL", "qwen4-35b-a3b-gsq-rco-iq3_xxs")
 ROUTER_MODEL_ID = os.environ.get("LLM_ROUTER_MODEL_ID", "glimmer-or-qwen4")
+COLAB = "colab-glimmer"
+LOCAL = "local-qwen4"
+PINNED_MODELS = (COLAB, LOCAL)
 CONNECT_TIMEOUT_S = float(os.environ.get("COLAB_CONNECT_TIMEOUT_S", "6"))
 COOLDOWN_S = float(os.environ.get("COLAB_COOLDOWN_S", "30"))
 CONTEXT_LENGTH = int(os.environ.get("LLM_ROUTER_CONTEXT_LENGTH", "65536"))
@@ -45,11 +50,11 @@ class MaskLimits(NamedTuple):
 
 
 MASK_LIMITS = {
-    "colab-glimmer": MaskLimits(
+    COLAB: MaskLimits(
         int(os.environ.get("COLAB_GLIMMER_MASK_TRIGGER_TOKENS", "44000")),
         int(os.environ.get("COLAB_GLIMMER_MASK_TARGET_TOKENS", "26000")),
     ),
-    "local-qwen4": MaskLimits(
+    LOCAL: MaskLimits(
         int(os.environ.get("LOCAL_QWEN4_MASK_TRIGGER_TOKENS", "28000")),
         int(os.environ.get("LOCAL_QWEN4_MASK_TARGET_TOKENS", "16000")),
     ),
@@ -295,13 +300,14 @@ def make_handler(state: RouterState):
                         "object": "list",
                         "data": [
                             {
-                                "id": state.router_model_id,
+                                "id": model_id,
                                 "object": "model",
                                 "owned_by": "local-router",
                                 "context_length": state.context_length,
                                 "max_model_len": state.context_length,
                                 "max_context_length": state.context_length,
                             }
+                            for model_id in (state.router_model_id, *PINNED_MODELS)
                         ],
                     },
                 )
@@ -319,18 +325,24 @@ def make_handler(state: RouterState):
                 self._send_json(400, {"error": {"message": "Invalid JSON body"}})
                 return
 
+            requested = payload.get("model") if isinstance(payload, dict) else None
             candidates: list[tuple[str, str, str, str]] = []
-            colab = state.load_colab_endpoint()
-            now = time.time()
-            with state.lock:
-                in_cooldown = now < state.colab_down_until
-
-            if colab and not in_cooldown:
-                candidates.append(("colab-glimmer", colab["base_url"], colab["api_key"], colab["model"]))
-            candidates.append(("local-qwen4", state.fallback_base, "", state.fallback_model))
+            if requested != LOCAL:
+                colab = state.load_colab_endpoint()
+                with state.lock:
+                    in_cooldown = time.time() < state.colab_down_until
+                if colab and (requested == COLAB or not in_cooldown):
+                    candidates.append((COLAB, colab["base_url"], colab["api_key"], colab["model"]))
+            if requested != COLAB:
+                candidates.append((LOCAL, state.fallback_base, "", state.fallback_model))
+            if not candidates:
+                log(f"POST {self.path} -> {COLAB} is not configured")
+                message = f"{COLAB} is not running: start the Colab notebook and run `colab-glimmer set`, or choose another model"
+                self._send_json(503, {"error": {"message": message}})
+                return
 
             for idx, (label, base_url, api_key, target_model) in enumerate(candidates):
-                is_primary = label == "colab-glimmer"
+                is_primary = label == COLAB
                 has_next = idx + 1 < len(candidates)
 
                 fwd_payload = dict(payload)

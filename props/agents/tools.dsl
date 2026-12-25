@@ -44,7 +44,7 @@ t3code(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./t3code.home.nix
   ```,
-  claude_code(m, u), codex(m, u), agent_links(m, u), agent_sync(m, u),
+  claude_code(m, u), codex(m, u), agent_links(m, u), agent_sync(m, u), llm_router(m, u),
   pkgs.t3code in home.home.packages(m, u)
 }
 t3code_desktop(m, u) <= {

@@ -23,6 +23,7 @@ service_host(hermes) = nixos-oci
 service_user(hermes) = pomu
 
 service_host(local_llm) = nixos-desktop
+service_user(local_llm) = pomu
 
 service_host(xsaved) = nixos-oci
 service_user(xsaved) = pomu
@@ -140,6 +141,7 @@ select {
   gui_edit_on_home_server(nixos-spin713, pomu)
   use_remote_desktop(nixos-spin713, pomu)
   use_hermes(nixos-spin713, pomu)
+  hermes_hands(nixos-spin713, pomu)
 
   # --- nixos-oci ---
   base_nixos(nixos-oci)
@@ -152,6 +154,7 @@ select {
   github_git_protocol(nixos-oci, pomu)
   xsaved_web_resident(nixos-oci, pomu)
   xsaved_backup(nixos-oci, pomu)
+  hermes_watch(nixos-oci, pomu)
 
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)

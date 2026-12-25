@@ -1,6 +1,19 @@
-# 手段: ローカルモデル（PolyStrata）の待ち受けポートとモデル ID。動かす側・ほかのホストへ届ける側・使う側が同じ値を読む。
+# 手段: ローカルモデル（PolyStrata）と、その手前のルーター（llm-fallback-router）の待ち受けポートとモデル ID。
+# 動かす側・ほかのホストへ届ける側・使う側が同じ値を読む。
 { }:
 {
   port = 8080;
   model = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
+  # クライアントに知らせる長さ。Colab の L4 で動く Glimmer の --ctx-size で、これより大きいと、クライアントが圧縮せずに送り、
+  # HTTP 400 を繰り返す。ローカルのモデルも、3 ビット量子化のため長いプロンプトで指示を見失うので、同じ値に揃える
+  # （docs/howtouse/local-llm.md）。
+  context_length = 65536;
+  router = {
+    port = 8082;
+    # ほかのホストに見せるときの経路（serve_local_llm.nixos.nix）。
+    path = "/router";
+    auto_model = "glimmer-or-qwen4";
+    # router.py の PINNED_MODELS。
+    colab_model = "colab-glimmer";
+  };
 }

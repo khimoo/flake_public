@@ -53,6 +53,20 @@ hermes machines test oci
 - 鍵を作り直すときは、サーバで `ssh-keygen -t ed25519 -f ~/.ssh/id_hermes` を実行し、公開鍵を [hosts/owner.nix](../../../hosts/owner.nix) の `hermes_public_key` に書いて両方を switch する。
 - 操作できるのは端末とファイルだけで、その PC のブラウザは使えない。
 
+### サーバの異常をスマホで受け取る
+
+[hosts/purposes.dsl](../../../hosts/purposes.dsl) で `hermes_watch(<ホスト>, <ユーザー>)` を選んだサーバは、1 時間ごとに自分の異常（失敗したサービス、ディスク、控え、Webapp）を調べ、新しいものだけを通知する。通知を開くと、その会話で続きを頼める。
+
+スマホの Hermes アプリで `oci` に接続し、設定の通知をオンにする。オンにするまでに見つかった異常は残り、オンにした後の回で届く。
+
+```bash
+echo テスト | hermes send -t push   # サーバで実行する。スマホに届けばよい
+sudo systemctl start hermes-watch   # すぐに調べる
+journalctl -u hermes-watch -u hermes-watch-investigate
+```
+
+「自動調査」の文は Web から集めた未確認の情報なので、直させる前に中身を確かめる（[設計](../../architecture/hermes-architecture.md#122-見張りhermes_watch)）。
+
 ### 控え
 
 `hermes-backup.timer` が毎日 5 時に `~/.local/state/hermes-backup/` へ 7 日分を残す。同じディスクにあるので、`nixos-oci` を失うと一緒に失う。戻すときは、Gateway を止めて入れ直す。

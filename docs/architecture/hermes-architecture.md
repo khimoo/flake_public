@@ -2,7 +2,7 @@
 
 * **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
 
-* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行った（[11.5](#115-stage-2aiboard-の移行)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行った（[11.5](#115-stage-2aiboard-の移行)）。Phase 2 と Phase 3 も同日に実装した（[12 章](#12-phase-2-と-phase-3-の実装2026-12-25)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
 
 * **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
 
@@ -41,7 +41,7 @@
 | **脳（単一母艦）** | `nixos-oci`（`aarch64-linux`） | 常駐 Gateway（`default` の `SOUL.md`・`memories/`・`state.db`・Webapp・Mobile App、および段階移行後の `aiboard-*` 7プロファイル） | 最終的に Hermes の稼働場所を 1台へ集約し、OAuth 2台重複を解消する。常駐定義は固定版付属の Nix モジュールと比較して決定。 |
 | **自律監視ワーカー** | `nixos-oci`（**別 OS ユーザーまたはコンテナ**） | `systemd timer`＋`gemini-decide` による監視・収集・通知 | 個人母艦の `HERMES_HOME` や認証ファイルへアクセス不可。結果のみ安全な経路で母艦へ送信。 |
 | **クライアント** | `nixos-desktop`、`nixos-spin713`、スマホ | Tailscale 経由で母艦へ接続 | スマホ（公式 Mobile / Webapp）は **loopback＋Tailscale Serve（HTTPS）＋Webapp 認証**（Funnel 禁止）。 |
-| **手足（限定ワーカー）** | `nixos-desktop`、`nixos-spin713` | 母艦からの明示指示のみを受け、対象端末の限定操作・実ブラウザ・`computer_use` を実行 | 汎用 LAN 鍵（`ssh_route`）は OCI に置かない。`nixos-desktop` には Hermes 専用の鍵で `pomu` として入る（[11.4](#114-手足nixos-desktop-の操作)）。 |
+| **手足（限定ワーカー）** | `nixos-desktop`、`nixos-spin713` | 母艦からの明示指示のみを受け、対象端末の限定操作・実ブラウザ・`computer_use` を実行 | 汎用 LAN 鍵（`ssh_route`）は OCI に置かない。`nixos-desktop` には Hermes 専用の鍵で `pomu` として入る（[11.4](#114-手足nixos-desktop-と-nixos-spin713-の操作)）。 |
 | **GPU 推論提供** | `nixos-desktop` | 起動中のみ PolyStrata Qwen4（`:8080`）を Tailscale 内限定公開 | `aiboard` 移行完了後、`nixos-desktop` は Hermes 本体を持たずクライアント＋手足＋GPU 推論ノードに専念。 |
 
 ### スマホ・Webapp 接続のセキュリティ設計（P0）
@@ -183,13 +183,18 @@
 
 ### Phase 2（自律監視ループ Step 1：OS 隔離＋fail-closed）
 
+実装: [12.2](#122-見張りhermes_watch)
+
 * 別 OS ユーザー（またはコンテナ）＋ `systemd timer` ＋ `gemini-decide`（正常終了＋起動要のみ発火）で最小権限の監視・通知を開始。
 
 ### Phase 3（`llm-fallback-router` 切り出し＋限定ワーカーノード）
 
+実装: [12.1](#121-3-つのモデル)、[11.4](#114-手足nixos-desktop-と-nixos-spin713-の操作)
+
 * `llm-fallback-router` を `t3code.home.nix` から独立 prop 化して 3モデル対応（Colab は任意補助枠）。
 
 * 専用ワーカー認証（非汎用 LAN 鍵）で `nixos-desktop` / `nixos-spin713` の手足を接続し、運用実績に応じて自律権限の Step 2 以降を検討。
+
 ## 10. Phase 0 の実測と確認の結果（2026-12-24）
 
 上流の挙動は Hermes Agent v1.0.6（`c080d349`）のソースで確かめた。パスはそのリポジトリからの相対パスである。
@@ -267,7 +272,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * ユーザーの決定（2026-12-25）: OCI の `default`（普段使いのプロファイル）の既定のモデルは、料金のかからないローカルモデル（`nixos-desktop` の PolyStrata、`qwen4-35b-a3b-gsq-rco-iq3_xxs`）にする。モデルは `hermes model`・Webapp・`/model` で自由に替えられる（managed scope は `model.*` を固定しない）。選べるのは OCI で認証したプロバイダだけで、Codex・Claude サブスクは上の理由で Stage 2 まで入らない。`nixos-desktop` が止まっていると `default` は答えない（対策は後で決める）。
 * 経路: PolyStrata は `nixos-desktop` の `127.0.0.1:8080` で待ち、認証を持たない。`serve_local_llm` が門番（[tailnet-web](./tailnet-web.md)）に `http://llm.home.arpa` を足し、`use_local_llm` を選んだホスト（`serve_hermes` が要求する `nixos-oci`）だけに `/v1/chat/completions` と `/v1/models` を通す。Hermes のプロバイダ `local-qwen4` は managed scope に入れた。
-* `llm-fallback-router`（`8082`）は OCI に出さない。Colab を優先するので、常駐の Hermes が CU を使い得る（[6 章](#6-llm-fallback-router-と-colab-の位置づけ) の方針に反する）。ルーターが行う古いツール出力の省略は効かないので、代わりに `context_length: 65536` を知らせて Hermes に早めに圧縮させる。
+* `llm-fallback-router`（`8082`）は、この時点では OCI に出さなかった（Phase 3 で出した。[12.1](#121-3-つのモデル)）。`local-qwen4` にはルーターが行う古いツール出力の省略が効かないので、代わりに `context_length: 65536` を知らせて Hermes に早めに圧縮させる。
 * Hermes は `home.arpa` をローカルと見なさず（`agent/model_metadata.py` の `is_local_endpoint`）、無応答をクラウド向けの 180 秒で打ち切るので、`stale_timeout_seconds: 900` を明示した。
 * PolyStrata が長いプロンプトの読み込み中に落ちる不具合（2026-12-22 から）は、`HSA_ENABLE_SDMA=0` で避けた（[local-llm](../howtouse/local-llm.md#長いプロンプトで落ちるとき)）。これが無いと、毎回長いプロンプトを送る Hermes の既定には使えない。
 * 実測（2026-12-25、`nixos-oci` から）: 読み込み直後の最初の返事は 106 秒、同じ会話の続きは 5 秒、新しい会話は 30 秒。最初だけ約 11,000 トークンのシステムプロンプトを読むため。門番は `/v1/models` を通し、`/health` と `/unload` は 404 にする。
@@ -321,18 +326,18 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 残る制約:
 
-* 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、プロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`。`-q '/model …'` では直らない。対話画面でのモデルの選び直しは未確認）。
-* `nixos-oci` の Hermes は、`nixos-desktop` の端末とファイルを [11.4](#114-手足nixos-desktop-の操作) の経路で操作する。実ブラウザと `computer_use` には届かず、`nixos-spin713` はまだ操作できない。`WIKI_PATH`（`~/sagyo/llm-wiki`）は移していない。
-* T3 Code へは、[11.4](#114-手足nixos-desktop-の操作) の SSH で `nixos-desktop` の `t3` を実行して渡す。追加の設定は要らない。2026-12-25 に `nixos-oci` の Hermes から小さな作業を 1 件渡して完了した（6 分、ローカルモデル）。そのとき使った `t3-pstack` スキルは、下の作り直しで `nixos-oci` から消した。
+* 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、当時はプロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`）。
+* `nixos-oci` の Hermes は、`nixos-desktop` の端末とファイルを [11.4](#114-手足nixos-desktop-と-nixos-spin713-の操作) の経路で操作する。実ブラウザと `computer_use` には届かない。`WIKI_PATH`（`~/sagyo/llm-wiki`）は移していない。
+* T3 Code へは、[11.4](#114-手足nixos-desktop-と-nixos-spin713-の操作) の SSH で `nixos-desktop` の `t3` を実行して渡す。追加の設定は要らない。2026-12-25 に `nixos-oci` の Hermes から小さな作業を 1 件渡して完了した（6 分、ローカルモデル）。そのとき使った `t3-pstack` スキルは、下の作り直しで `nixos-oci` から消した。
 * `nixos-oci` のスキルは、2026-12-25 にユーザーの決定で作り直した。Hermes が自分で書いた 19 個を消し、同梱の 44 個と `llm-wiki` だけから始める。`aiboard-*` が使う `agents-private/hermes-skills` はそのままで、Stage 2 で移すかどうかを決める。
 * 毎日の控え（`hermes-backup.timer`、7 日分）は同じディスクにある。別の場所への控えは未決定。
-* 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。
+* 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。代わりに [12.2](#122-見張りhermes_watch) の見張りがスマホへ知らせる。
 
 切り戻すときは [8 章](#8-移行テスト期間双方向切り戻し手順) の 4 に従い、`nixos-oci` の最新の控えを `nixos-desktop` に戻してから `service_host(hermes)` を戻す。
 
-### 11.4 手足（`nixos-desktop` の操作）
+### 11.4 手足（`nixos-desktop` と `nixos-spin713` の操作）
 
-2026-12-25 のユーザーの決定: 便利さを優先し、`nixos-oci` の Hermes に `nixos-desktop` を `pomu` として SSH で操作させる（`hermes_hands`）。Phase 3 の一部を先に行った。
+2026-12-25 のユーザーの決定: 便利さを優先し、`nixos-oci` の Hermes に `nixos-desktop` を `pomu` として SSH で操作させる（`hermes_hands`）。同日の Phase 3 で `nixos-spin713` にも同じ方法を広げた。
 
 * 専用のユーザーで範囲を絞る案は採らない。`nixos-desktop` では、ほかの AI エージェントがすでに `pomu` として動き、外部の環境からも `remote-agent-dispatch` と SSH で入れる。Hermes だけを絞っても守れる範囲はほとんど変わらない。
 * その代わり、`nixos-oci` を失うと `nixos-desktop` の `pomu` も失う。鍵を Hermes 専用に分けたのは、ほかの接続に触れずに止められるようにするためで、できることを狭めるものではない。
@@ -362,3 +367,36 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * Vertex AI の 3 体は、Google Cloud のプロジェクトの支出上限に達しているので答えない（403 `Spend cap breached`、2026-12-25）。
 * 切り戻し先はもうない。戻すときは、`nixos-oci` の毎日の控え（`~/.local/state/hermes-backup/`、7 日分）から戻す。`aiboard` の掲示板の DB はこの控えに入らない。
+
+## 12. Phase 2 と Phase 3 の実装（2026-12-25）
+
+### 12.1 3 つのモデル
+
+ルーターと `colab-glimmer` を規則 `llm_router` に分け、門番（`llm.home.arpa`）から Hermes にも使わせる。使い方は [local-llm](../howtouse/local-llm.md#colab-glimmer-15-優先自動フォールバックポート-8082) にある。
+
+| Hermes のプロバイダ | モデル | 送り先 |
+|---|---|---|
+| `local-qwen4` | `qwen4-35b-a3b-gsq-rco-iq3_xxs` | ローカルだけ（ルーターを通らない） |
+| `local-router` | `glimmer-or-qwen4` | Colab が動いていれば Colab、いなければローカル |
+| `local-router` | `colab-glimmer` | Colab だけ。動いていなければ 503 で断る |
+
+* 6 章では、常駐の Hermes が CU を使うのを避けるためルーターを出さなかった。Colab は人間が起動したときだけ動くので、選ぶのも起動するのも人間であれば方針に反しない。既定のモデルと見張りは `local-qwen4` のままにする。
+
+### 12.2 見張り（`hermes_watch`）
+
+1 時間ごとに `nixos-oci` の異常を調べ、新しいものだけをスマホの Hermes アプリに知らせる。直ってからまた起きたものは、もう一度知らせる。
+
+調べるもの: 失敗したユニット（システムと `pomu`）、ルートディスクの使用率、毎日の控えの古さ、Hermes の Webapp の応答。
+
+| 段 | 動かすユーザー | すること |
+|---|---|---|
+| `hermes-watch.service` | root | 異常をスクリプトだけで調べ、送る文を先に保存する。最後に `pomu` として `hermes send` で送る |
+| `hermes-watch-investigate.service` | 使い捨て（`DynamicUser`） | `gemini-decide` が正常に終わって「要る」と答えたときだけ、`local-qwen4` の Hermes に Web で原因を調べさせる |
+
+* 調査がどう失敗しても、見つけた異常は届く。送れなかった文は残し、次の回に送り直す。
+* 調査する側は、`pomu` のホーム・会話・ログイン・`hermes_hands` の鍵が見えず、tailnet・LAN・クラウドのメタデータへ接続できない。ツールは Web の検索と取得だけ。渡すのは異常の一覧と `gemini-decide` の鍵だけで、結果の文は systemd が開いたファイルに書く。
+* 異常の一覧（ホスト名、ユニットの名前と説明、数値）は Google に送られる。ログの中身は入れない。
+* 調査の文は Web から来た未確認の情報で、通知の会話に残る。続けて Hermes に直させるときは、中身を確かめてから頼む。
+* `nixos-oci` ごと止まったときは知らせられない。
+
+権限を広げる Step 2 以降は、運用してから決める。

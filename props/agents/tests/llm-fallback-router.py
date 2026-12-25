@@ -256,9 +256,37 @@ class RouterLimitsTest(unittest.TestCase):
 
     def test_models_advertise_the_l4_context(self):
         with urllib.request.urlopen(f"{self.url}/v1/models", timeout=5) as resp:
-            model = json.loads(resp.read())["data"][0]
-        for key in ("context_length", "max_model_len", "max_context_length"):
-            self.assertEqual(model[key], 65536)
+            models = json.loads(resp.read())["data"]
+        self.assertEqual([m["id"] for m in models], ["glimmer-or-qwen4", "colab-glimmer", "local-qwen4"])
+        for model in models:
+            for key in ("context_length", "max_model_len", "max_context_length"):
+                self.assertEqual(model[key], 65536)
+
+    def test_a_named_backend_is_the_only_one_used(self):
+        self.post({"model": "local-qwen4", "messages": []})
+        self.assertEqual(self.seen.pop()["model"], self.state.fallback_model)
+
+        # The automatic choice puts Colab in cooldown and goes on to the local model.
+        self.status = 503
+        for model, tried in (("colab-glimmer", ["glimmer"]), ("glimmer-or-qwen4", ["glimmer", self.state.fallback_model])):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post({"model": model, "messages": []})
+            caught.exception.close()
+            self.assertEqual([p["model"] for p in self.seen], tried)
+            self.seen.clear()
+
+        self.status = 200
+        self.post({"model": "colab-glimmer", "messages": []})
+        self.assertEqual(self.seen.pop()["model"], "glimmer")
+
+    def test_colab_by_name_reports_that_it_is_not_running(self):
+        self.endpoint.unlink()
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post({"model": "colab-glimmer", "messages": []})
+        with caught.exception as e:
+            self.assertEqual(e.code, 503)
+            self.assertIn("not running", json.loads(e.read())["error"]["message"])
+        self.assertEqual(self.seen, [])
 
     def test_each_backend_has_its_own_threshold(self):
         # Between the thresholds of the two backends.
