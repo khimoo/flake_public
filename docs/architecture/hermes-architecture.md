@@ -351,7 +351,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 ### 11.6 宣言した設定と、手で入れる設定
 
-`nixos-oci` の Hermes の設定は、managed scope（`/etc/hermes/config.yaml`）と `secrets/hermes.yaml` から決まる。Webapp のアドレスとログイン、Google の API キーは Gateway の環境変数で渡す。パスワードを変えるときは、`webapp_env` の `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` を書き換えて適用し、`systemctl --user restart hermes-agent` を実行する。
+`nixos-oci` の Hermes の設定は、managed scope（`/etc/hermes/config.yaml`）と `secrets/hermes.yaml` から決まる。Webapp のアドレスとログインは Gateway の環境変数で渡し、Google の API キーは適用のたびに `~/.hermes/.env` の行へ書く。パスワードを変えるときは、`webapp_env` の `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` を書き換えて適用し、`systemctl --user restart hermes-agent` を実行する。
 
 手で入れるのは次だけ。
 

@@ -1,8 +1,9 @@
 # 目的: Hermes の Gateway をユーザーサービスとして常駐させ、アプリが接続しなくても会話・cron・Webapp が動くようにする
-# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes が書き換えるので、Nix からは書かない。
-# 宣言する値は /etc/hermes/config.yaml（serve_hermes.nixos.nix）と、下の秘密から Gateway の環境変数で渡す。
+# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes も書き換えるので、Nix からは .env の GOOGLE_API_KEY の行だけを書く。
+# ほかに宣言する値は、/etc/hermes/config.yaml（serve_hermes.nixos.nix）と Gateway の環境変数で渡す。
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -10,16 +11,6 @@ let
   secret_dir = "${config.xdg.configHome}/hermes-agent";
   google_api_key = "${secret_dir}/google-api-key";
   webapp_env = "${secret_dir}/webapp.env";
-  # /etc/hermes/.env（managed scope）に置くと、aiboard の住人とその端末ツールにも渡る。
-  # Gateway の環境変数は default のプロファイルだけが使う。
-  gateway = pkgs.writeShellApplication {
-    name = "hermes-gateway";
-    text = ''
-      GOOGLE_API_KEY=$(<${google_api_key})
-      export GOOGLE_API_KEY
-      exec ${pkgs.hermes-agent}/bin/hermes gateway run --external-supervisor
-    '';
-  };
   failure_notify = import ../system/failure_notify.nix { };
   backup_dir = "${config.xdg.stateHome}/hermes-backup";
   backup = pkgs.writeShellApplication {
@@ -56,6 +47,26 @@ in
     }
   ];
 
+  # Gateway の環境変数では、端末で動かす hermes に届かない。/etc/hermes/.env（managed scope）では、
+  # aiboard の住人が動かすコマンドの環境変数にも入る。
+  home.activation.hermesGoogleKey = lib.hm.dag.entryAfter [ "secrets" ] ''
+    if [ -z "''${DRY_RUN_CMD:-}" ]; then
+      (
+        umask 077
+        env_file=${lib.escapeShellArg "${config.home.homeDirectory}/.hermes/.env"}
+        mkdir -p "$(dirname "$env_file")"
+        touch "$env_file"
+        next=$(mktemp "$env_file.XXXXXX")
+        trap 'rm -f -- "$next"' EXIT
+        {
+          printf 'GOOGLE_API_KEY=%s\n' "$(<${lib.escapeShellArg google_api_key})"
+          sed '/^GOOGLE_API_KEY=/d' "$env_file"
+        } > "$next"
+        cmp -s -- "$next" "$env_file" || mv -- "$next" "$env_file"
+      )
+    fi
+  '';
+
   # Hermes Desktop は ssh で接続するとき、更新中かの確認とプロセスの管理を接続先の python3 で行う。
   # 無いと「Could not prove that the remote Hermes install is clear for SSH startup.」を出し、接続を繰り返す。
   home.packages = [ pkgs.python3 ];
@@ -71,7 +82,7 @@ in
       StartLimitIntervalSec = 0;
     };
     Service = {
-      ExecStart = "${gateway}/bin/hermes-gateway";
+      ExecStart = "${pkgs.hermes-agent}/bin/hermes gateway run --external-supervisor";
       EnvironmentFile = webapp_env;
       # 印がないと、Hermes は systemd の停止を異常な終了とみなして 1 で終わり、更新のたびに失敗として通知される。
       ExecStop = "-${pkgs.hermes-agent.hermesVenv}/bin/python -m gateway.systemd_stop_mark";
