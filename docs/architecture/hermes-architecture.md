@@ -305,7 +305,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 ### 11.3 Stage 1（`default` の移行）
 
-2026-12-25 に行った。`nixos-desktop` のデータは消しておらず、そのまま切り戻し先になる。
+2026-12-25 に行った。`nixos-desktop` の旧データと移行時の控えは、Stage 2 の後にユーザーの決定で消した。以下は移行したときの記録。
 
 `aiboard-*` は Stage 2 まで `nixos-desktop` に残す。`aiboard` は `hermes -p aiboard-<名前> chat` を起動し、Gateway がなければ `hermes` が自分で起こすので、`default` の移行の影響を受けない。Claude Code・Codex・T3 Code と、その設定を配る `agent_links`・`agent_sync` は `nixos-desktop` と `nixos-spin713` で今のまま使う。
 
@@ -317,14 +317,14 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 4. `nixos-oci` で `hermes import --force`。`--keep-host` は、控えにないファイル（プラグインなど）を消すので使わない。前もって `~/.hermes/skills` を書き込み可能にする。同梱のスキルは読み取り専用で入っており、上書きに失敗する。
 5. `service_host(hermes)` を `nixos-oci` に替え、`nixos-desktop` でも `use_hermes` を選んだ。
 
-結果: 会話 195 件・メッセージ 21,689 件・スキル 64 個。`nixos-oci` の設定・鍵・ログインは変わっていない。試験環境の控えは `~/hermes-migration/trial-undo/` にある。
+結果: 会話 195 件・メッセージ 21,689 件・スキル 64 個。`nixos-oci` の設定・鍵・ログインは変わっていない。
 
 残る制約:
 
-* 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、プロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`。`-q '/model …'` では直らない。対話画面でのモデルの選び直しは未確認）。古い会話の続きは `nixos-desktop` の Hermes で書く。
+* 移した会話は `nixos-oci` で読めて検索できるが、続きはほとんど書けない（2026-12-25 確認）。Hermes は会話を始めたときのモデルと作業フォルダに会話を結び付ける。サブエージェントを除く会話のうち約 160 件は Codex か Claude のモデルで、Stage 2 まで `nixos-oci` にログインがない。84 件は `nixos-oci` にないフォルダを使う。`local-router` の会話も、プロバイダが無くなったとして拒まれた（`launch_credentials_unavailable`。`-q '/model …'` では直らない。対話画面でのモデルの選び直しは未確認）。
 * `nixos-oci` の Hermes は、`nixos-desktop` の端末とファイルを [11.4](#114-手足nixos-desktop-の操作) の経路で操作する。実ブラウザと `computer_use` には届かず、`nixos-spin713` はまだ操作できない。`WIKI_PATH`（`~/sagyo/llm-wiki`）は移していない。
 * T3 Code へは、[11.4](#114-手足nixos-desktop-の操作) の SSH で `nixos-desktop` の `t3` を実行して渡す。追加の設定は要らない。2026-12-25 に `nixos-oci` の Hermes から小さな作業を 1 件渡して完了した（6 分、ローカルモデル）。そのとき使った `t3-pstack` スキルは、下の作り直しで `nixos-oci` から消した。
-* `nixos-oci` のスキルは、2026-12-25 にユーザーの決定で作り直した。Hermes が自分で書いた 19 個を消し、同梱の 44 個と `llm-wiki` だけから始める。消す前の控えは `nixos-oci` の `~/hermes-migration/before-clean/` にある。`aiboard-*` が使う `agents-private/hermes-skills` はそのままで、Stage 2 で移すかどうかを決める。
+* `nixos-oci` のスキルは、2026-12-25 にユーザーの決定で作り直した。Hermes が自分で書いた 19 個を消し、同梱の 44 個と `llm-wiki` だけから始める。`aiboard-*` が使う `agents-private/hermes-skills` はそのままで、Stage 2 で移すかどうかを決める。
 * 毎日の控え（`hermes-backup.timer`、7 日分）は同じディスクにある。別の場所への控えは未決定。
 * 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。
 
@@ -353,4 +353,4 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 残っていること:
 
 * Vertex AI の 3 体は、Google Cloud のプロジェクトの支出上限に達しているので答えない（403 `Spend cap breached`、2026-12-25）。
-* `nixos-desktop` に残る旧データ（`~/.hermes`、`aiboard` のデータ、`llm-wiki` の写し）は切り戻し先で、テスト期間の後に片付ける。
+* 切り戻し先はもうない。戻すときは、`nixos-oci` の毎日の控え（`~/.local/state/hermes-backup/`、7 日分）から戻す。`aiboard` の掲示板の DB はこの控えに入らない。
