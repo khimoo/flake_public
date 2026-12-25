@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -38,7 +39,6 @@ class FallbackRouterTest(unittest.TestCase):
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                seen["auth"] = self.headers.get("Authorization")
                 seen["model"] = body.get("model")
                 out = json.dumps({"ok": True, "backend": "colab"}).encode()
                 self.send_response(200)
@@ -57,28 +57,24 @@ class FallbackRouterTest(unittest.TestCase):
 
         colab_srv, colab_url = start_mock(ColabMock)
         qwen_srv, qwen_url = start_mock(QwenMock)
-        with tempfile.TemporaryDirectory() as td:
-            ep = Path(td) / "endpoint.json"
-            ep.write_text(json.dumps({"base_url": colab_url, "api_key": "sk-test", "model": "muse-glimmer-1.5"}))
-            state = router.RouterState(endpoint_file=ep, fallback_base=qwen_url, fallback_model="qwen4-local")
-            r_srv, r_url = start_mock(router.make_handler(state))
-            try:
-                req = urllib.request.Request(
-                    f"{r_url}/v1/chat/completions",
-                    data=json.dumps({"model": "glimmer-or-qwen4", "messages": []}).encode(),
-                    headers={"Content-Type": "application/json"},
-                )
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    self.assertEqual(resp.status, 200)
-                    self.assertEqual(resp.headers.get("X-LLM-Backend"), "colab-glimmer")
-                    data = json.loads(resp.read())
-                    self.assertEqual(data["backend"], "colab")
-                self.assertEqual(seen["auth"], "Bearer sk-test")
-                self.assertEqual(seen["model"], "muse-glimmer-1.5")
-            finally:
-                r_srv.shutdown()
-                colab_srv.shutdown()
-                qwen_srv.shutdown()
+        state = router.RouterState(colab_base=colab_url, fallback_base=qwen_url, fallback_model="qwen4-local")
+        r_srv, r_url = start_mock(router.make_handler(state))
+        try:
+            req = urllib.request.Request(
+                f"{r_url}/v1/chat/completions",
+                data=json.dumps({"model": "glimmer-or-qwen4", "messages": []}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("X-LLM-Backend"), "colab-glimmer")
+                data = json.loads(resp.read())
+                self.assertEqual(data["backend"], "colab")
+            self.assertEqual(seen["model"], "muse-glimmer-1.5")
+        finally:
+            r_srv.shutdown()
+            colab_srv.shutdown()
+            qwen_srv.shutdown()
 
     def test_falls_back_to_local_qwen4_on_colab_502_and_streams(self):
         seen = {}
@@ -113,27 +109,24 @@ class FallbackRouterTest(unittest.TestCase):
 
         colab_srv, colab_url = start_mock(BrokenColab)
         qwen_srv, qwen_url = start_mock(StreamingQwen)
-        with tempfile.TemporaryDirectory() as td:
-            ep = Path(td) / "endpoint.json"
-            ep.write_text(json.dumps({"base_url": colab_url, "api_key": "sk-test", "model": "muse-glimmer-1.5"}))
-            state = router.RouterState(endpoint_file=ep, fallback_base=qwen_url, fallback_model="qwen4-local")
-            r_srv, r_url = start_mock(router.make_handler(state))
-            try:
-                req = urllib.request.Request(
-                    f"{r_url}/v1/chat/completions",
-                    data=json.dumps({"model": "glimmer-or-qwen4", "stream": True, "messages": []}).encode(),
-                    headers={"Content-Type": "application/json"},
-                )
-                with urllib.request.urlopen(req, timeout=5) as resp:
-                    self.assertEqual(resp.status, 200)
-                    self.assertEqual(resp.headers.get("X-LLM-Backend"), "local-qwen4")
-                    body = resp.read().decode()
-                    self.assertIn("data: [DONE]", body)
-                self.assertEqual(seen["model"], "qwen4-local")
-            finally:
-                r_srv.shutdown()
-                colab_srv.shutdown()
-                qwen_srv.shutdown()
+        state = router.RouterState(colab_base=colab_url, fallback_base=qwen_url, fallback_model="qwen4-local")
+        r_srv, r_url = start_mock(router.make_handler(state))
+        try:
+            req = urllib.request.Request(
+                f"{r_url}/v1/chat/completions",
+                data=json.dumps({"model": "glimmer-or-qwen4", "stream": True, "messages": []}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("X-LLM-Backend"), "local-qwen4")
+                body = resp.read().decode()
+                self.assertIn("data: [DONE]", body)
+            self.assertEqual(seen["model"], "qwen4-local")
+        finally:
+            r_srv.shutdown()
+            colab_srv.shutdown()
+            qwen_srv.shutdown()
 
 
 def tool_loop(turns, output="x" * 3000):
@@ -224,9 +217,10 @@ class RouterLimitsTest(unittest.TestCase):
         self.backend, backend_url = start_mock(Backend)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.endpoint = Path(tmp.name) / "endpoint.json"
-        self.endpoint.write_text(json.dumps({"base_url": backend_url, "api_key": "sk-test-key", "model": "glimmer"}))
-        self.state = router.RouterState(endpoint_file=self.endpoint, fallback_base=backend_url)
+        self.started = Path(tmp.name) / "started"
+        self.state = router.RouterState(
+            colab_base=backend_url, colab_start=("touch", str(self.started)), fallback_base=backend_url
+        )
         self.server, self.url = start_mock(router.make_handler(self.state))
         for srv in (self.backend, self.server):
             self.addCleanup(srv.server_close)
@@ -268,7 +262,7 @@ class RouterLimitsTest(unittest.TestCase):
 
         # The automatic choice puts Colab in cooldown and goes on to the local model.
         self.status = 503
-        for model, tried in (("colab-glimmer", ["glimmer"]), ("glimmer-or-qwen4", ["glimmer", self.state.fallback_model])):
+        for model, tried in (("colab-glimmer", ["muse-glimmer-1.5"]), ("glimmer-or-qwen4", ["muse-glimmer-1.5", self.state.fallback_model])):
             with self.assertRaises(urllib.error.HTTPError) as caught:
                 self.post({"model": model, "messages": []})
             caught.exception.close()
@@ -277,23 +271,36 @@ class RouterLimitsTest(unittest.TestCase):
 
         self.status = 200
         self.post({"model": "colab-glimmer", "messages": []})
-        self.assertEqual(self.seen.pop()["model"], "glimmer")
+        self.assertEqual(self.seen.pop()["model"], "muse-glimmer-1.5")
 
-    def test_colab_by_name_reports_that_it_is_not_running(self):
-        self.endpoint.unlink()
+    def test_only_naming_colab_starts_it(self):
+        for model in ("glimmer-or-qwen4", "local-qwen4"):
+            self.post({"model": model, "messages": []})
+        self.assertFalse(self.started.exists())
+        self.post({"model": "colab-glimmer", "messages": []})
+        self.assertTrue(self.started.exists())
+
+    def test_colab_by_name_reports_that_it_did_not_start(self):
+        self.state.colab_start = ("false",)
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.post({"model": "colab-glimmer", "messages": []})
         with caught.exception as e:
             self.assertEqual(e.code, 404)
-            self.assertIn("not running", json.loads(e.read())["error"]["message"])
+            self.assertIn("could not start", json.loads(e.read())["error"]["message"])
         self.assertEqual(self.seen, [])
+
+    def test_the_automatic_choice_uses_the_local_model_while_colab_is_off(self):
+        with socket.socket() as closed:
+            closed.bind(("127.0.0.1", 0))
+            self.state.colab_base = "http://127.0.0.1:%d" % closed.getsockname()[1]
+        self.post({"model": "glimmer-or-qwen4", "messages": []})
+        self.assertEqual([p["model"] for p in self.seen], [self.state.fallback_model])
 
     def test_each_backend_has_its_own_threshold(self):
         # Between the thresholds of the two backends.
         messages = tool_loop(28)
         self.post({"model": "m", "messages": messages})
-        self.endpoint.unlink()
-        self.post({"model": "m", "messages": messages})
+        self.post({"model": "local-qwen4", "messages": messages})
         colab, local = self.seen
         self.assertEqual(colab["messages"], messages)
         self.assertTrue(masked_indexes(messages, local["messages"]))
@@ -308,14 +315,13 @@ class RouterLimitsTest(unittest.TestCase):
         self.assertTrue(masked_indexes(payload["messages"], self.seen[1]["messages"]))
         self.assertEqual(self.seen[1]["tools"], tools)
 
-    def test_http_400_is_relayed_and_logged_without_the_key(self):
-        self.status, self.reply = 400, b'{"error": "exceeds context, key sk-test-key"}' + b" " * 300 + b"end"
+    def test_http_400_is_relayed_and_logged(self):
+        self.status, self.reply = 400, b'{"error": "exceeds context"}' + b" " * 300 + b"end"
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.post({"model": "m", "messages": []})
         with caught.exception as e:
             self.assertEqual((e.code, e.read()), (400, self.reply))
         self.assertIn("exceeds context", self.log.getvalue())
-        self.assertNotIn("sk-test-key", self.log.getvalue())
         self.assertEqual(len(self.seen), 1)
 
     def test_client_disconnect_does_not_fall_back(self):
@@ -354,81 +360,85 @@ class RouterLimitsTest(unittest.TestCase):
 
 
 class ColabGlimmerCliTest(unittest.TestCase):
-    def _run_cli(self, xdg_cache: Path, *args: str) -> subprocess.CompletedProcess:
-        env = dict(os.environ)
-        env["XDG_CACHE_HOME"] = str(xdg_cache)
-        env["LLM_ROUTER_URL"] = "http://127.0.0.1:1"
-        return subprocess.run(
-            ["bash", os.environ["COLAB_GLIMMER_UNDER_TEST"], *args],
-            env=env,
+    """The commands of colab-glimmer, with fake colab, ssh and systemd programs that log their arguments."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.active = 0
+        test = self
+
+        class Runtime(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                body = json.dumps({"active_requests": test.active}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        runtime, url = start_mock(Runtime)
+        self.addCleanup(runtime.server_close)
+        self.addCleanup(runtime.shutdown)
+        self.port = url.rsplit(":", 1)[1]
+        for name in ("colab", "ssh", "ssh-keygen", "systemctl", "systemd-notify"):
+            self.fake(name)
+
+    def fake(self, name, body=""):
+        path = self.dir / name
+        path.write_text(f'#!{shutil.which("bash")}\necho "{name} $*" >>"{self.dir}/log"\n{body}\n')
+        path.chmod(0o755)
+
+    def run_cli(self, *args):
+        result = subprocess.run(
+            ["bash", "-euo", "pipefail", os.environ["COLAB_GLIMMER_UNDER_TEST"], *args],
+            env={
+                "PATH": f"{self.dir}:{os.environ['PATH']}",
+                "RUNTIME_DIRECTORY": str(self.dir),
+                "COLAB_GLIMMER_PORT": self.port,
+                "COLAB_GLIMMER_SCRIPT": "glimmer.py",
+            },
             capture_output=True,
             text=True,
+            timeout=20,
             check=False,
         )
+        log = self.dir / "log"
+        return result, log.read_text().splitlines() if log.exists() else []
 
-    def test_stop_sends_authenticated_shutdown_and_clears_endpoint(self):
-        seen = {}
+    def test_stop_if_idle_waits_for_a_running_request(self):
+        self.active = 1
+        result, calls = self.run_cli("stop", "--if-idle")
+        self.assertEqual((result.returncode, calls), (0, []))
+        self.assertIn("busy", result.stdout)
 
-        class ControlMock(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
+        self.active = 0
+        _, calls = self.run_cli("stop", "--if-idle")
+        self.assertEqual(calls, ["systemctl --user stop colab-glimmer.service"])
 
-            def do_POST(self):
-                seen["path"] = self.path
-                seen["auth"] = self.headers.get("Authorization")
-                out = b'{"status":"shutting_down"}'
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(out)))
-                self.end_headers()
-                self.wfile.write(out)
+    def test_the_service_is_ready_once_the_forwarded_server_answers(self):
+        self.fake("colab", 'if [[ "$1" == exec ]]; then echo "[1s] loading"; echo READY; fi')
+        self.fake("ssh", "sleep 0.2")
+        result, calls = self.run_cli("serve")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("systemd-notify --status=[1s] loading", calls)
+        self.assertEqual(calls.count("systemd-notify --ready --status=serving"), 1)
 
-        srv, url = start_mock(ControlMock)
-        try:
-            with tempfile.TemporaryDirectory() as td:
-                cache = Path(td)
-                ep = cache / "colab-glimmer" / "endpoint.json"
-                ep.parent.mkdir(parents=True)
-                ep.write_text(json.dumps({"base_url": url, "api_key": "sk-secret-test", "model": "muse-glimmer-1.5"}))
-                res = self._run_cli(cache, "stop")
-                self.assertEqual(res.returncode, 0, res.stderr)
-                self.assertEqual(seen["path"], "/_control/shutdown")
-                self.assertEqual(seen["auth"], "Bearer sk-secret-test")
-                self.assertFalse(ep.exists())
-                self.assertNotIn("sk-secret-test", res.stdout + res.stderr)
-        finally:
-            srv.shutdown()
+    def test_the_service_fails_when_no_gpu_is_available(self):
+        self.fake("colab", "exit 1")
+        result, calls = self.run_cli("serve")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("systemd-notify --ready --status=serving", calls)
+        self.assertEqual(calls[-1], "colab new -s glimmer --gpu A100")
 
-    def test_stop_if_idle_keeps_endpoint_when_busy_409(self):
-        seen = {}
-
-        class BusyControlMock(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def do_POST(self):
-                seen["path"] = self.path
-                out = b'{"status":"busy","active_requests":1}'
-                self.send_response(409)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(out)))
-                self.end_headers()
-                self.wfile.write(out)
-
-        srv, url = start_mock(BusyControlMock)
-        try:
-            with tempfile.TemporaryDirectory() as td:
-                cache = Path(td)
-                ep = cache / "colab-glimmer" / "endpoint.json"
-                ep.parent.mkdir(parents=True)
-                ep.write_text(json.dumps({"base_url": url, "api_key": "sk-secret-test", "model": "muse-glimmer-1.5"}))
-                res = self._run_cli(cache, "stop", "--if-idle")
-                self.assertEqual(res.returncode, 0, res.stderr)
-                self.assertEqual(seen["path"], "/_control/shutdown?if_idle=1")
-                self.assertTrue(ep.exists())
-                self.assertIn("busy", res.stdout)
-        finally:
-            srv.shutdown()
+    def test_the_service_fails_when_the_model_does_not_load(self):
+        self.fake("colab", 'if [[ "$1" == exec ]]; then echo "no memory"; exit 1; fi')
+        result, calls = self.run_cli("serve")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("systemd-notify --ready --status=serving", calls)
 
 
 if __name__ == "__main__":

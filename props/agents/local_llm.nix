@@ -15,5 +15,7 @@
     auto_model = "glimmer-or-qwen4";
     # router.py の PINNED_MODELS。
     colab_model = "colab-glimmer";
+    # Colab で動く Glimmer を、colab-glimmer.service がこのポートへ転送する。
+    colab_port = 8083;
   };
 }

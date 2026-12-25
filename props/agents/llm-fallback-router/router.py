@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """OpenAI-compatible local fallback router:
-Primary:  Colab Muse Glimmer 1.5 (configured dynamically in ~/.cache/colab-glimmer/endpoint.json)
+Primary:  Colab Muse Glimmer 1.5 (forwarded to a local port while colab-glimmer.service runs)
 Fallback: Local PolyStrata Qwen4-35B-A3B (default http://127.0.0.1:8080)
 
 Uses only Python 3 stdlib and forwards SSE streaming responses chunk-by-chunk.
-If Colab is unconfigured, unreachable, times out on connect, or returns 401/403/404/429/5xx,
+If Colab is not running, unreachable, times out on connect, or returns 401/403/404/429/5xx,
 the request falls back to the local backend and enters a short cooldown.
 
-A client that names one of PINNED_MODELS gets that backend only, never the other one.
+A client that names one of PINNED_MODELS gets that backend only, never the other one. Naming Colab also
+starts it, and the request waits until it is up. The automatic choice never starts it, because it costs
+compute units.
 
 Chat requests whose prompt outgrows the backend get their old tool outputs masked first
 (mask_old_tool_outputs).
@@ -17,20 +19,19 @@ from __future__ import annotations
 import http.client
 import json
 import os
-import re
-import ssl
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlparse
 
 HOST = os.environ.get("LLM_ROUTER_HOST", "127.0.0.1")
 PORT = int(os.environ.get("LLM_ROUTER_PORT", "8082"))
-ENDPOINT_FILE = Path(
-    os.environ.get("COLAB_GLIMMER_ENDPOINT_FILE", str(Path.home() / ".cache/colab-glimmer/endpoint.json"))
-)
+COLAB_BASE = os.environ.get("COLAB_GLIMMER_BASE", "http://127.0.0.1:8083")
+COLAB_MODEL = "muse-glimmer-1.5"
+# Returns at once when Colab is already up.
+COLAB_START = ("systemctl", "--user", "start", "colab-glimmer.service")
 FALLBACK_BASE = os.environ.get("LOCAL_QWEN4_BASE", "http://127.0.0.1:8080")
 FALLBACK_MODEL = os.environ.get("LOCAL_QWEN4_MODEL", "qwen4-35b-a3b-gsq-rco-iq3_xxs")
 ROUTER_MODEL_ID = os.environ.get("LLM_ROUTER_MODEL_ID", "glimmer-or-qwen4")
@@ -81,7 +82,8 @@ HOP_BY_HOP = frozenset(
 class RouterState:
     def __init__(
         self,
-        endpoint_file: Path = ENDPOINT_FILE,
+        colab_base: str = COLAB_BASE,
+        colab_start: tuple[str, ...] = COLAB_START,
         fallback_base: str = FALLBACK_BASE,
         fallback_model: str = FALLBACK_MODEL,
         router_model_id: str = ROUTER_MODEL_ID,
@@ -90,7 +92,8 @@ class RouterState:
         context_length: int = CONTEXT_LENGTH,
         mask_limits: dict[str, MaskLimits] = MASK_LIMITS,
     ) -> None:
-        self.endpoint_file = endpoint_file
+        self.colab_base = colab_base.rstrip("/")
+        self.colab_start = colab_start
         self.fallback_base = fallback_base.rstrip("/")
         self.fallback_model = fallback_model
         self.router_model_id = router_model_id
@@ -102,33 +105,16 @@ class RouterState:
         self.colab_down_until = 0.0
         self.last_backend = "none"
 
-    def load_colab_endpoint(self) -> dict | None:
-        try:
-            if not self.endpoint_file.is_file():
-                return None
-            data = json.loads(self.endpoint_file.read_text(encoding="utf-8"))
-            base_url = (data.get("base_url") or "").strip().rstrip("/")
-            if not base_url:
-                return None
-            return {
-                "base_url": base_url,
-                "api_key": (data.get("api_key") or "").strip(),
-                "model": (data.get("model") or "muse-glimmer-1.5").strip(),
-            }
-        except Exception as e:
-            log(f"WARN: failed to read {self.endpoint_file}: {e}")
-            return None
+    def start_colab(self) -> bool:
+        return subprocess.run(self.colab_start, check=False).returncode == 0
 
 
 def log(msg: str) -> None:
     print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}", flush=True)
 
 
-def error_snippet(body: bytes, api_key: str) -> str:
+def error_snippet(body: bytes) -> str:
     text = body.decode("utf-8", errors="replace")
-    if api_key:
-        text = text.replace(api_key, "[redacted]")
-    text = re.sub(r"(?i)\bsk-[\w-]+|\bbearer\s+\S+", "[redacted]", text)
     return " ".join(text.split())[:200]
 
 
@@ -223,21 +209,10 @@ def open_upstream(
     connect_timeout: float,
 ):
     parsed = urlparse(base_url)
-    is_https = parsed.scheme == "https"
-    host = parsed.hostname
-    port = parsed.port or (443 if is_https else 80)
-    prefix = parsed.path.rstrip("/")
-    full_path = prefix + path
-
-    if is_https:
-        ctx = ssl.create_default_context()
-        conn = http.client.HTTPSConnection(host, port, timeout=connect_timeout, context=ctx)
-    else:
-        conn = http.client.HTTPConnection(host, port, timeout=connect_timeout)
-
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=connect_timeout)
     conn.connect()
     conn.sock.settimeout(None)
-    conn.request(method, full_path, body=body, headers=headers)
+    conn.request(method, path, body=body, headers=headers)
     resp = conn.getresponse()
     return conn, resp
 
@@ -273,7 +248,6 @@ def make_handler(state: RouterState):
 
         def do_GET(self) -> None:
             if self.path in ("/health", "/"):
-                colab = state.load_colab_endpoint()
                 with state.lock:
                     cooldown_rem = max(0.0, state.colab_down_until - time.time())
                     last = state.last_backend
@@ -283,8 +257,7 @@ def make_handler(state: RouterState):
                         "status": "ok",
                         "service": "llm-fallback-router",
                         "model": state.router_model_id,
-                        "colab_configured": colab is not None,
-                        "colab_base_url": colab["base_url"] if colab else None,
+                        "colab_base_url": state.colab_base,
                         "colab_cooldown_remaining_s": round(cooldown_rem, 1),
                         "fallback_base_url": state.fallback_base,
                         "fallback_model": state.fallback_model,
@@ -326,23 +299,24 @@ def make_handler(state: RouterState):
                 return
 
             requested = payload.get("model") if isinstance(payload, dict) else None
-            candidates: list[tuple[str, str, str, str]] = []
-            if requested != LOCAL:
-                colab = state.load_colab_endpoint()
+            colab = (COLAB, state.colab_base, COLAB_MODEL)
+            local = (LOCAL, state.fallback_base, state.fallback_model)
+            if requested == COLAB:
+                if not state.start_colab():
+                    log(f"POST {self.path} -> {COLAB} did not start")
+                    message = f"{COLAB} could not start, usually because Google has no free GPU: try later, or use another model"
+                    # A client retries a 503, and each retry would try to get a GPU again.
+                    self._send_json(404, {"error": {"message": message, "code": "model_not_found"}})
+                    return
+                candidates = [colab]
+            elif requested == LOCAL:
+                candidates = [local]
+            else:
                 with state.lock:
                     in_cooldown = time.time() < state.colab_down_until
-                if colab and (requested == COLAB or not in_cooldown):
-                    candidates.append((COLAB, colab["base_url"], colab["api_key"], colab["model"]))
-            if requested != COLAB:
-                candidates.append((LOCAL, state.fallback_base, "", state.fallback_model))
-            if not candidates:
-                log(f"POST {self.path} -> {COLAB} is not configured")
-                message = f"{COLAB} is not running: start the Colab notebook and run `colab-glimmer set`, or choose another model"
-                # A client retries a 503, but only the user can start Colab.
-                self._send_json(404, {"error": {"message": message, "code": "model_not_found"}})
-                return
+                candidates = [local] if in_cooldown else [colab, local]
 
-            for idx, (label, base_url, api_key, target_model) in enumerate(candidates):
+            for idx, (label, base_url, target_model) in enumerate(candidates):
                 is_primary = label == COLAB
                 has_next = idx + 1 < len(candidates)
 
@@ -358,8 +332,6 @@ def make_handler(state: RouterState):
                     "Content-Length": str(len(fwd_body)),
                     "Accept": self.headers.get("Accept", "*/*"),
                 }
-                if api_key:
-                    fwd_headers["Authorization"] = f"Bearer {api_key}"
 
                 conn = None
                 try:
@@ -391,14 +363,14 @@ def make_handler(state: RouterState):
                         with state.lock:
                             state.colab_down_until = time.time() + state.cooldown_s
                         log(
-                            f"Colab returned HTTP {resp.status} ({error_snippet(err_body, api_key)!r}); "
+                            f"Colab returned HTTP {resp.status} ({error_snippet(err_body)!r}); "
                             f"cooling down {state.cooldown_s}s -> falling back to local-qwen4"
                         )
                         continue
 
                     with state.lock:
                         state.last_backend = label
-                    detail = "" if err_body is None else f": {error_snippet(err_body, api_key)!r}"
+                    detail = "" if err_body is None else f": {error_snippet(err_body)!r}"
                     log(f"POST {self.path} -> {label} (HTTP {resp.status}){detail}")
                     self._relay(resp, label, err_body)
                 finally:
@@ -448,7 +420,7 @@ def main() -> None:
     server = ThreadingHTTPServer((HOST, PORT), make_handler(state))
     log(
         f"llm-fallback-router listening on http://{HOST}:{PORT} "
-        f"(primary={state.endpoint_file}, fallback={state.fallback_base})"
+        f"(primary={state.colab_base}, fallback={state.fallback_base})"
     )
     try:
         server.serve_forever()

@@ -1,10 +1,10 @@
 # ローカル LLM（PolyStrata Qwen4 + Colab Glimmer フォールバック）
 
-実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [llm_router.home.nix](../../props/agents/llm_router.home.nix) / [polystrata](../../props/agents/polystrata/default.nix) / [llm-fallback-router](../../props/agents/llm-fallback-router/router.py)
+実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [llm_router.home.nix](../../props/agents/llm_router.home.nix) / [polystrata](../../props/agents/polystrata/default.nix) / [llm-fallback-router](../../props/agents/llm-fallback-router/router.py) / [glimmer-colab.py](../../props/agents/llm-fallback-router/glimmer-colab.py)
 
 [PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.18` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** を常駐させ、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。
 
-あわせて [規則 llm_router](../../props/agents/services.dsl)（`t3code` と `serve_local_llm` が要求する）がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が未設定・停止・枠切れのときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
+あわせて [規則 llm_router](../../props/agents/services.dsl)（`t3code` と `serve_local_llm` が要求する）がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が止まっているときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
 
 ## 有効にする
 
@@ -52,23 +52,29 @@ nixos-desktop（RX 6600 8 GB、Threadripper 1950X、RAM 47 GiB）での実測目
 | モデル | 送り先 |
 |---|---|
 | `glimmer-or-qwen4` | Colab が動いていれば Colab、いなければローカル |
-| `colab-glimmer` | Colab だけ（動いていなければ HTTP 404） |
+| `colab-glimmer` | Colab だけ（止まっていれば起動し、動き出してから答える） |
 | `local-qwen4` | ローカルだけ |
 
-Colab は次の手順で起動します。
-
-1. `colab-glimmer notebook` が表示する [glimmer-1.5-colab.ipynb](../../props/agents/llm-fallback-router/glimmer-1.5-colab.ipynb) を Google Colab にアップロードし、L4（24 GB）または A100（40/80 GB）ランタイムで「すべて実行」（セル 1〜2、プリビルド CUDA 版 `llama.cpp` `b13602` を使用・Google Drive 不要）を実行します。
-2. セル 2 末尾に出るコマンドを端末で実行します（T3 Code の再起動は不要です）。
+Colab の起動にブラウザは要りません。`colab-glimmer` を選んで話しかけるか、端末で起動します。
 
 ```sh
-colab-glimmer set 'https://xxxx.trycloudflare.com' 'sk-glimmer-...'
+colab-glimmer start            # 数分かかる
 colab-glimmer status
+colab-glimmer stop             # すぐに止める
+colab-glimmer stop --if-idle   # ほかの要求が推論中なら止めない
 ```
 
-3. 使い終わったら `colab-glimmer stop` を実行すると、Colab 側の制御プロキシが `google.colab.runtime.unassign()` でランタイムを解放し、ローカル設定も自動でクリアします。
-   - `colab-glimmer stop --if-idle` は、他のリクエストが推論中でないときだけ停止します（処理中なら `HTTP 409` を受けてスキップするため、並列スレッドを巻き込みません）。
-   - 切り忘れた場合でも、ノートブックの制御プロキシが既定 **20 分** 無通信（`IDLE_TIMEOUT_MIN` で変更可）で自動的に `runtime.unassign()` を呼び、CU 消費を止めます。
-   - Colab が停止・応答不能になると、`llm-fallback-router` は 30 秒クールダウン付きで自動的にローカル Qwen4（`127.0.0.1:8080`）へ切り替わります。
+- 起動中は CU を使います。最後の要求から 20 分たつと、Colab 側で自分から止まります。PC が落ちても止まります。
+- `glimmer-or-qwen4` は、CU を使わないように、Colab を起動しません。
+- L4、A100 の順に借ります。どちらも借りられないときは、`colab-glimmer` は HTTP 404 で断ります。2026 年 11 月の終わりから、Google は公式 CLI からの L4 と A100 の要求の多くを 503 で断っています（[google-colab-cli#282](https://github.com/googlecolab/google-colab-cli/issues/282)）。時間をおいて試すか、`local-qwen4` を使います。
+- 起動の経過は `journalctl --user -u colab-glimmer` に出ます。
+- 会社のデータや機密情報を含む作業には使いません。
+
+Colab へのログインは、使うマシンごとに 1 回だけ要ります。
+
+```sh
+colab-glimmer login   # ログイン済みなら CU の残りを表示する
+```
 
 ### 長いツールの往復を縮める
 
@@ -149,7 +155,7 @@ model:
 [t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。
 
 - `polystrata`（`http://127.0.0.1:8080/v1`）: `qwen4-35b-a3b-gsq-rco-iq3_xxs`（ローカル PolyStrata 直接）
-- `local-router`（`http://127.0.0.1:8082/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）と `colab-glimmer`（Colab だけ）
+- `local-router`（`http://127.0.0.1:8082/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）と `colab-glimmer`（Colab だけ。止まっていれば起動する）
 
 [T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）で作業者ロールに `local-router` のモデルを割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。Pi を有効にする手順は [Pi でローカルモデルを使う](t3code.md#pi-でローカルモデルを使う) にあります。OpenCode の定義は、Pi への移行が終わるまで残しています。プロバイダ定義を変えた後は `systemctl --user restart t3code` で T3 Code に再読み込みさせます。
 
@@ -165,11 +171,17 @@ model:
 
 ### フォールバックをルーター層で吸収する
 
-`pstack-t3` の `roles.json` の `backups` は usage limit エラー時かつ別プロバイダ間でのみ動作するため、Colab ランタイム切断や同一 OpenCode プロバイダ内での切替には使えません。ローカルの `llm-fallback-router`（`127.0.0.1:8082`）で Colab → ローカル Qwen4 の優先順位と動的 URL 切替を吸収することで、T3 Code を再起動せずに安全に切り替えられます。
+`pstack-t3` の `roles.json` の `backups` は usage limit エラー時かつ別プロバイダ間でのみ動作するため、Colab ランタイム切断や同一 OpenCode プロバイダ内での切替には使えません。ローカルの `llm-fallback-router`（`127.0.0.1:8082`）で Colab → ローカル Qwen4 の優先順位を吸収することで、T3 Code を再起動せずに安全に切り替えられます。
+
+### Colab のセッションを systemd のサービスにする
+
+`colab-glimmer.service` は、公式の [Colab CLI](https://github.com/googlecolab/google-colab-cli) で GPU を借り、`glimmer-colab.py` を実行し、`colab ssh` で Colab のポートを `127.0.0.1:8083` へ転送します。サービスが動いている間だけ Colab があり、サービスが終わると GPU を返すので、URL や鍵を手で写すことも、推論サーバーをインターネットに出すこともありません。ルーターは、名指しされたときに `systemctl --user start` で準備完了まで待ちます。
+
+ブラウザなら L4 を借りられることが多いのですが、CLI にブラウザを名乗らせて借りることはしません。アカウントを止められるおそれがあるためです。
 
 ### コンテキストを 65,536 に揃える
 
-Colab の L4 では、Glimmer を `--ctx-size 65536` で動かします。A100 では 131,072 を 2 並列で分けるので、1 リクエストの上限は同じ 65,536 です。クライアントにこれより大きい値を知らせると、クライアントは圧縮が要らないと判断して長すぎるプロンプトを送り、Colab は HTTP 400 を返します。400 はフォールバックの対象ではないので、クライアントが同じ要求を繰り返すとループになります。ローカルの PolyStrata は 131,072 まで受けますが、ルーターは要求ごとに送り先を選ぶので、小さい方に揃えます。
+Colab では、L4 の VRAM に収まるように、Glimmer を `--ctx-size 65536` で動かします。クライアントにこれより大きい値を知らせると、クライアントは圧縮が要らないと判断して長すぎるプロンプトを送り、Colab は HTTP 400 を返します。400 はフォールバックの対象ではないので、クライアントが同じ要求を繰り返すとループになります。ローカルの PolyStrata は 131,072 まで受けますが、ルーターは要求ごとに送り先を選ぶので、小さい方に揃えます。
 
 ### ツール出力を到着順に置き換える
 

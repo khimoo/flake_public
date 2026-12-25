@@ -106,6 +106,7 @@
       pkgs.bash
       pkgs.coreutils
       pkgs.curl
+      pkgs.jq
     ];
     env = {
       ROUTER_UNDER_TEST = ../llm-fallback-router/router.py;

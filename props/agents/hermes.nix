@@ -36,7 +36,7 @@ in
       keyless_fallback = true;
     };
     # nixos-desktop のモデル（use_local_llm が llm.home.arpa を引けるようにする）。どれを使うかは利用者が選ぶ。
-    # local-router の 2 つは、利用者が Colab を起動している間だけ CU を使う。
+    # colab-glimmer は、止まっている Colab を起動して CU を使う。
     providers = {
       local-qwen4 = llm_provider "Qwen4 35B (local)" "" [ local_llm.model ];
       local-router = llm_provider "Glimmer (Colab) / Qwen4" local_llm.router.path [
