@@ -1,0 +1,22 @@
+--- a/internal/input/input.go
++++ b/internal/input/input.go
+@@ -126,7 +126,7 @@
+ 	case ' ':
+ 		name = "Space"
+ 	}
+-	return "<" + modPrefix(m, m&ModShift != 0 && !isLetter(ch)) + name + ">"
++	return "<" + modPrefix(m, m&ModShift != 0) + name + ">"
+ }
+ 
+ func isLetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
+--- a/internal/input/input_test.go
++++ b/internal/input/input_test.go
+@@ -35,7 +35,7 @@
+ 		{'a', 0, ""},
+ 		{'a', ModShift, ""},
+ 		{'a', ModCtrl, "<C-a>"},
+-		{'a', ModCtrl | ModShift, "<C-a>"},
++		{'a', ModCtrl | ModShift, "<C-S-a>"},
+ 		{'x', ModAlt, "<M-x>"},
+ 		{'<', ModCtrl, "<C-lt>"},
+ 		{'\\', ModCtrl, "<C-Bslash>"},

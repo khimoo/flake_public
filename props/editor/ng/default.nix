@@ -1,73 +1,65 @@
 {
   lib,
-  stdenv,
-  fetchurl,
-  patchelf,
+  buildGoModule,
+  fetchFromGitHub,
+  pkg-config,
   makeWrapper,
+  sdl3,
   freetype,
   fontconfig,
-  libX11,
-  libXext,
-  libXrandr,
-  libXcursor,
-  libXfixes,
-  libXi,
-  libXScrnSaver,
-  libXtst,
-  libxkbcommon,
-  wayland,
-  libdecor,
-  libGL,
-  dbus,
-  udev,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+buildGoModule (finalAttrs: {
   pname = "ng";
   version = "0.12.0";
 
-  # 上流の SDL3 静的リンク済みリリース。Git 取得やビルドを評価時に行わない。
-  src = fetchurl {
-    url = "https://github.com/Shougo/ng/releases/download/v${finalAttrs.version}/ng-v${finalAttrs.version}-linux-amd64.tar.gz";
-    sha256 = "dc4f9ab62266a59ef6e2642be33e1571997b8ec08b5abfdbef793b150499407c";
+  src = fetchFromGitHub {
+    owner = "Shougo";
+    repo = "ng";
+    tag = "v${finalAttrs.version}";
+    hash = "sha256-igPZYgQcwaD0Wm9X5Lrq+hPs7Fm/npYWl8HqaoInztw=";
   };
+  vendorHash = null;
 
-  nativeBuildInputs = [ patchelf makeWrapper ];
-  buildInputs = [ freetype fontconfig ];
+  # TODO: 上流の ng が Ctrl・Alt と英字の組み合わせでも Shift を Neovim に渡すようになったら削除する。
+  # 背景: ng は Ctrl+Shift+N を <C-n> として送るので、Neovim で Ctrl+N と区別できない。
+  # 参照: https://github.com/Shougo/ng の internal/input/input.go（ChordKey、v0.18.6 でも同じ）
+  patches = [ ./shift-letter.patch ];
 
-  dontBuild = true;
+  subPackages = [ "cmd/ng" ];
+  ldflags = [ "-X main.version=${finalAttrs.version}" ];
 
-  installPhase = ''
-    runHook preInstall
-    install -Dm755 ng "$out/bin/ng"
-    install -Dm644 assets/ng.desktop "$out/share/applications/ng.desktop"
-    mkdir -p "$out/share/icons"
-    cp -r assets/icons/hicolor "$out/share/icons/"
-    runHook postInstall
+  nativeBuildInputs = [
+    pkg-config
+    makeWrapper
+  ];
+  buildInputs = [
+    sdl3
+    freetype
+    fontconfig
+  ];
+
+  # ほかのテストは Neovim や画面を使うので、パッチを当てたキー変換だけを確かめる。
+  checkPhase = ''
+    runHook preCheck
+    go test ./internal/input
+    runHook postCheck
   '';
 
-  # ELF の直接依存だけをパッチし、SDL3 の .note.dlopen を必須依存として扱わない。
-  # 表示サーバ用ライブラリはラッパーから実行時に渡す。
   # SDL3 は既定で org.freedesktop.ScreenSaver.Inhibit を呼び出して画面消灯とロックを抑止するため、
   # 既定でスクリーンセーバーを許可する（オーバーレイ常駐の draft でも自動消灯を妨げない）。
-  postFixup = ''
-    patchelf \
-      --set-interpreter "$(cat "$NIX_CC/nix-support/dynamic-linker")" \
-      --set-rpath "${lib.makeLibraryPath [ freetype fontconfig ]}" \
-      "$out/bin/ng"
-    wrapProgram "$out/bin/ng" \
-      --set-default SDL_VIDEO_ALLOW_SCREENSAVER 1 \
-      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [
-        libX11 libXext libXrandr libXcursor libXfixes libXi libXScrnSaver libXtst
-        libxkbcommon wayland libdecor libGL dbus udev
-      ]}"
+  postInstall = ''
+    install -Dm644 assets/ng.desktop -t "$out/share/applications"
+    mkdir -p "$out/share/icons"
+    cp -r assets/icons/hicolor "$out/share/icons/"
+    wrapProgram "$out/bin/ng" --set-default SDL_VIDEO_ALLOW_SCREENSAVER 1
   '';
 
   meta = {
     description = "Minimal GUI client for Neovim";
     homepage = "https://github.com/Shougo/ng";
     license = lib.licenses.mit;
-    platforms = [ "x86_64-linux" ];
+    platforms = lib.platforms.linux;
     mainProgram = "ng";
   };
 })

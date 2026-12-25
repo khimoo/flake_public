@@ -22,3 +22,11 @@ map("n", "k", "gk", { noremap = true })
 map("n", "gk", "k", { noremap = true })
 map("n", "j", "gj", { noremap = true })
 map("n", "gj", "j", { noremap = true })
+
+-- kitty の Ctrl+Shift+N と同じく、今の場所でもう 1 つウィンドウを開く。
+-- draft などが設定した SDL_APP_ID を継ぐと、その専用のウィンドウとして扱われるので外す。
+if vim.g.ng then
+    map({ "n", "x", "i", "t" }, "<C-S-n>", function()
+        vim.system({ "env", "-u", "SDL_APP_ID", "ng", "." }, { detach = true, stdout = false, stderr = false })
+    end, { desc = "New ng window here" })
+end
