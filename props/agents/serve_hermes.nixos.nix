@@ -35,6 +35,8 @@ in
       "video_gen"
     ];
     stt.enabled = false;
+    # aiboard の住人（profiles/aiboard-*）も 1 つの Gateway で動かす。無いと、住人ごとに Gateway が立ち上がって残る。
+    gateway.multiplex_profiles = true;
     # nixos-desktop のローカルモデル（use_local_llm が llm.home.arpa を引けるようにする）。
     # 既定のモデルにするかどうかは利用者が hermes model で選ぶ。
     providers.local-qwen4 = {

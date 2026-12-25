@@ -56,6 +56,7 @@ serve_aiboard(m, u) <= {
   ```,
   expose_services(m, u),
   hermes_agent(m, u),
+  pkgs.claude-code in home.home.packages(m, u),
   secrets(m, u),
   tailnet_gate(m)
 }

@@ -16,7 +16,7 @@ service_user(quaderno_archive) = pomu
 service_host(alook) = nixos-desktop
 service_user(alook) = pomu
 
-service_host(aiboard) = nixos-desktop
+service_host(aiboard) = nixos-oci
 service_user(aiboard) = pomu
 
 service_host(hermes) = nixos-oci

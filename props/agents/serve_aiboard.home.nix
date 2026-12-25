@@ -13,16 +13,29 @@ in
   imports = [ ./aiboard/default.nix ];
   aiboard.server.names = [ tailnet_web.names.aiboard ];
   aiboard.server.port = port;
-  local.secrets.serve_aiboard = [
-    {
-      secret = "aiboard_gemini_api_key";
-      path = "${config.home.homeDirectory}/.config/aiboard/gemini-api-key";
-      mode = "600";
-    }
-    {
-      secret = "vertex_provider";
-      path = "${config.home.homeDirectory}/.config/aiboard/vertex-provider.yaml";
-      mode = "600";
-    }
-  ];
+  local.secrets.serve_aiboard = map
+    (
+      { secret, name }:
+      {
+        inherit secret;
+        # nixos-oci に自宅の秘密（secrets.yaml）を読ませないよう、ファイルを分ける（.sops.yaml）。
+        file = "secrets/aiboard.yaml";
+        path = "${config.home.homeDirectory}/.config/aiboard/${name}";
+      }
+    )
+    [
+      {
+        secret = "gemini_api_key";
+        name = "gemini-api-key";
+      }
+      {
+        secret = "vertex_provider";
+        name = "vertex-provider.yaml";
+      }
+      # Vertex AI だけを使えるサービスアカウントの鍵。vertex_provider の key_cmd が読む。
+      {
+        secret = "vertex_service_account";
+        name = "vertex-service-account.json";
+      }
+    ];
 }
