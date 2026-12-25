@@ -1,11 +1,25 @@
 # 目的: Hermes の Gateway をユーザーサービスとして常駐させ、アプリが接続しなくても会話・cron・Webapp が動くようにする
-# （docs/architecture/hermes-architecture.md）。設定・認証情報・記憶は ~/.hermes に置き、Nix から書き換えない。
+# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes が書き換えるので、Nix からは書かない。
+# 宣言する値は /etc/hermes/config.yaml（serve_hermes.nixos.nix）と、下の秘密から Gateway の環境変数で渡す。
 {
   config,
   pkgs,
   ...
 }:
 let
+  secret_dir = "${config.xdg.configHome}/hermes-agent";
+  google_api_key = "${secret_dir}/google-api-key";
+  webapp_env = "${secret_dir}/webapp.env";
+  # /etc/hermes/.env（managed scope）に置くと、aiboard の住人とその端末ツールにも渡る。
+  # Gateway の環境変数は default のプロファイルだけが使う。
+  gateway = pkgs.writeShellApplication {
+    name = "hermes-gateway";
+    text = ''
+      GOOGLE_API_KEY=$(<${google_api_key})
+      export GOOGLE_API_KEY
+      exec ${pkgs.hermes-agent}/bin/hermes gateway run --external-supervisor
+    '';
+  };
   failure_notify = import ../system/failure_notify.nix { };
   backup_dir = "${config.xdg.stateHome}/hermes-backup";
   backup = pkgs.writeShellApplication {
@@ -28,6 +42,20 @@ let
   };
 in
 {
+  local.secrets.serve_hermes = [
+    {
+      secret = "gemini_api_key";
+      file = "secrets/hermes.yaml";
+      path = google_api_key;
+    }
+    # Webapp のアドレス（tailnet の名前を含む）と、ログインのユーザー名・パスワードのハッシュ・セッションの鍵。
+    {
+      secret = "webapp_env";
+      file = "secrets/hermes.yaml";
+      path = webapp_env;
+    }
+  ];
+
   # Hermes Desktop は ssh で接続するとき、更新中かの確認とプロセスの管理を接続先の python3 で行う。
   # 無いと「Could not prove that the remote Hermes install is clear for SSH startup.」を出し、接続を繰り返す。
   home.packages = [ pkgs.python3 ];
@@ -43,7 +71,8 @@ in
       StartLimitIntervalSec = 0;
     };
     Service = {
-      ExecStart = "${pkgs.hermes-agent}/bin/hermes gateway run --external-supervisor";
+      ExecStart = "${gateway}/bin/hermes-gateway";
+      EnvironmentFile = webapp_env;
       # 印がないと、Hermes は systemd の停止を異常な終了とみなして 1 で終わり、更新のたびに失敗として通知される。
       ExecStop = "-${pkgs.hermes-agent.hermesVenv}/bin/python -m gateway.systemd_stop_mark";
       WorkingDirectory = config.home.homeDirectory;

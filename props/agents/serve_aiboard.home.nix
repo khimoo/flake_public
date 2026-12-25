@@ -19,7 +19,7 @@ in
       {
         inherit secret;
         # nixos-oci に自宅の秘密（secrets.yaml）を読ませないよう、ファイルを分ける（.sops.yaml）。
-        file = "secrets/aiboard.yaml";
+        file = "secrets/hermes.yaml";
         path = "${config.home.homeDirectory}/.config/aiboard/${name}";
       }
     )

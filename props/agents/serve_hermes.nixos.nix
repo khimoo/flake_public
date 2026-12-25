@@ -52,11 +52,12 @@ in
       models.${local_llm.model}.context_length = 65536;
     };
     # 待ち受けは loopback に限り、tailnet からは下の Tailscale Serve を通す。public_url は tailnet の名前を含むので、
-    # 認証の設定と一緒に利用者が入れる。入れるまで Webapp は ts.net の Host を拒む。
+    # 認証の設定と一緒に秘密から Gateway の環境変数で渡す（serve_hermes.home.nix）。渡らなければ Webapp は起動しない。
     webapp = {
       enabled = true;
       host = "127.0.0.1";
       port = webapp_port;
+      public_url = "\${HERMES_WEBAPP_PUBLIC_URL}";
     };
   };
 

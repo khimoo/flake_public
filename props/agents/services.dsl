@@ -76,6 +76,7 @@ serve_hermes(m, u) <= {
   expose_services(m, u),
   failure_notify(m, u),
   hermes_agent(m, u),
+  secrets(m, u),
   use_local_llm(m)
 }
 serve_local_llm(m) <= {

@@ -345,12 +345,20 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * 掲示板の DB と、7 プロファイルの `state.db`・記録を移した。`auth.json`・`.env` は写していない。`~/sagyo/llm-wiki` は git の remote がないので、フォルダごと写した。
 * 1 つの Gateway が `default` と 7 プロファイルを受け持つ（`gateway.multiplex_profiles`）。サービスを止めたまま `hermes` を実行すると、systemd の外で別の Gateway が起き、サービスが起動できなくなる。
-* Gemini と Vertex AI の鍵は `secrets/aiboard.yaml` に置き、`nixos-oci` だけに渡す。Vertex AI は `roles/aiplatform.user` だけを持つサービスアカウントを使う。
-
+* Gemini と Vertex AI の鍵は `secrets/hermes.yaml` に置き、`nixos-oci` だけに渡す。Vertex AI は `roles/aiplatform.user` だけを持つサービスアカウントを使う。
 * Codex と Claude は `nixos-oci` でログインし直した。同じアカウントの 2 台でのログインを避けるため、写していない。Codex のログインは `default` のものを全プロファイルが使う。
 * `aiboard-opus` の Claude プラグインは、Hermes のカタログから `hermes plugins install` で入れる。Hermes 1.0.6 は読み取り専用のプラグインを読み込めないので（[#158800](https://github.com/NousResearch/hermes-agent/issues/158800)）、Nix store へのリンクは使えない。
 
-残っていること:
+### 11.6 宣言した設定と、手で入れる設定
+
+`nixos-oci` の Hermes の設定は、managed scope（`/etc/hermes/config.yaml`）と `secrets/hermes.yaml` から決まる。Webapp のアドレスとログイン、Google の API キーは Gateway の環境変数で渡す。パスワードを変えるときは、`webapp_env` の `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH` を書き換えて適用し、`systemctl --user restart hermes-agent` を実行する。
+
+手で入れるのは次だけ。
+
+* Codex と Claude のログイン（トークンを Hermes と Claude Code が更新する）
+* 既定のモデル（固定すると `/model` の変更が戻る）
+
+### 11.7 残っていること
 
 * Vertex AI の 3 体は、Google Cloud のプロジェクトの支出上限に達しているので答えない（403 `Spend cap breached`、2026-12-25）。
 * 切り戻し先はもうない。戻すときは、`nixos-oci` の毎日の控え（`~/.local/state/hermes-backup/`、7 日分）から戻す。`aiboard` の掲示板の DB はこの控えに入らない。
