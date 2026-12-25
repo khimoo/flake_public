@@ -381,7 +381,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 | `local-router` | `colab-glimmer` | Colab だけ。止まっていれば起動し、動き出してから答える。GPU を借りられなければ 404 で断る |
 
 * 6 章では、常駐の Hermes が CU を使うのを避けるためルーターを出さなかった。Colab は人間が `colab-glimmer` を選ぶか `colab-glimmer start` を実行したときだけ動くので、方針に反しない。既定のモデルと見張りは `local-qwen4` のままにする。
-* ブラウザは使わない。[公式の CLI で起動し、SSH でつなぐ](../howtouse/local-llm.md#colab-のセッションを-systemd-のサービスにする)。Google が CLI からの L4 と A100 の要求の多くを断っているので、起動できないことがある（2026-12-25）。
+* ブラウザは使わない。[公式の CLI で起動し、SSH でつなぐ](../howtouse/local-llm.md#colab-のセッションを-systemd-のサービスにする)。Google が CLI からの L4 と A100 の要求の多くを断っているので、起動できないことがある（2026-12-25）。それまでは `glimmer-or-qwen4` がローカルの Qwen4 で答え、どうしても要るときはブラウザで借りた GPU を `colab-glimmer attach` で引き渡す。
 
 ### 12.2 見張り（`hermes_watch`）
 

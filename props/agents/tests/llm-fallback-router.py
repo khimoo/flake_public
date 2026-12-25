@@ -397,6 +397,8 @@ class ColabGlimmerCliTest(unittest.TestCase):
             ["bash", "-euo", "pipefail", os.environ["COLAB_GLIMMER_UNDER_TEST"], *args],
             env={
                 "PATH": f"{self.dir}:{os.environ['PATH']}",
+                "HOME": str(self.dir),
+                "XDG_RUNTIME_DIR": str(self.dir),
                 "RUNTIME_DIRECTORY": str(self.dir),
                 "COLAB_GLIMMER_PORT": self.port,
                 "COLAB_GLIMMER_SCRIPT": "glimmer.py",
@@ -427,12 +429,43 @@ class ColabGlimmerCliTest(unittest.TestCase):
         self.assertIn("systemd-notify --status=[1s] loading", calls)
         self.assertEqual(calls.count("systemd-notify --ready --status=serving"), 1)
 
+    def test_attach_uses_the_only_browser_runtime(self):
+        def runtimes(*lines):
+            listing = "\n".join(lines)
+            self.fake("colab", f"if [[ $1 == sessions ]]; then echo '{listing}'; elif [[ $1 == exec ]]; then echo READY; fi")
+
+        browser = "[?] gpu-l4-browser | Hardware: L4 | Shape: Standard | Variant: GPU"
+        other = "[training] gpu-l4-own | Hardware: L4 | Shape: Standard | Variant: GPU"
+        for listing in ((other,), (browser, browser.replace("browser", "second"))):
+            runtimes(*listing)
+            result, calls = self.run_cli("attach")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("systemctl --user start colab-glimmer.service", calls)
+
+        runtimes(browser, other)
+        result, calls = self.run_cli("attach")
+        self.assertEqual((result.returncode, calls[-1]), (0, "systemctl --user start colab-glimmer.service"))
+
+        sessions = self.dir / ".config/colab-cli/sessions.json"
+        sessions.parent.mkdir(parents=True)
+        sessions.write_text('{"training": {}}')
+        self.fake("ssh", "sleep 0.2")
+        result, calls = self.run_cli("serve")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(call.startswith("colab new") for call in calls))
+        stored = json.loads(sessions.read_text())
+        self.assertEqual((stored["glimmer"]["endpoint"], stored["training"]), ("gpu-l4-browser", {}))
+
+        # The next start asks for a runtime of its own.
+        _, calls = self.run_cli("serve")
+        self.assertIn("colab new -s glimmer --gpu L4", calls)
+
     def test_the_service_fails_when_no_gpu_is_available(self):
         self.fake("colab", "exit 1")
         result, calls = self.run_cli("serve")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("systemd-notify --ready --status=serving", calls)
-        self.assertEqual(calls[-1], "colab new -s glimmer --gpu A100")
+        self.assertEqual(calls[-1], "colab new -s glimmer --gpu L4")
 
     def test_the_service_fails_when_the_model_does_not_load(self):
         self.fake("colab", 'if [[ "$1" == exec ]]; then echo "no memory"; exit 1; fi')

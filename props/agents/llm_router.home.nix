@@ -8,6 +8,7 @@ let
       (pkgs.callPackage ./llm-fallback-router/colab-cli.nix { })
       pkgs.coreutils
       pkgs.curl
+      pkgs.gnused
       pkgs.jq
       pkgs.openssh
       pkgs.systemd

@@ -304,7 +304,7 @@ def make_handler(state: RouterState):
             if requested == COLAB:
                 if not state.start_colab():
                     log(f"POST {self.path} -> {COLAB} did not start")
-                    message = f"{COLAB} could not start, usually because Google has no free GPU: try later, or use another model"
+                    message = f"{COLAB} could not start, usually because Google refused a GPU: use another model, or see `colab-glimmer attach`"
                     # A client retries a 503, and each retry would try to get a GPU again.
                     self._send_json(404, {"error": {"message": message, "code": "model_not_found"}})
                     return

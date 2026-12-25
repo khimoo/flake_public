@@ -66,9 +66,18 @@ colab-glimmer stop --if-idle   # ほかの要求が推論中なら止めない
 
 - 起動中は CU を使います。最後の要求から 20 分たつと、Colab 側で自分から止まります。PC が落ちても止まります。
 - `glimmer-or-qwen4` は、CU を使わないように、Colab を起動しません。
-- L4、A100 の順に借ります。どちらも借りられないときは、`colab-glimmer` は HTTP 404 で断ります。2026 年 11 月の終わりから、Google は公式 CLI からの L4 と A100 の要求の多くを 503 で断っています（[google-colab-cli#282](https://github.com/googlecolab/google-colab-cli/issues/282)）。時間をおいて試すか、`local-qwen4` を使います。
+- L4 を借りられないときは、`colab-glimmer` は HTTP 404 で断ります。`glimmer-or-qwen4` を選んでおけば、ローカルの Qwen4 が答えます。
 - 起動の経過は `journalctl --user -u colab-glimmer` に出ます。
 - 会社のデータや機密情報を含む作業には使いません。
+
+### L4 を借りられないとき
+
+2026 年 11 月の終わりから、Google は公式 CLI からの L4 の要求の多くを 503 で断っています（[google-colab-cli#282](https://github.com/googlecolab/google-colab-cli/issues/282)）。どうしても Glimmer を使うときは、ブラウザで借りた GPU を引き渡します。
+
+1. [Colab](https://colab.research.google.com/) で新しいノートブックを開き、ランタイムのタイプを L4 か A100 にして「接続」を押します。セルは実行しません。
+2. 端末で `colab-glimmer attach` を実行します。
+
+引き渡したランタイムは、Glimmer と一緒に止まります。ほかの作業に使っているランタイムは引き渡さないでください。
 
 Colab へのログインは、使うマシンごとに 1 回だけ要ります。
 

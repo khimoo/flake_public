@@ -1,4 +1,4 @@
-"""Serve Muse Glimmer 1.5 on a Colab GPU with 24 GB or more. colab-glimmer.service sends this file to the runtime with `colab exec`.
+"""Serve Muse Glimmer 1.5 on a Colab L4 or A100. colab-glimmer.service sends this file to the runtime with `colab exec`.
 
 Listens on 127.0.0.1 of the runtime only; the service reaches it through `colab ssh`. Prints READY once
 requests are accepted, and releases the runtime after IDLE_MINUTES without one, so that it stops using
