@@ -2,7 +2,7 @@
 
 実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [polystrata](../../props/agents/polystrata/default.nix) / [llm-fallback-router](../../props/agents/llm-fallback-router/router.py)
 
-[PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.16` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** を常駐させ、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。
+[PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.18` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** を常駐させ、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。
 
 あわせて [t3code](../../props/agents/t3code.home.nix) がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が未設定・停止・枠切れのときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
 
@@ -97,6 +97,8 @@ colab-glimmer status
 curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/unload
 ```
 
+モデルを降ろしても、読み終えた会話の状態は `/var/lib/polystrata/conversations`（上限 8 GiB、`polystrata` ユーザーだけが読める）に残ります。続きの要求は、増えた分だけを読みます。GPU が空いていれば、約 10,000 トークンの会話の続きは、モデルの読み込みを含めて約 10 秒で返ります（2026-12-25、RX 6600）。翻訳や計算が GPU を使っている間は、その終わりを待ちます。
+
 2B のモデルは、手で `~/.local/share/plamo/` に置きます。
 
 ```sh
@@ -126,7 +128,7 @@ model:
 
 カーネルのログに `amdgpu` の `page fault` と `Faulty UTCL2 client ID: SDMA0` が出てエンジンが落ちる不具合が、RX 6600 で起きます（2026-12-22 から）。[local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) の `HSA_ENABLE_SDMA=0` で避けています。2026-12-25 の約 13,400 トークンのプロンプトの試験では、設定なしは `v0.2.20-poly.16`・`poly.17` とも 1 回目で落ち、設定ありの `poly.16` は 4 回続けて成功しました（1 回 81〜87 秒）。
 
-`poly.17` の HIP 版には上げません。すべての要求が `dependency created on uncaptured work in another stream` で失敗します（[#1066](https://github.com/simplexai-labs/PolyStrata/issues/1066)。`--no-graphs` で避けられますが、上の不具合は残ります）。
+`poly.17` の HIP 版は使いません。すべての要求が失敗します（[#1066](https://github.com/simplexai-labs/PolyStrata/issues/1066)、`poly.18` で修正）。`poly.16` では会話の状態をディスクに残しません。使用中の会話が保存されず（#705）、古い状態を戻すことがあります（#901）。
 
 ## ほかのホストから使う
 

@@ -2,7 +2,7 @@
 
 * **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
 
-* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行い、Codex と Claude のログインが残っている（[11.5](#115-stage-2aiboard-の移行)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
 
 * **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
 
@@ -255,7 +255,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 ### 10.6 過渡期の OAuth 所有権の決定
 
-ユーザーの不在中に、次の安全側の案を選んだ（変更可）。
+ユーザーの不在中に、次の安全側の案を選んだ。2026-12-25 の Stage 2 で過渡期は終わり、所有ホストは [4.2](#42-プロバイダ別-oauth--認証所有権最終集約と移行過渡期) の最終状態になった。以下は当時の記録。
 
 * `openai-codex` と `claude-subscription-*` は、Stage 2（`aiboard` 移行）が終わるまで `nixos-desktop` だけでログインを保つ。`aiboard-*` が Stage 2 まで `nixos-desktop` に残り、同じアカウントで OCI にもログインすると旧ログインを失効させ得るため。
 * したがって OCI の試験環境と Stage 1 の `default` は、Codex・Claude サブスク以外（Gemini の API Key、`nixos-desktop` のローカルモデル）で動かす。Codex を `default` で使い続けたい場合は、Stage 1 と Stage 2 を同時に行う。
@@ -338,3 +338,17 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * その代わり、`nixos-oci` を失うと `nixos-desktop` の `pomu` も失う。鍵を Hermes 専用に分けたのは、ほかの接続に触れずに止められるようにするためで、できることを狭めるものではない。
 * 本来の対策は `nixos-desktop` 側にある。`pomu` から読める鍵とログイン（SSH、SOPS の age 鍵、`gh`・`gcloud`・Codex・Claude、ブラウザ）をエージェントから離すことで、計画は未作成。
 * 自律監視（[5 章](#5-24時間自律ループos-隔離と-systemd-timer-fail-closedp0)）にはこの鍵を渡さない。別の OS ユーザーで動かす方針は変えない。
+
+### 11.5 Stage 2（`aiboard` の移行）
+
+2026-12-25 に行った。`service_host(aiboard)` を `nixos-oci` に替え、掲示板と `aiboard-*` 7 プロファイルを移した。使い方は [aiboard](../howtouse/aiboard.md) にある。
+
+* 掲示板の DB と、7 プロファイルの `state.db`・記録を移した。`auth.json`・`.env` は写していない。`~/sagyo/llm-wiki` は git の remote がないので、フォルダごと写した。
+* 1 つの Gateway が `default` と 7 プロファイルを受け持つ（`gateway.multiplex_profiles`）。サービスを止めたまま `hermes` を実行すると、systemd の外で別の Gateway が起き、サービスが起動できなくなる。
+* Gemini と Vertex AI の鍵は `secrets/aiboard.yaml` に置き、`nixos-oci` だけに渡す。Vertex AI は `roles/aiplatform.user` だけを持つサービスアカウントを使う。
+
+残っていること:
+
+* Codex と Claude のログインを `nixos-oci` で行う。同じアカウントの 2 台でのログインを避けるため、写さない。
+* Vertex AI の 3 体は、Google Cloud のプロジェクトの支出上限に達しているので答えない（403 `Spend cap breached`、2026-12-25）。
+* `nixos-desktop` に残る旧データ（`~/.hermes`、`aiboard` のデータ、`llm-wiki` の写し）は切り戻し先で、テスト期間の後に片付ける。
