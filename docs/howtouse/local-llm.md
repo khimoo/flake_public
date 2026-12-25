@@ -52,7 +52,7 @@ nixos-desktop（RX 6600 8 GB、Threadripper 1950X、RAM 47 GiB）での実測目
 | モデル | 送り先 |
 |---|---|
 | `glimmer-or-qwen4` | Colab が動いていれば Colab、いなければローカル |
-| `colab-glimmer` | Colab だけ（動いていなければ HTTP 503） |
+| `colab-glimmer` | Colab だけ（動いていなければ HTTP 404） |
 | `local-qwen4` | ローカルだけ |
 
 Colab は次の手順で起動します。

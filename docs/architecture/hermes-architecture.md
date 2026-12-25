@@ -378,7 +378,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 |---|---|---|
 | `local-qwen4` | `qwen4-35b-a3b-gsq-rco-iq3_xxs` | ローカルだけ（ルーターを通らない） |
 | `local-router` | `glimmer-or-qwen4` | Colab が動いていれば Colab、いなければローカル |
-| `local-router` | `colab-glimmer` | Colab だけ。動いていなければ 503 で断る |
+| `local-router` | `colab-glimmer` | Colab だけ。動いていなければすぐに 404 で断る |
 
 * 6 章では、常駐の Hermes が CU を使うのを避けるためルーターを出さなかった。Colab は人間が起動したときだけ動くので、選ぶのも起動するのも人間であれば方針に反しない。既定のモデルと見張りは `local-qwen4` のままにする。
 

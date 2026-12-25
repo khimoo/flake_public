@@ -338,7 +338,8 @@ def make_handler(state: RouterState):
             if not candidates:
                 log(f"POST {self.path} -> {COLAB} is not configured")
                 message = f"{COLAB} is not running: start the Colab notebook and run `colab-glimmer set`, or choose another model"
-                self._send_json(503, {"error": {"message": message}})
+                # A client retries a 503, but only the user can start Colab.
+                self._send_json(404, {"error": {"message": message, "code": "model_not_found"}})
                 return
 
             for idx, (label, base_url, api_key, target_model) in enumerate(candidates):

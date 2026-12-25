@@ -284,7 +284,7 @@ class RouterLimitsTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.post({"model": "colab-glimmer", "messages": []})
         with caught.exception as e:
-            self.assertEqual(e.code, 503)
+            self.assertEqual(e.code, 404)
             self.assertIn("not running", json.loads(e.read())["error"]["message"])
         self.assertEqual(self.seen, [])
 

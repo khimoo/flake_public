@@ -30,9 +30,10 @@ let
   # 正常に終わり、はっきり「要る」と答えたときだけ、エージェントを起動する。
   needed = pkgs.writeShellScript "hermes-watch-needed" ''
     ${lib.getExe pkgs.curl} --silent --fail --max-time 10 --output /dev/null ${provider.api}/models || exit 1
-    ${lib.getExe pkgs.python3} ${./gemini-decide.py} yesno --check-threshold 0.5 --stdin \
-      'Would searching the web for the cause of these server problems help the administrator fix them?' \
-      < "$CREDENTIALS_DIRECTORY/facts" >&2 || exit 1
+    ${lib.getExe pkgs.python3} ${./gemini-decide.py} yesno --check-threshold 0.5 \
+      --text "$(cat "$CREDENTIALS_DIRECTORY/facts")" \
+      'Is at least one of these a software failure whose possible causes are worth looking up?' \
+      >&2 || exit 1
   '';
   investigate = pkgs.writeShellScript "hermes-watch-investigate" ''
     exec ${lib.getExe' pkgs.coreutils "timeout"} 900 ${lib.getExe pkgs.hermes-agent} chat -Q --oneshot -t web --max-turns 12 -q \
@@ -86,6 +87,7 @@ in
       ExecStart = "-${investigate}";
       # このファイルは systemd が開いて渡すので、調査する側からは置き場所が見えない。
       StandardOutput = "truncate:${state}/report";
+      StandardError = "journal";
       LoadCredential = [
         "facts:${state}/facts"
         "google-api-key:${home.xdg.configHome}/${hermes.google_api_key}"
