@@ -48,8 +48,9 @@ in
     # ~/.hermes/skills は agents-private/hermes-skills へのリンク（agent_links.nix）なので、
     # home.file ではその中に置けない（$HOME の外として拒否される）。activation で store へのリンクを置き、
     # agents-private 側は hermes-skills/.gitignore で /aiboard/ を除外する。
-    # 鍵を読むので、秘密を書き出す secrets の後に動かす。
-    home.activation.aiboardProfiles = lib.hm.dag.entryAfter [ "linkGeneration" "secrets" ] ''
+    # 鍵を読むので、秘密を書き出す secrets の後に動かす。SOUL.md のリンクより先に動かすのは、初めてのホストで
+    # リンクがプロファイルのディレクトリを先に作ると、hermes profile create が既存とみなして拒むため。
+    home.activation.aiboardProfiles = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" "secrets" ] ''
       run ${python}/bin/python3 ${./sync-profiles.py} ${syncSpec}
       if [ -d ${lib.escapeShellArg "${home}/.hermes/skills"} ]; then
         run mkdir -p ${lib.escapeShellArg "${home}/.hermes/skills/aiboard"}
