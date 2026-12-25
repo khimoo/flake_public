@@ -10,6 +10,16 @@ kitty で対象プロジェクトに移動して `ng .` を実行する。GUI �
 
 別プロジェクトのバッファは同じ Neovim に残る。異なるプロジェクトの LSP や作業環境を同時に利用する場合は、それぞれのディレクトリから `ng .` を起動する。
 
+## ファイルを並べる
+
+`Ctrl+Shift+N` を押すと、今のディレクトリで ng がもう 1 つ開く。`<leader>ff` でファイルを選び、ウィンドウの間は [Niri](../niri.md) の `Super+h` / `Super+l` で移動する。
+
+ウィンドウごとに別の Neovim が動くので、未保存の変更は共有しない。差分を色分けして見るときや、未保存の 1 つのファイルの 2 か所を見るときは、Neovim の分割（`Ctrl+w v`）を使う。
+
+`ng-remote` のウィンドウから開いた ng には、リモート側の変更の自動更新が付かない。必要なときは `ng-remote` をもう一度実行する。
+
+設計: [ウィンドウとキーの役割分担](../../architecture/window-model.md)
+
 ## 入力とコピペ
 
 ng では fcitx5 の IME（Meltype、[japanese_input.home.nix](../../../props/desktop/input/japanese_input.home.nix)）を使い、skkeleton のキーマップは読み込まない。kitty 上の Neovim は従来どおり Ctrl+J で skkeleton を使う。

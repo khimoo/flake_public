@@ -112,7 +112,7 @@ check は、[恒久テストを残す条件](#恒久テストを残す条件) �
 | ファイル | 確かめること |
 |---|---|
 | [tests/invariants.nix](../../tests/invariants.nix) | 利用目的の選び方によらない要件。ユーザーの分離と、会社 PC・クラウドの VM・画面共有へ私的なデータを出さないこと（`privacy`）、起動とファイルの安全（`boot-safety`、`home-safety`）、2つの生成ファイルの一致（`config-consistency`）。 |
-| [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）、overlay のパッチ（`smart-splits-kitty`）。 |
+| [tests/repository.nix](../../tests/repository.nix) | リポジトリの文書とコマンド（`docs`、`flake-deploy`）、`projects/` の各プロジェクトのテストと、2つのプロジェクトの組み合わせ（`gpu-queue-translation`）。 |
 
 要件の条件は、`holds` に「要件の説明 = 真偽値」の attrset として渡します。偽になった要件の説明が、ビルドの失敗として表示されます。生成を止める構成は `tests/rejections.nix` で確かめます。
 

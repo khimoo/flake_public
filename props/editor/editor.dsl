@@ -6,7 +6,6 @@ daily_editing(m, u) <= {
   nvim_render_markdown(m, u),
   nvim_rust(m, u),
   nvim_skkeleton(m, u),
-  nvim_smart_splits(m, u),
   nvim_telescope(m, u),
   nvim_treesitter(m, u),
   nvim_rustowl(m, u)

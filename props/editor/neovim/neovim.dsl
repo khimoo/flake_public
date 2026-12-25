@@ -54,12 +54,6 @@ nvim_skkeleton(m, u) <= {
   ```,
   neovim(m, u)
 }
-nvim_smart_splits(m, u) <= {
-  home.unsafe(m, u) ```nix
-    import ./nvim_smart_splits.home.nix
-  ```,
-  neovim(m, u)
-}
 nvim_telescope(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./nvim_telescope.home.nix

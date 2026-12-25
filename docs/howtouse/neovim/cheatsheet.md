@@ -22,7 +22,6 @@
 | `<leader>x` | 診断・quickfix (trouble) | [trouble.md](./trouble.md) |
 | `<leader>s` | 囲み操作 (surround) | [editing.md](./editing.md) |
 | `<leader>h` | ファイルマーク (harpoon) | [navigation.md](./navigation.md) |
-| `<leader><leader>` | バッファスワップ (smart-splits) | [smart-splits.md](./smart-splits.md) |
 | `<leader>m` | 1行↔複数行トグル (treesj) | [treesitter.md](./treesitter.md) |
 | `<leader>o` | アウトライン (aerial) | [treesitter.md](./treesitter.md) |
 | `<leader>t` | テスト (neotest) | [neotest.md](./neotest.md) |
@@ -41,8 +40,8 @@ which-key では表示されないキーバインド。カテゴリ別に分類�
 |------|--------|------|------|
 | `j` / `k` | n | 表示行で移動 (標準の `gj`/`gk` と入れ替え) | keymaps.lua |
 | `gj` / `gk` | n | 実際の行で移動 | keymaps.lua |
-| `Ctrl+h/j/k/l` | n | ウィンドウ/ペイン間を移動 | smart-splits |
-| `Alt+h/j/k/l` | n | ウィンドウ/ペインをリサイズ | smart-splits |
+| `<C-w>` + `h/j/k/l` | n | 分割の間を移動 | Vim 標準 |
+| `Ctrl+Shift+N` | n, x, i, t | 今のディレクトリで ng をもう 1 つ開く (ng のみ) | keymaps.lua |
 | `<C-o>` / `<C-i>` | n | ジャンプリストを戻る/進む | Vim 標準 |
 | `{` / `}` | n | 段落移動 | Vim 標準 |
 
@@ -100,7 +99,6 @@ LSP がアタッチされたバッファでのみ有効。→ [lsp.md](./lsp.md)
 
 | キー | モード | 機能 | 出典 |
 |------|--------|------|------|
-| `gt` / `gT` | n | harpoon リスト内の次/前のファイル | harpoon |
 | `<leader>ha` | n | 現在のファイルをリストに追加 | harpoon |
 | `<leader>hh` | n | harpoon メニューを開く | harpoon |
 | `<leader>h1` 〜 `<leader>h5` | n | マークしたファイルに直接移動 | harpoon |
@@ -145,7 +143,7 @@ Vim 標準だが頻出のもの。
 
 | キー | モード | 機能 | 出典 |
 |------|--------|------|------|
-| `<C-j>` | i, c | SKK (日本語入力) ON/OFF | skkeleton |
+| `<C-j>` | i, c | SKK (日本語入力) ON/OFF (ng では使わない) | skkeleton |
 
 ### 補完 (挿入モード)
 

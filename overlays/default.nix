@@ -26,25 +26,6 @@
     });
   })
 
-  # TODO: smart-splits を v3 に移すときに削除する。
-  # 背景: v3 は kitty backend と kitten を本体から backend-kitty に分けたので、今の Neovim と kitty の設定では
-  #       ペインをまたいで移動できない。v2 の最後の nixpkgs の版に固定し、OSC を UI 経由で送るパッチを当てる。
-  # 参照: https://github.com/smart-splits-nvim/smart-splits.nvim の README の v3 への移行手順
-  (final: prev: {
-    vimPlugins = prev.vimPlugins.extend (_: super: {
-      smart-splits-nvim = super.smart-splits-nvim.overrideAttrs (old: {
-        version = "2.1.0-unstable-2026-05-15";
-        src = final.fetchFromGitHub {
-          owner = "smart-splits-nvim";
-          repo = "smart-splits.nvim";
-          rev = "3151100591670148cb0065388117622212208ee3";
-          hash = "sha256-uRMQy89pDA2LwgDKj2mcvrTLCf7LyCIM2EHdq8EBcq4=";
-        };
-        patches = (old.patches or [ ]) ++ [ ./smart-splits-kitty-ui.patch ];
-      });
-    });
-  })
-
   # TODO: tinymist が FUSE / ネットワークファイルシステム上のファイルを PollWatcher で監視するようになったら削除する。
   # 背景: sshfs（FUSE）や 9p / NFS 上では外部ホスト側の書き換えで Linux の inotify が発火しないため、
   #       RecommendedWatcher のままだとエディタで開いていない #include 先の .typ や図の変更がプレビューに反映されない。

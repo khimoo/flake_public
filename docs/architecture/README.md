@@ -28,7 +28,8 @@ Flake 設定の設計判断・実装構造のドキュメント。設定変更�
 | [default-apps.md](./default-apps.md) | 既定アプリと URL スキームの関連付けの設計 |
 | [xdg-scheme-workaround.md](./xdg-scheme-workaround.md) | URL スキームの既定を明示登録する理由 |
 | [teams-dispatcher.md](./teams-dispatcher.md) | Teams のマルチアカウント用 URL ディスパッチャの設計 |
-| [kitty.md](./kitty.md) | 端末を kitty にした判断とキー体系の設計 |
+| [window-model.md](./window-model.md) | Niri・kitty・Neovim のウィンドウとキーの役割分担 |
+| [kitty.md](./kitty.md) | 端末の kitty の設計 |
 | [devshells.md](./devshells.md) | コードリーディング用の共通 devShell の設計 |
 | [mimikopi-env.md](./mimikopi-env.md) | 耳コピの ML モデルを動かす環境の設計 |
 | [neovim/plugin-manager.md](./neovim/plugin-manager.md) | Neovim のプラグインを lazy.nvim で管理し、単独では公開しない判断 |

@@ -59,7 +59,7 @@ gcc             問題がなければ再度 gcc で戻し、dd で削除する
 <leader>ff      ファイル名で検索して開く
 <leader>fb      開いているバッファ一覧から選択する
 <leader>fo      最近開いたファイルの履歴から選択する
-gt / gT         harpoon リスト内の次 / 前のファイルへ移動する
+<leader>h1〜h5  harpoon リスト内のファイルへ移動する
 <leader>ha      現在のファイルを harpoon リストに追加する
 <leader>hh      harpoon のメニューを開く
 <leader>fe      Oil でディレクトリを開く（ファイルの作成・名前変更・移動）
@@ -159,12 +159,12 @@ ih              hunk を選択するテキストオブジェクト（dih, yih �
 
 → [skkeleton.md](./skkeleton.md)
 
-## ウィンドウとペインの操作
+## ファイルを並べる
 
 ```
-Ctrl+h/j/k/l               ウィンドウおよび kitty ペイン間を移動する
-Alt+h/j/k/l                ウィンドウやペインのサイズを変更する
-<leader><leader>h/j/k/l    隣接するウィンドウとバッファを入れ替える（Neovim 内限定）
+Ctrl+Shift+N    今のディレクトリで ng をもう 1 つ開く（ng のみ）
+<leader>ff      開いたウィンドウで並べたいファイルを選ぶ
+Super+h / l     ウィンドウの間を移動する（Niri）
 ```
 
-→ [smart-splits.md](./smart-splits.md)
+→ [ng.md](./ng.md#ファイルを並べる)

@@ -51,7 +51,6 @@ LSP サーバーや ripgrep などの外部ツールは Nix 経由で導入さ�
 | 補完 | blink.cmp | [completion.md](./completion.md) |
 | 日本語入力 | skkeleton | [skkeleton.md](./skkeleton.md) |
 | ファイル間移動 | harpoon2 | [navigation.md](./navigation.md) |
-| ウィンドウと kitty ペイン操作 | smart-splits | [smart-splits.md](./smart-splits.md) |
 | 外観・キー候補表示 | lualine, hlchunk, fidget, which-key | [appearance.md](./appearance.md) |
 | Markdown | render-markdown.nvim, autolist.nvim, marksman, mdkite.nvim | [markdown.md](./markdown.md) |
 | Rust | rustaceanvim, rustowl | [lang-rust.md](./lang-rust.md) |

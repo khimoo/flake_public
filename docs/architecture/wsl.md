@@ -61,7 +61,7 @@ checkout の場所は既定の `~/sagyo/flake_public` のまま（[checkout.nix]
 
 ## GUI アプリを WSLg で表示する
 
-会社 PC でも自宅と同じ kitty のキー体系と、Neovim との smart-splits の連携で作業するため、[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `gui` を選ぶ。
+会社 PC でも自宅と同じ kitty と Neovim で作業するため、[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `gui` を選ぶ。
 kitty は Windows 向けの配布物がないので WSL の中で動かし、WSLg で表示する。`wsl.startMenuLaunchers` で `.desktop` ファイルを Windows のスタートメニューに並べる。
 
 2026-10-14 に会社 PC で確かめたこと:
@@ -83,7 +83,6 @@ Home Manager の `fcitx5-daemon` は `graphical-session.target` で起動する�
 
 kitty と端末のフォントだけを入れる機能を新しく作る案も退け、既存の `gui` を使った。
 代償として OBS、Chrome、LibreOffice、Zoom なども入り、ダウンロードと WSL のディスクが数 GB 単位で増える。どれも binary cache から取るので、会社 PC でのビルドは起きない。
-kitty の remote control はローカルのソケット（`unix:${XDG_RUNTIME_DIR}/kitty.sock`）だけを使うので、自宅への接続経路は増えない。
 描画は mesa のソフトウェア描画のままにし、遅いと感じたら `wsl.useWindowsDriver` で Windows の GPU ドライバーを使う。
 
 ## uv が取得する Python を nix-ld で動かす
