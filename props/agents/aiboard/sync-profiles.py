@@ -63,8 +63,10 @@ class Sync:
         self.dotenv(directory, self.desired_env(agent))
         if agent['provider'] == 'gemini':
             self.drop_manual_credentials(name, directory, 'gemini')
-        if agent['provider'] == 'openai-codex' and not self.pool(directory).get('openai-codex'):
-            warn(f'{name}: openai-codex にログインしていません（hermes -p {name} auth add openai-codex）')
+        # Hermes lets a profile without its own login use the one of the default profile.
+        if agent['provider'] == 'openai-codex' and not any(
+                self.pool(owner).get('openai-codex') for owner in (directory, self.root)):
+            warn(f'{name}: openai-codex にログインしていません（hermes auth add openai-codex）')
 
     # --- config.yaml ------------------------------------------------------------------------------------
     def desired_config(self, agent):

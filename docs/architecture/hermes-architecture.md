@@ -2,7 +2,7 @@
 
 * **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
 
-* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行った（[11.5](#115-stage-2aiboard-の移行)）。Phase 2 と Phase 3 も同日に実装した（[12 章](#12-phase-2-と-phase-3-の実装2026-12-25)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行った（[11.5](#115-stage-2aiboard-の移行)）。Phase 2 と Phase 3 も同日に実装した（[12 章](#12-phase-2-と-phase-3-の実装2026-12-25)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
 
 * **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
 
@@ -306,8 +306,6 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 3. `public_url` を入れる前は、ts.net 経由の要求を `400 Invalid Host header` で拒んだ。`webapp.public_url` に MagicDNS 名を入れ、`hermes webapp password --username pomu --password-stdin` でパスワード（ユーザーが非公開の入力欄で入れた値）の scrypt ハッシュを保存した。再起動後、ts.net 経由で `/` は `302`（ログインへ）、`/api/sessions` は `401 no_cookie`、`/api/status` は `auth_required: true` を返した。
 4. 試験用プロバイダは [10.6](#106-過渡期の-oauth-所有権の決定) の `gemini`。`hermes chat -Q` で 1 ターン完了し、`systemctl --user restart hermes-agent` の後に `-r <session>` で同じセッションを再開して前の返答を引用できた。鍵なし Tavily の結果は [10.5](#105-web-検索と本文抽出)。
 
-残りの人間の作業: スマホのブラウザで `https://<nixos-oci の MagicDNS 名>/` を開き、`pomu` とパスワードでログインできることを確かめる（エージェントはパスワードを保持していない）。
-
 ### 11.3 Stage 1（`default` の移行）
 
 2026-12-25 に行った。`nixos-desktop` の旧データと移行時の控えは、Stage 2 の後にユーザーの決定で消した。以下は移行したときの記録。
@@ -332,8 +330,6 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * `nixos-oci` のスキルは、2026-12-25 にユーザーの決定で作り直した。Hermes が自分で書いた 19 個を消し、同梱の 44 個と `llm-wiki` だけから始める。`aiboard-*` が使う `agents-private/hermes-skills` はそのままで、Stage 2 で移すかどうかを決める。
 * 毎日の控え（`hermes-backup.timer`、7 日分）は同じディスクにある。別の場所への控えは未決定。
 * 失敗の通知（`failure_notify`）はデスクトップ通知なので、画面のない `nixos-oci` では届かない（`xsaved_backup` も同じ）。代わりに [12.2](#122-見張りhermes_watch) の見張りがスマホへ知らせる。
-
-切り戻すときは [8 章](#8-移行テスト期間双方向切り戻し手順) の 4 に従い、`nixos-oci` の最新の控えを `nixos-desktop` に戻してから `service_host(hermes)` を戻す。
 
 ### 11.4 手足（`nixos-desktop` と `nixos-spin713` の操作）
 

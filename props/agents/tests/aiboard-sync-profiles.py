@@ -125,6 +125,10 @@ class SyncProfilesTest(unittest.TestCase):
         self.assertNotIn('plugins', opus)
         self.assertIn('aiboard-cx: openai-codex にログインしていません', result.stderr)
 
+    def test_login_of_the_default_profile_is_enough(self):
+        (self.root / 'auth.json').write_text(json.dumps({'credential_pool': {'openai-codex': [{'id': 'c1'}]}}))
+        self.assertNotIn('ログインしていません', self.sync().stderr)
+
     def test_vertex_block_uses_current_gcloud(self):
         self.sync()
         vtx = self.config('aiboard-vtx')
