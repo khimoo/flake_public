@@ -1,15 +1,14 @@
 """Make the aiboard-* Hermes profiles match agents.json.
 
 Owned here: which aiboard-* profiles exist, the config keys listed in agents.json, the Vertex provider block,
-plugin links into the Nix store, and the API-key lines of each profile's .env. Everything else in a profile
-(sessions, state.db, OAuth logins, keys Hermes writes itself) is left alone.
+that the catalog plugins listed there are installed, and the API-key lines of each profile's .env. Everything
+else in a profile (sessions, state.db, OAuth logins, keys Hermes writes itself) is left alone.
 """
 import fcntl
 import json
 import os
 from pathlib import Path
 import shlex
-import shutil
 import subprocess
 import sys
 
@@ -28,7 +27,6 @@ class Sync:
         self.root = self.home / '.hermes'
         self.hermes = spec['hermes']
         self.gcloud = spec['gcloud']
-        self.plugins = spec.get('plugins', {})
         self.gemini_key_file = Path(spec['gemini_key_file'])
         self.vertex_file = Path(spec['vertex_provider_file'])
         self.manifest = json.loads(Path(spec['agents_file']).read_text(encoding='utf-8'))
@@ -60,7 +58,7 @@ class Sync:
             self.profile(name, directory, agent)
 
     def profile(self, name, directory, agent):
-        self.plugin_links(directory, agent.get('plugins', []))
+        self.install_plugins(name, directory, agent.get('plugins', []))
         self.config(name, directory, self.desired_config(agent))
         self.dotenv(directory, self.desired_env(agent))
         if agent['provider'] == 'gemini':
@@ -116,35 +114,15 @@ class Sync:
                 self.run('-p', name, 'config', 'set', key, text)
 
     # --- plugins ------------------------------------------------------------------------------------------
-    def plugin_links(self, directory, names):
-        plugins = directory / 'plugins'
-        for name in names:
-            if name not in self.plugins:
-                raise SystemExit(f'aiboard: plugin {name!r} is not provided by the Nix module')
-            target, link = self.plugins[name], plugins / name
-            if link.is_symlink() and os.readlink(link) == target:
-                continue
-            plugins.mkdir(parents=True, exist_ok=True)
-            if link.is_symlink() or link.is_file():
-                link.unlink()
-            elif link.is_dir():
-                shutil.rmtree(link)  # a copy installed by hand with `hermes plugins install`
-                self.forget_install(plugins, name)
-            link.symlink_to(target)
-        if plugins.is_dir():
-            for link in plugins.iterdir():
-                if link.is_symlink() and os.readlink(link).startswith('/nix/store/') and link.name not in names:
-                    link.unlink()
-
-    @staticmethod
-    def forget_install(plugins, name):
-        path = plugins / '.install-metadata.json'
+    def install_plugins(self, name, directory, wanted):
         try:
-            data = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return
-        if data.pop(name, None) is not None:
-            write_private(path, json.dumps(data, indent=2) + '\n')
+            installed = json.loads((directory / 'plugins' / '.install-metadata.json').read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            installed = {}
+        present = {entry.get('catalog', {}).get('name') for entry in installed.values()}
+        for plugin in wanted:
+            if plugin not in present:
+                self.run('-p', name, 'plugins', 'install', plugin, '--yes-deps', '--enable')
 
     # --- .env and credentials ---------------------------------------------------------------------------
     def desired_env(self, agent):

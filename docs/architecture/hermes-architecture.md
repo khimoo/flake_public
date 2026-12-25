@@ -2,7 +2,7 @@
 
 * **作成日**: 2026-12-24（敵対的レビュー第2回＋`aiboard` OCI 集約方針反映版）
 
-* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行い、Codex と Claude のログインが残っている（[11.5](#115-stage-2aiboard-の移行)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
+* **ステータス**: Phase 0 を済ませ、Phase 1a の試験環境を `nixos-oci` に適用した（2026-12-24）。Stage 1（`default` の移行）は 2026-12-25 に行い、テスト期間に入った（[11.3](#113-stage-1default-の移行)）。Stage 2（`aiboard` の移行）も同日に行った（[11.5](#115-stage-2aiboard-の移行)）。結果は [10 章](#10-phase-0-の実測と確認の結果2026-12-24) と [11 章](#11-phase-1a-の実装と適用手順)
 
 * **対象ホスト**: `nixos-oci`（`aarch64-linux` / ARM A1・12 GB RAM 前提）、`nixos-desktop`、`nixos-spin713`（全3台 NixOS / `flake_public` 管理）＋ スマートフォン
 
@@ -347,8 +347,10 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * 1 つの Gateway が `default` と 7 プロファイルを受け持つ（`gateway.multiplex_profiles`）。サービスを止めたまま `hermes` を実行すると、systemd の外で別の Gateway が起き、サービスが起動できなくなる。
 * Gemini と Vertex AI の鍵は `secrets/aiboard.yaml` に置き、`nixos-oci` だけに渡す。Vertex AI は `roles/aiplatform.user` だけを持つサービスアカウントを使う。
 
+* Codex と Claude は `nixos-oci` でログインし直した。同じアカウントの 2 台でのログインを避けるため、写していない。Codex のログインは `default` のものを全プロファイルが使う。
+* `aiboard-opus` の Claude プラグインは、Hermes のカタログから `hermes plugins install` で入れる。Hermes 1.0.6 は読み取り専用のプラグインを読み込めないので（[#158800](https://github.com/NousResearch/hermes-agent/issues/158800)）、Nix store へのリンクは使えない。
+
 残っていること:
 
-* Codex と Claude のログインを `nixos-oci` で行う。同じアカウントの 2 台でのログインを避けるため、写さない。
 * Vertex AI の 3 体は、Google Cloud のプロジェクトの支出上限に達しているので答えない（403 `Spend cap breached`、2026-12-25）。
 * `nixos-desktop` に残る旧データ（`~/.hermes`、`aiboard` のデータ、`llm-wiki` の写し）は切り戻し先で、テスト期間の後に片付ける。

@@ -32,7 +32,7 @@
       "label": "Claude Opus 5.5",
       "provider": "claude-subscription-directsdk-experimental",
       "plugins": [
-        "claude-subscription-directsdk-experimental"
+        "claude-subscription-directsdk"
       ]
     },
     "sol": {
