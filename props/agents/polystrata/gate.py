@@ -6,6 +6,9 @@
 `serve` keeps the request in a file and starts `gpu-queue run TASK` with that file as stdin and the connection as stdout.
 TASK runs `forward`, which passes the request to PolyStrata and the answer to the connection. So the ticket lasts as long as
 the answer, and an answer survives a restart of `serve`.
+
+A client keeps its sending side open until it has the answer. When it closes that side, it counts as gone: the kernel reports
+both in the same way.
 """
 
 import contextlib
@@ -13,7 +16,10 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from pathlib import Path
+import re
 import select
+import signal
 import socket
 import subprocess
 import sys
@@ -26,6 +32,20 @@ HOP_BY_HOP = {"connection", "keep-alive", "proxy-connection", "te", "trailer", "
 BODY_LIMIT = 256 << 20
 PEER_STALL_S = 120
 ADMISSION_S = 30
+# The cgroup that `gpu-queue run` makes for its call.
+CALL_SCOPE = re.compile(r"^0::(/.*/gpu-queue-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.scope)$", re.MULTILINE)
+
+
+def stop(call: subprocess.Popen, process: int) -> None:
+    """Stop the call, and the probe or the release that it waits for: what is left of a call keeps its place in the queue."""
+    signal.pidfd_send_signal(process, signal.SIGTERM)
+    # It enters its scope some time after its start, so the scope is certain only after its end. Popen has not reaped it yet,
+    # so its number and its cgroup cannot be those of another process.
+    os.waitid(os.P_PIDFD, process, os.WEXITED | os.WNOWAIT)
+    if scope := CALL_SCOPE.search(Path(f"/proc/{call.pid}/cgroup").read_text()):
+        # An empty scope can disappear at any moment.
+        with contextlib.suppress(OSError):
+            Path(f"/sys/fs/cgroup{scope[1]}/cgroup.kill").write_text("1")
 
 
 class Refused(Exception):
@@ -67,6 +87,9 @@ def exchange(request, client: socket.socket, engine_port: int, confirm: bool) ->
                 # After the body, PolyStrata computes even if this process is gone. It must know before that the request counts
                 # as running, because the next task starts when no request does.
                 if refusal := admitted(engine):
+                    # Without an end of the request, PolyStrata waits for the body before it closes the connection.
+                    with contextlib.suppress(OSError):
+                        engine.shutdown(socket.SHUT_WR)
                     answered = True
                     client.sendall(refusal)
                 else:
@@ -159,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             poll.register(ended, select.POLLIN)
             poll.register(self.connection, select.POLLRDHUP)
             if ended not in dict(poll.poll()):
-                call.terminate()
+                stop(call, ended)
         finally:
             os.close(ended)
 

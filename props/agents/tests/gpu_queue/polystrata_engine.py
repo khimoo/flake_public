@@ -3,7 +3,7 @@
     polystrata_engine.py TERMINAL PORT MODEL ARCH MODEL ARCH
 
 It writes its events to /run/fake/events, and the VRAM of the loaded model to the fake GPU in /run/gpu.
-While /run/fake/hold-EVENT exists, the server stays at that event.
+While /run/fake/hold-EVENT exists, the server stays at that event. While /run/fake/hold-full exists, it has no room for a request.
 """
 
 import json
@@ -89,7 +89,7 @@ reserve, release = service.reserve_inference, service.release_inference
 
 def reserve_inference():
     event("admission")
-    return reserve()
+    return not (FAKE / "hold-full").exists() and reserve()
 
 
 def release_inference():

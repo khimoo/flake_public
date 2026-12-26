@@ -113,6 +113,30 @@ class Gate(QueueTest):
         until(lambda: len(calls()) == 1)
         self.assertNotIn("admission", events())
 
+    def test_client_that_leaves_during_a_release_gives_up_its_turn(self):
+        self.assertEqual(status(request(model=QWEN)), 200)
+        go_on = self.hold("unload")
+        connection = request(model=GEMMA)
+        until(lambda: f"unload {QWEN}" in events())
+        connection.close()
+        until(lambda: calls() == [], seconds=5)
+        go_on()
+        self.assertEqual(status(request(model=GEMMA)), 200)
+
+    def test_refused_request_gives_up_its_turn_at_once(self):
+        self.hold("full")
+        answer = request().getresponse()
+        self.assertEqual(answer.status, 429)
+        # The client is still there, because it has not read the whole answer.
+        until(lambda: calls() == [], seconds=2)
+        answer.close()
+
+    def test_body_over_the_limit_is_refused_before_it_is_sent(self):
+        with socket.create_connection(("127.0.0.1", ENGINE_PORT), timeout=20) as engine:
+            engine.sendall(b"POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\n"
+                           b"Content-Length: %d\r\n\r\n" % (1 << 40))
+            self.assertEqual(engine.recv(12), b"HTTP/1.1 413")
+
     def test_cancelled_request_is_told_to_come_again(self):
         self.hold_gpu()
         connection = request()
