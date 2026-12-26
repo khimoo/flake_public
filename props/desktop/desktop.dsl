@@ -24,6 +24,7 @@ desktop(m, u) <= {
   desktop_system(m),
   cosmic_files(m, u),
   niri_config(m, u),
+  niri_draft(m, u),
   niri_overlay(m, u),
   swaylock(m, u),
   swayidle(m, u),

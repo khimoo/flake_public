@@ -44,12 +44,6 @@ Hub からアプリ、ファイル、ウェブ検索を開くと、Hub が先に
 | Thunderbird、Discord、Slack | それぞれのアプリ。Discord と Slack は Wayland で起動する |
 | Media Pinboard | 付箋、画像、動画、ファイルを並べておく透明背景のボード。`Ctrl+O` で追加、ホイール / ピンチ / `Ctrl+=` / `Ctrl+-` / `Ctrl+0` でズーム |
 | PLaMo 翻訳 | [plamo-paste](../../projects/plamo-lens/README.md#貼り付けて訳す)。コピーした文章や画像を貼り付けて訳す（nixos-desktop のみ） |
-| 下書き | `draft` コマンド。Wayland の [ng](neovim/ng.md) で `${XDG_STATE_HOME:-$HOME/.local/state}/niri-overlay/draft.md` を開く |
-
-下書きのファイルが無いときは、`draft` が以前のオーバーレイの `${XDG_STATE_HOME:-$HOME/.local/state}/qml-overlay-compositor/draft.md` を写してから開きます。
-従来の `Mod+N` のフローティング下書きは有効にしていません。それより前の下書きは `${XDG_STATE_HOME:-$HOME/.local/state}/ng-draft/draft.md` に残り、自動では移りません。
-
-下書きの ng では、`:q` と `:wq`（`:x` と `!` 付きも同じ）でウィンドウを閉じず、ファイルを保存してオーバーレイを閉じます。ng を本当に終了するときは `:wqa` を使います。この動作は `draft` から起動した ng だけのもので、`ng .` で開く通常の ng には影響しません。
 
 Media Pinboard で付箋を新規作成または編集するときは、小さな ng ウィンドウ（`ng-pin-edit`）が Media Pinboard と同じ層にフローティングで開きます。入力モードで `Ctrl+J` を押すと skkeleton が有効になります。`:wq` で保存してウィンドウを閉じます。
 
@@ -67,7 +61,7 @@ Media Pinboard で付箋を新規作成または編集するときは、小さ�
 
 ## アプリを起動し直す
 
-ウィンドウを閉じたアプリ（`:wqa` で終了した下書きなど）は、Hub か端末から起動し、`Mod+Shift+D` でオーバーレイへ送ります。端末から起動すると、端末のある層に開きます。
+ウィンドウを閉じたアプリは、Hub か端末から起動し、`Mod+Shift+D` でオーバーレイへ送ります。端末から起動すると、端末のある層に開きます。
 
 TwinDesk の「Open at login」は、`niri-session-restore` と二重に起動しないようオフにしておきます。TwinDesk はウィンドウを閉じてもトレイに残るので、終了するときはトレイメニューを使います。Slack のブラウザ認証では、ブラウザで `slack://` リンクを開く前に Slack を起動しておきます。
 
@@ -106,9 +100,8 @@ niri msg --json overlay-state
 niri msg --json windows
 ```
 
-最後のコマンドで、`org.quickshell`（Hub）、TwinDesk、Thunderbird、Discord、Slack、`draft`、`qml-media-pinboard` のウィンドウの `is_in_overlay` が `true` であることを確かめます。
+最後のコマンドで、`org.quickshell`（Hub）、TwinDesk、Thunderbird、Discord、Slack、`qml-media-pinboard` のウィンドウの `is_in_overlay` が `true` であることを確かめます。
 `Super` 単押しで開き、クリックせずに Hub の検索欄へ入力できることを確かめます。`Tab` で検索欄からフォーカスを移してから `Super` で閉じ、もう一度 `Super` で開いたときも、クリックせずに検索欄へ入力できることを確かめます。Hub 以外のオーバーレイのウィンドウから `Super` を押すと、オーバーレイが閉じることも確かめます。
-下書きで `:wq` を実行し、オーバーレイが閉じて `draft.md` が保存されることと、もう一度開いたときに下書きのウィンドウが残っていることを確かめます。
 Media Pinboard で付箋を編集し、編集画面が開いてもオーバーレイが閉じないことを確かめます。
 
 各ウィンドウの中で日本語を入力できること、オーバーレイを閉じた状態で `notify-send test` のポップアップが右上に出ること、Hub の `Notify` タブに同じ通知が並ぶことも確かめます。

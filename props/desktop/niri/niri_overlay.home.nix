@@ -29,10 +29,6 @@ let
       [ ]
     ]
     [
-      "app-id=r#\"^draft$\"#"
-      [ ]
-    ]
-    [
       "app-id=r#\"^qml-media-pinboard$\"#"
       [ "draw-border-with-background false" ]
     ]
@@ -58,14 +54,6 @@ let
     )
     + "}";
   ng = import ../../editor/ng.nix { inherit pkgs; };
-  draft = pkgs.writeShellApplication {
-    name = "draft";
-    runtimeInputs = [ ng.package ];
-    runtimeEnv = {
-      draft_lua = pkgs.writeText "draft.lua" (builtins.readFile (../../.. + "/${_DRAFT_DIR}/draft.lua"));
-    };
-    text = builtins.readFile (../../.. + "/${_DRAFT_DIR}/draft.sh");
-  };
   pin_edit = pkgs.writeShellApplication {
     name = "ng-pin-edit";
     runtimeInputs = [ ng.package ];
@@ -86,19 +74,12 @@ let
 in
 {
   home.packages = [
-    draft
     pin_edit
     toggle_hub
   ];
   home.sessionVariables.QML_MEDIA_PINBOARD_TEXT_EDITOR = "ng-pin-edit %f";
   # ハブと niri-session-restore は .desktop から起動コマンドを探す。
   xdg.desktopEntries = {
-    draft = {
-      name = "下書き";
-      exec = "draft";
-      icon = "ng";
-      categories = [ "Utility" ];
-    };
     qml-media-pinboard = {
       name = "Media Pinboard";
       exec = "qml-media-pinboard";

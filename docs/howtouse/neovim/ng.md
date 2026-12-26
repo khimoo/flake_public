@@ -38,4 +38,4 @@ ng の `y` / `p` は OS クリップボード（Wayland は wl-clipboard、X11 �
 
 ## 下書きと遠隔編集
 
-Niri で下書きを開くには[オーバーレイの下書き](../overlay.md#ウィンドウを並べる移す)を使う。デスクトップの `~/sagyo` 配下を sshfs 越しに開くには `ng-remote`（[sshfs.md](../sshfs.md)）を使う。通常の `ng .` は引き続き使える。
+Niri で下書きを開くには `Mod+G`（`niri-draft`、[niri_draft.home.nix](../../../props/desktop/niri/niri_draft.home.nix)）を使う。毎回新しい一時 Markdown ファイル（`/tmp/draft-<日時>-<PID>.md`）がフローティングウィンドウで開き、`:wq` で保存して閉じると内容がクリップボードに入る。デスクトップの `~/sagyo` 配下を sshfs 越しに開くには `ng-remote`（[sshfs.md](../sshfs.md)）を使う。通常の `ng .` は引き続き使える。
