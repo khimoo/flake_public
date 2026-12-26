@@ -1,0 +1,11 @@
+[package]
+name = "gpu-queue"
+version = "0.2.0"
+edition = "2024"
+description = "Run declared GPU tasks one at a time, when enough VRAM is free"
+publish = false
+
+[dependencies]
+rustix = { version = "1.1", features = ["fs", "process"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
