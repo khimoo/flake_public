@@ -10,6 +10,25 @@ let
   cfg = config.local.gpuQueue;
   gpu-queue = pkgs.callPackage ../../projects/gpu-queue-next { };
   argv = types.nonEmptyListOf types.str;
+  requirement =
+    task:
+    if cfg.guard == [ ] then
+      task.requiredVramMiB
+    else
+      cfg.guard
+      ++ (
+        if builtins.isInt task.requiredVramMiB then
+          [
+            (lib.getExe' pkgs.coreutils "echo")
+            (toString task.requiredVramMiB)
+          ]
+        else
+          task.requiredVramMiB
+      );
+  declarations = {
+    inherit (cfg) device providers;
+    tasks = lib.mapAttrs (_: task: task // { requiredVramMiB = requirement task; }) cfg.tasks;
+  };
   # 二つのモジュールの宣言を混ぜると、どちらも書いていないコマンドができる。
   records =
     options:
@@ -24,6 +43,14 @@ in
       type = types.uniq types.externalPath;
       description = "GPU の sysfs のディレクトリ。";
       example = "/sys/bus/pci/devices/0000:03:00.0";
+    };
+    guard = mkOption {
+      type = types.uniq (types.listOf types.str);
+      default = [ ];
+      description = ''
+        どのタスクを始める前にも実行するコマンド。後ろに付くコマンド（必要な VRAM を出力する）を、GPU の計算が列の外に
+        残っていないときだけ exec する。失敗している間は、どのタスクも始まらない。
+      '';
     };
     tasks = records {
       command = mkOption {
@@ -50,7 +77,7 @@ in
   config = {
     home.packages = [ gpu-queue ];
     xdg.configFile."gpu-queue/config.json".source = pkgs.runCommand "gpu-queue-config.json" { } ''
-      cp ${pkgs.writeText "gpu-queue-declarations.json" (builtins.toJSON cfg)} "$out"
+      cp ${pkgs.writeText "gpu-queue-declarations.json" (builtins.toJSON declarations)} "$out"
       ${lib.getExe gpu-queue} --config "$out" check
     '';
   };
