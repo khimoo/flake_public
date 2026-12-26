@@ -103,7 +103,7 @@ Postgres のメジャー版は 17 に固定する（`xsaved_base.nix` の `postg
 
 ## GPU の利用順とプロセスの寿命
 
-GPU の計算は、[GPU Queue](../../projects/gpu-queue-next/README.md) のタスクとして、LLM への要求や翻訳と同じ列に並べる（[GPU の共用](../howtouse/local-llm.md#gpu-の共用)）。タスクには計算するサブコマンドだけを宣言し、依存の同期は列に並ぶ前に済ませる。ダウンロードの間、ほかの処理を待たせないためである。
+GPU の計算は、[GPU Queue](../../projects/gpu-queue/README.md) のタスクとして、LLM への要求や翻訳と同じ列に並べる（[GPU の共用](../howtouse/local-llm.md#gpu-の共用)）。タスクには計算するサブコマンドだけを宣言し、依存の同期は列に並ぶ前に済ませる。ダウンロードの間、ほかの処理を待たせないためである。
 
 件数を指定しない計算は、`--chunk` で区切って何度も並び直す。xsaved は、続きがあるときに 75 で終わる。75 のほかの失敗は繰り返さずに返す。待っている間に switch しても同じタスクを使い続けるよう、起動したときの宣言を `--config` で渡す。
 

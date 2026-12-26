@@ -120,7 +120,7 @@ colab-glimmer status
 
 ## GPU の共用
 
-GPU を使う処理は、[GPU Queue](../../projects/gpu-queue-next/README.md) の列に並び、並んだ順に 1 つずつ動きます。LLM への要求、[xsaved](xsaved.md#定期実行) の計算、[画面と貼り付けの翻訳](../../projects/plamo-lens/README.md)、[mimikopi-gpu](cli-tools/mimikopi-env.md#使い方) が同じ列を使います。
+GPU を使う処理は、[GPU Queue](../../projects/gpu-queue/README.md) の列に並び、並んだ順に 1 つずつ動きます。LLM への要求、[xsaved](xsaved.md#定期実行) の計算、[画面と貼り付けの翻訳](../../projects/plamo-lens/README.md)、[mimikopi-gpu](cli-tools/mimikopi-env.md#使い方) が同じ列を使います。
 
 - LLM への要求は、1 件ごとに列に並びます。答え終わると、次の処理が始まります。
 - `polystrata` は最初の要求でモデルを読み込み、RX 6600 の VRAM の大部分（約 7 GB）を使います。答え終わってもモデルを載せたままにし、次の処理の VRAM が足りないときに降ろします。

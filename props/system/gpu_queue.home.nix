@@ -1,4 +1,4 @@
-# 手段: 宣言した GPU のタスクを、VRAM の空きを確かめて一つずつ実行する（projects/gpu-queue-next/README.md）。
+# 手段: 宣言した GPU のタスクを、VRAM の空きを確かめて一つずつ実行する（projects/gpu-queue/README.md）。
 {
   config,
   lib,
@@ -8,7 +8,7 @@
 let
   inherit (lib) mkOption types;
   cfg = config.local.gpuQueue;
-  gpu-queue = pkgs.callPackage ../../projects/gpu-queue-next { };
+  gpu-queue = pkgs.callPackage ../../projects/gpu-queue { };
   argv = types.nonEmptyListOf types.str;
   requirement =
     task:

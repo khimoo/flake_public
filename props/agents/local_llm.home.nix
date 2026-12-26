@@ -3,7 +3,7 @@
 { lib, pkgs, ... }:
 let
   local_llm = import ./local_llm.nix { };
-  gpu-queue = pkgs.callPackage ../../projects/gpu-queue-next { };
+  gpu-queue = pkgs.callPackage ../../projects/gpu-queue { };
   engine = "http://127.0.0.1:${toString local_llm.engine_port}";
   gate = [
     (lib.getExe pkgs.python3)

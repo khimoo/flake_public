@@ -4,7 +4,7 @@
   python3,
   makeWrapper,
   callPackage,
-  gpu-queue ? callPackage ../gpu-queue-next { },
+  gpu-queue ? callPackage ../gpu-queue { },
 }:
 stdenvNoCC.mkDerivation {
   pname = "plamo-translate";

@@ -1,4 +1,4 @@
-"""Calls of services and of other callers on the machine of gpu-queue-next-home. The task `sh` runs a script."""
+"""Calls of services and of other callers on the machine of gpu-queue-home. The task `sh` runs a script."""
 
 from pathlib import Path
 import subprocess

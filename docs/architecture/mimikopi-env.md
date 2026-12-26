@@ -37,7 +37,7 @@ GPU（ROCm）が要るので、[shell.home.nix](../../props/development/shell.ho
 
 ## GPU を使うコマンドだけを列に並べる
 
-`mimikopi-gpu` は、同じ環境を [GPU Queue](../../projects/gpu-queue-next/README.md) のタスクとして実行する。コマンドが GPU を使うかどうかは中身を実行するまで分からないので、呼び出す側が入口を選ぶ。
+`mimikopi-gpu` は、同じ環境を [GPU Queue](../../projects/gpu-queue/README.md) のタスクとして実行する。コマンドが GPU を使うかどうかは中身を実行するまで分からないので、呼び出す側が入口を選ぶ。
 入口を間違えても GPU の計算が列の外で動かないように、`mimikopi-env` は `HIP_VISIBLE_DEVICES=-1` で torch から GPU を隠す（torch 2.9.1+rocm6.4 で `torch.cuda.is_available()` が `False` になる）。
 
 ## データを SATA の専用 subvol に置く

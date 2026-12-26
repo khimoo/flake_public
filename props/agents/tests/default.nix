@@ -132,7 +132,7 @@
             users.alice = {
               imports = [
                 ../local_llm.home.nix
-                ../../system/gpu_queue_next.home.nix
+                ../../system/gpu_queue.home.nix
               ];
               home.stateVersion = "25.11";
               local.gpuQueue = {

@@ -5,7 +5,7 @@ hsa_override:
   ...
 }:
 let
-  gpu-queue = pkgs.callPackage ../../projects/gpu-queue-next { };
+  gpu-queue = pkgs.callPackage ../../projects/gpu-queue { };
   env = pkgs.callPackage ./mimikopi-env {
     dataDir = "${config.home.homeDirectory}/.local/share/mimikopi";
     hsaOverrideGfxVersion = hsa_override;

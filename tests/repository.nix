@@ -25,7 +25,7 @@
     ];
   };
 
-  gpu-queue = pkgs.callPackage ../projects/gpu-queue-next { };
+  gpu-queue = pkgs.callPackage ../projects/gpu-queue { };
 
   plamo-lens = pkgs.callPackage ../projects/plamo-lens { };
 

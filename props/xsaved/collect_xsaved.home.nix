@@ -14,7 +14,7 @@ let
   socketDir = "xsaved-db";
   # ssh -F の設定ファイルで使う接続名。
   server = "xsaved-server";
-  gpu-queue = pkgs.callPackage ../../projects/gpu-queue-next { };
+  gpu-queue = pkgs.callPackage ../../projects/gpu-queue { };
   xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs database cookies_from_browser hsa_override ml_extra check_mount; home = config.home.homeDirectory; };
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };

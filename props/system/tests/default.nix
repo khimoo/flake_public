@@ -2,8 +2,8 @@
 { pkgs, inputs, ... }:
 {
   # The Home Manager declarations reach the program, and its queue keeps its guarantees with real scopes.
-  gpu-queue-next-home = pkgs.testers.runNixOSTest {
-    name = "gpu-queue-next-home";
+  gpu-queue-home = pkgs.testers.runNixOSTest {
+    name = "gpu-queue-home";
     nodes.machine =
       { lib, pkgs, ... }:
       {
@@ -23,7 +23,7 @@
           useGlobalPkgs = true;
           useUserPackages = true;
           users.alice = {
-            imports = [ ../gpu_queue_next.home.nix ];
+            imports = [ ../gpu_queue.home.nix ];
             home.stateVersion = "25.11";
             local.gpuQueue = {
               device = "/run/gpu";
@@ -77,7 +77,7 @@
       # At the first boot, the user manager can start before Home Manager has linked the units.
       machine.succeed(alice("systemctl --user daemon-reload; python3 ${./gpu_queue_calls.py}"), timeout=60)
       machine.succeed(
-          alice("GPU_QUEUE=$(command -v gpu-queue) python3 ${../../../projects/gpu-queue-next/tests/test_gpu_queue.py}"),
+          alice("GPU_QUEUE=$(command -v gpu-queue) python3 ${../../../projects/gpu-queue/tests/test_gpu_queue.py}"),
           timeout=300,
       )
     '';
