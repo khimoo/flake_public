@@ -46,7 +46,9 @@ nixpkgs の kitty 0.51.1 は既定が `enabled no-rc` で、bash には統合が
 
 `kitty.conf` は `dotfiles-mode` 経由の symlink とし、既定は Nix store、[Dev モード](../howtouse/dotfiles-mode.md) で `kitty` を ON にしたときだけリポジトリの checkout を直接指す。キー割当ての調整は Dev モード ON なら rebuild なしで試せ、通常時はリモート更新でもズレない。
 
-フォント名は `kitty` が `font.conf` に生成し、`kitty.conf` から `include` で取り込む。スクロールバック連携は `kitty` と `neovim` の両方に依存する `kitty_scrollback` コンポーネントへ分離し、`kitty-scrollback.conf` にまとめて生成して `kitty.conf` から `globinclude` で任意読み込みする。
+フォント名は `kitty` が `font.conf` に生成し、`kitty.conf` から `include` で取り込む。kitty に設定を足す機能は、`~/.config/kitty/features/<機能の名前>.conf` を自分で置く。`kitty.conf` は `globinclude features/*.conf` でまとめて読むので、機能の名前を知らない。スクロールバックの連携（`kitty_scrollback`）がこの形で、`kitty` と `neovim` に依存する。
+2 つの機能が同じキーを割り当てても、Nix の評価では止まらない。今は足す機能が 1 つだけなので、検査の仕組みは持たない。キーを割り当てる機能が増えたら、`local.niri_config` と同じように寄与を集めて検査する。
+
 kitty の `include` は symlink の指す先ではなく、設定ファイルが置かれた場所（`~/.config/kitty/`）を
 基準に解決するので、リポジトリへの symlink と Nix の生成物を同じディレクトリに共存させられる。
 

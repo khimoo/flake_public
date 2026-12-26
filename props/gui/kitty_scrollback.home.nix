@@ -3,7 +3,7 @@
 { pkgs, ... }:
 {
   # kitty.conf の globinclude が読む。
-  xdg.configFile."kitty/kitty-scrollback.conf".text = ''
+  xdg.configFile."kitty/features/kitty_scrollback.conf".text = ''
     action_alias kitty_scrollback_nvim kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py
     # プラグインは遠隔操作で画面を読む。socket-only は、端末に届いた制御文字列からの操作を拒む。
     allow_remote_control socket-only
