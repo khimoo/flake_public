@@ -66,6 +66,7 @@ personal_workstation_user(m, u) <= {
   follow_communities(m, u)
   programming(m, u)
   gui_editing(m, u)
+  kitty_scrollback(m, u)
   draw(m, u)
   media(m, u)
   practice_piano(m, u)
@@ -165,5 +166,6 @@ select {
   gui(nixos-work-wsl, nixos)
   programming_without_ai(nixos-work-wsl, nixos)
   gui_editing(nixos-work-wsl, nixos)
+  kitty_scrollback(nixos-work-wsl, nixos)
   japanese_input_wslg(nixos-work-wsl, nixos)
 }

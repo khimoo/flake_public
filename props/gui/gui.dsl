@@ -34,3 +34,10 @@ kitty(m, u) <= {
   fonts(m, u),
   pkgs.kitty in home.home.packages(m, u)
 }
+kitty_scrollback(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./kitty_scrollback.home.nix
+  ```,
+  kitty(m, u),
+  neovim(m, u)
+}
