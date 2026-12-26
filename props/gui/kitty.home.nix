@@ -20,6 +20,9 @@ in
   );
   # kitty.conf の include が読む。
   xdg.configFile."kitty/font.conf".text = "font_family ${fonts.terminal_font.name}\n";
+  xdg.configFile."kitty/kitty-scrollback.conf".text = ''
+    action_alias kitty_scrollback_nvim kitten ${pkgs.vimPlugins.kitty-scrollback-nvim}/python/kitty_scrollback_nvim.py
+  '';
   local.dotfiles_mode.kitty = [
     {
       name = "kitty";

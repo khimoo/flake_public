@@ -1,7 +1,7 @@
 # kitty
 
 設定ファイルは [kitty.conf](../../../props/gui/kitty.conf) です。リポジトリ内のファイルへのシンボリックリンクになっているため、ファイルを編集すれば `switch` を実行しなくても変更が反映されます。
-kitty 上で `Ctrl+Shift+F5` を押すと設定が再読み込みされます。ただし、`dynamic_background_opacity` の変更のみ、kitty を再起動するまで反映されません。
+kitty 上で `Ctrl+Shift+F5` を押すと設定が再読み込みされます。ただし、`dynamic_background_opacity`・`allow_remote_control`・`listen_on` の変更は、kitty を再起動するまで反映されません。`shell_integration` の変更は、再読み込みの後に開いたウィンドウから反映されます。
 会社 PC（nixos-work-wsl）でも、WSLg 上で同じ設定の kitty が動作します（詳細は [wsl.md](../wsl.md#kitty-と-gui-アプリ) を参照）。
 
 設計: [kitty の設計](../../architecture/kitty.md) / [ウィンドウとキーの役割分担](../../architecture/window-model.md)
@@ -16,6 +16,8 @@ kitty 上で `Ctrl+Shift+F5` を押すと設定が再読み込みされます。
 |------|------|
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | コピー / 貼り付け |
 | `Ctrl+Shift+H` | スクロールバックを開く |
+| `Ctrl+Shift+G` | 直前のコマンドの出力を開く |
+| `Ctrl+Shift+右クリック` | クリックした位置のコマンドの出力を開く |
 | `Ctrl+Shift+=` / `Ctrl+Shift+-` / `Ctrl+Shift+Backspace` | 文字を大きくする / 小さくする / 元に戻す |
 | `Ctrl+Shift+A` に続けて `M` / `L` / `D` | 不透明度を上げる / 下げる / 設定値に戻す |
 | `Ctrl+Shift+F11` | 全画面表示 |
@@ -27,11 +29,24 @@ Niri での全画面透過の見た目は未確認です。固定版には `full
 
 ## スクロールバック
 
-`Ctrl+Shift+H` を押すと、スクロールバックが Neovim で開きます。kitty 自体にはスクロールバックの検索機能や vi 風の選択機能がないため、Neovim の機能を直接利用します。`/` で検索、`v` で選択、`y` でヤンクが可能です。`q` で閉じます（`ZQ` が割り当てられているため変更は破棄されます）。
+スクロールバックとコマンドの出力は、[kitty-scrollback.nvim](https://github.com/mikesmithgh/kitty-scrollback.nvim) が Neovim で開きます。`/` で検索し、`v` で選択します。
 
-テキストの色は保持され、開いた直後は末尾の位置にカーソルが合います。
+| キー | 動作 |
+|------|------|
+| `<leader>y` | 選択した文字列をクリップボードにコピーして閉じる |
+| `y` | クリップボードにコピーし、貼り付けウィンドウを開く |
+| `q` | 閉じる |
 
-なお、この設定は Neovim 0.12 以降でのみ動作します。0.11 では画面が空白になります（詳細は [unstable-packages.md](../../architecture/unstable-packages.md) を参照）。
+貼り付けウィンドウでは、コピーした文字列を編集してからシェルに送れます。
+
+| キー | 動作 |
+|------|------|
+| `Ctrl+Enter` | シェルに送って実行する |
+| `Shift+Enter` | シェルに貼り付ける（実行しない） |
+| `g?` | キーの案内を表示する / 隠す |
+| `q` | 貼り付けウィンドウだけを閉じる |
+
+この設定が入る前に起動した kitty では、設定を再読み込みするとスクロールバックを開けなくなります。kitty を起動し直してください。
 
 ## 他の端末機能の代わりの実現方法
 

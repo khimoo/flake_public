@@ -40,7 +40,6 @@ Codex は上流でソースからビルドされる。対応するキャッシ�
 
 nixos-25.11 の間は neovim と tree-sitter を、nixos-26.05 の間は tinymist と graphify を差し替えていた。26.05 は neovim 0.12.4 と tree-sitter 0.26.8 を、26.11 は tinymist 0.15.12 と graphify 0.9.91 を持つので外した。安定チャンネルの版を下げるときは、次の制約がある。
 
-- kitty の `scrollback_pager` を Neovim に向ける設定（[kitty.md](./kitty.md#スクロールバック)）は 0.12 以降でしか動かない。0.11 の `nvim_open_term` は、stdin から読み込んだ行を端末へ転送しないので、画面が空になる（[neovim#33720](https://github.com/neovim/neovim/pull/33720) で転送するように変わった）
 - tinymist は 0.15 以降が要る。0.14 は partial rendering を有効にすると範囲外のページを SVG ではなく canvas で描き、プレビューをクリックしてもエディタへ飛べない（[issue #2267](https://github.com/Myriad-Dreamin/tinymist/issues/2267)、PR #2269 で修正）
 - graphify は 26.05 以前の安定チャンネルに無い（[graphify.md](../howtouse/graphify.md#設計)）
 - Neovim 0.12 では nvim-treesitter の master ブランチが使えず（0.11 で directive に渡る `match` が `table<integer, TSNode[]>` に変わったのに追随していない）、後継の main ブランチはパーサーの導入に tree-sitter の CLI 0.26.1 以上を要る（main の `lua/nvim-treesitter/health.lua` の `TREE_SITTER_MIN_VER`）

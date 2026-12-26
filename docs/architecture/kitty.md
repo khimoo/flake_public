@@ -9,7 +9,14 @@
 
 tmux は使わない。セッションの永続化と再接続が要らず、配置を管理する層が増えるため。
 
-kitty の遠隔操作（`allow_remote_control`、`listen_on`）は有効にしない。使う機能が無いため。
+## 遠隔操作
+
+kitty の遠隔操作は、kitty-scrollback.nvim が画面の読み取りとシェルへの貼り付けに使うので、有効にする。
+
+- `allow_remote_control` は `socket-only` にする。端末に届いた制御文字列からの操作を拒むので、SSH 先のホストや表示したファイルは kitty を操作できない。
+- ソケットは、本人だけが読める `$XDG_RUNTIME_DIR` に置く。
+
+残る制限として、kitty から起動したプロセスは `KITTY_LISTEN_ON` を継ぐ。同じユーザーのプロセスなら、このソケットを通して、その kitty のすべてのウィンドウにキー入力を送れる。
 
 ## 日本語入力
 
@@ -26,16 +33,20 @@ kitty は `delete_surrounding_text` を処理しないので、Meltype のアド
 
 ## スクロールバック
 
-kitty はスクロールバックの検索も vi 風の選択も持たない。`show_scrollback` は外部ページャに渡すだけ。
-そこで `scrollback_pager` を Neovim に向け、検索と選択を Neovim の機能で埋める。
+kitty はスクロールバックの検索も vi 風の選択も持たないので、[kitty-scrollback.nvim](https://github.com/mikesmithgh/kitty-scrollback.nvim) で Neovim に開く。
+`scrollback_pager` を Neovim に向けるだけの方法と違い、選んだ文字列を編集してシェルに戻せる。
 
-この設定は Neovim 0.12 以降でしか動かない。nixos-26.11 の Neovim は 0.12.6 なので、安定版で足りる（[unstable-packages.md](./unstable-packages.md)）。
+プラグインは、kitty が Neovim を起動するときに自分を runtimepath に足す。lazy.nvim の spec は要らない。
+
+直前のコマンドの出力を開くには、シェル統合（`shell_integration`）が要る。
+nixpkgs の kitty 0.51.1 は既定が `enabled no-rc` で、bash には統合が読み込まれない。
+`enabled` にすると、プロンプトを描くたびにカーソルが縦棒に変わり、bash の vi モードのブロックのカーソルが消える。そこで `no-cursor` を指定する。
 
 ## 設定の置き方
 
 `kitty.conf` は `dotfiles-mode` 経由の symlink とし、既定は Nix store、[Dev モード](../howtouse/dotfiles-mode.md) で `kitty` を ON にしたときだけリポジトリの checkout を直接指す。キー割当ての調整は Dev モード ON なら rebuild なしで試せ、通常時はリモート更新でもズレない。
 
-フォント名は Nix 側が `font.conf` を生成し、`kitty.conf` から `include font.conf` で取り込む。
+フォント名と kitty-scrollback.nvim のパスは、Nix 側が `font.conf` と `kitty-scrollback.conf` に生成し、`kitty.conf` から `include` で取り込む。
 kitty の `include` は symlink の指す先ではなく、設定ファイルが置かれた場所（`~/.config/kitty/`）を
 基準に解決するので、リポジトリへの symlink と Nix の生成物を同じディレクトリに共存させられる。
 
