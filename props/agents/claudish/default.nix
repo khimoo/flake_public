@@ -1,0 +1,109 @@
+# claudish-to-english（返信を平易な文に書き直す Claude Code のフック）を、上流のスクリプトのまま、ローカルの Gemma 4 で動かす。
+# 上流のプラグインとしては入れない。プラグインの hooks.json は 60 秒で打ち切るので、GPU の順番を待てない。
+{
+  lib,
+  fetchFromGitHub,
+  symlinkJoin,
+  writeShellApplication,
+  bash,
+  coreutils,
+  curl,
+  findutils,
+  gawk,
+  gnugrep,
+  gnused,
+  jq,
+  python3,
+  plamo-translate,
+  model,
+  port,
+}:
+let
+  src = fetchFromGitHub {
+    owner = "gvzdv";
+    repo = "claudish-to-english";
+    # v0.10.0
+    rev = "346702bbe0aaaae08cb45e8959c11a55cd476f88";
+    hash = "sha256-Aypqr+2SUKrLdxvfVJVq6QPFH3TjY+6o3mXAe9DiKSE=";
+  };
+
+  runtimeInputs = [
+    bash
+    coreutils
+    curl
+    findutils
+    gawk
+    gnugrep
+    gnused
+    jq
+  ];
+  settings = ''
+    export CLAUDISH_PROVIDER=openai
+    export CLAUDISH_OPENAI_URL=http://127.0.0.1:${toString port}/v1
+    export CLAUDISH_OPENAI_EFFORT=none
+    export CLAUDISH_MODEL=${lib.escapeShellArg model}
+    export CLAUDISH_LANG=Japanese
+    export CLAUDISH_MODE=replace
+    export CLAUDISH_MIN_CHARS=1
+    # 鍵をローカルのサーバに送らない。
+    unset OPENAI_API_KEY CLAUDISH_OPENAI_KEY
+  '';
+
+  hook = writeShellApplication {
+    name = "claudish-hook";
+    runtimeInputs = runtimeInputs ++ [ plamo-translate ];
+    text = ''
+      ${settings}
+      # PolyStrata は、GPU の順番が来るまで要求を待たせる。フックの制限時間（docs/howtouse/local-llm.md）より短くする。
+      # 超えると、Claude Code が打ち切り、端末には返信の最後の部分だけが英語で出る。
+      export CLAUDISH_TIMEOUT=14000
+      # 書きかけの返信を、ほかのユーザーが読める /tmp に置かない。
+      export TMPDIR=$XDG_RUNTIME_DIR
+      export CLAUDISH_SOURCE=${src}
+      PYTHONPATH=${plamo-translate}/lib exec ${python3.interpreter} -B ${./hook.py}
+    '';
+  };
+
+  ctl = writeShellApplication {
+    name = "claudish-ctl";
+    inherit runtimeInputs;
+    text = ''
+      ${settings}
+      exec bash ${src}/claudish-ctl.sh "$@"
+    '';
+  };
+
+  # GPU を待っている返信は会話を止めるので、/translator は使えない。端末からも切り替えられるようにする。
+  translator = writeShellApplication {
+    name = "claude-translator";
+    runtimeInputs = [ coreutils ];
+    text = ''
+      chosen=$HOME/.claude/translator-plamo
+      case "''${1:-}" in
+        plamo) touch "$chosen" ;;
+        gemma) rm -f "$chosen" ;;
+        "") ;;
+        *)
+          echo "usage: claude-translator [gemma|plamo]" >&2
+          exit 2
+          ;;
+      esac
+      if [ -e "$chosen" ]; then echo plamo; else echo gemma; fi
+    '';
+  };
+in
+symlinkJoin {
+  name = "claudish-to-english-0.10.0";
+  paths = [
+    hook
+    ctl
+    translator
+  ];
+  passthru = { inherit src; };
+  meta = {
+    description = "Rewrite Claude Code replies in plain Japanese with the local Gemma 4";
+    homepage = "https://github.com/gvzdv/claudish-to-english";
+    license = lib.licenses.mit;
+    platforms = lib.platforms.linux;
+  };
+}

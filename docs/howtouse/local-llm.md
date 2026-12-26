@@ -1,8 +1,8 @@
-# ローカル LLM（PolyStrata Qwen4 + Colab Glimmer フォールバック）
+# ローカル LLM（PolyStrata の Qwen4・Gemma 4 + Colab Glimmer フォールバック）
 
 実装: [規則 local_llm](../../props/agents/services.dsl) / [local_llm.nixos.nix](../../props/agents/local_llm.nixos.nix) / [llm_router.home.nix](../../props/agents/llm_router.home.nix) / [polystrata](../../props/agents/polystrata/default.nix) / [llm-fallback-router](../../props/agents/llm-fallback-router/router.py) / [glimmer-colab.py](../../props/agents/llm-fallback-router/glimmer-colab.py)
 
-[PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.18` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** を常駐させ、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。
+[PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.18` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** と **Gemma 4 26B-A4B QAT UD-Q4_K_XL** を動かし、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。
 
 あわせて [規則 llm_router](../../props/agents/services.dsl)（`t3code` と `serve_local_llm` が要求する）がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が止まっているときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
 
@@ -15,9 +15,9 @@
 local_llm(nixos-desktop)
 ```
 
-モデル（`Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS` shard 1: 15.5 GB ＋ `Q8_0` PLE table shard 2: 21.8 GB、計 37.3 GB）は `/nix/store` を圧迫しないよう、サービス起動前の `polystrata-fetch-models` が固定の URL と SHA-256 で `/var/lib/polystrata/models/` へ配置・検証します。
+モデル（`Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS` shard 1: 15.5 GB ＋ `Q8_0` PLE table shard 2: 21.8 GB、計 37.3 GB。`gemma-4-26B-A4B-it-qat-UD-Q4_K_XL` と下書き用の `mtp-gemma-4-26B-A4B-it-Q8_0`: 14.7 GB。合計 52 GB）は `/nix/store` を圧迫しないよう、サービス起動前の `polystrata-fetch-models` が固定の URL と SHA-256 で `/var/lib/polystrata/models/` へ配置・検証します。
 
-すでにダウンロード済みのファイルが手元にある場合は、switch 前に移しておくと再ダウンロードを避けられます。
+すでにダウンロード済みのファイルが手元にある場合は、switch 前に移しておくと再ダウンロードを避けられます。ダウンロードが systemd の開始の制限時間（90 秒）を超えると、サービスは一度失敗し、再起動して続きから取ります。
 
 ```sh
 sudo install -d -m 0750 -o polystrata -g polystrata /var/lib/polystrata/models
@@ -44,6 +44,14 @@ nixos-desktop（RX 6600 8 GB、Threadripper 1950X、RAM 47 GiB）での実測目
 | 初回プロンプト処理（18.6K トークン） | 約 200 トークン/秒 |
 | 2 ターン目以降の KV 再利用 | 数百 ms（差分のみ処理） |
 | 生成（コード・ツール呼び出し） | 35〜54 トークン/秒（97K トークン時でも 42〜49 トークン/秒） |
+
+### Gemma 4 と Qwen4 の切り替え
+
+`model` に `gemma-4-26b-a4b-qat-ud-q4_k_xl` を指定すると、Gemma 4（32,768 コンテキスト）が答えます。[Claude の返信の書き直し](#claude-の返信を日本語に書き直す) が使います。
+
+GPU に載るモデルは一度に 1 つです。ほかのモデルを名指しした要求が来ると、先に届いた要求がすべて終わってから切り替えます。待っている要求は届いた順に答えるので、片方のモデルが使われ続けても、もう片方の順番は来ます。
+
+Gemma 4 の速さは、RX 6600 で毎秒 30〜35 トークンです。読み込みは、ファイルが RAM のキャッシュに残っていれば約 10 秒です（2026-12-25）。
 
 ### Colab Glimmer 1.5 優先・自動フォールバック（ポート 8082）
 
@@ -110,11 +118,11 @@ colab-glimmer status
 
 ## GPU の共用
 
-`polystrata` は、最初の要求でモデルを読み込み、RX 6600 の VRAM の大部分（約 7 GB）を使います。`xsaved` の計算や [Claude の返信の翻訳](../../projects/plamo-translate/README.md)、[画面と貼り付けの翻訳](../../projects/plamo-lens/README.md) とは、[GPU Queue](../../projects/gpu-queue/README.md) を通して交代します。
+`polystrata` は、最初の要求でモデルを読み込み、RX 6600 の VRAM の大部分（約 7 GB）を使います。`xsaved` の計算や [画面と貼り付けの翻訳](../../projects/plamo-lens/README.md) とは、[GPU Queue](../../projects/gpu-queue/README.md) を通して交代します。
 
 - 最後の要求から 2 分たつと、待っている計算か翻訳に GPU を譲ります。待っているものがなければ、モデルを載せたままにします。
-- 計算の途中で LLM への要求が来ると、今の区切りが終わってからモデルを読み込みます。5 分待っても空かなければ、HTTP 503 を返します。
-- 翻訳は、5 秒以内に GPU を借りられれば 8B、借りられなければ CPU の 2B で訳します。2B は 770 文字の英文に約 30 秒かかります。
+- 計算の途中で LLM への要求が来ると、今の区切りが終わってからモデルを読み込みます。要求は、それまで待ちます。
+- 画面と貼り付けの翻訳は、5 秒以内に GPU を借りられれば 8B、借りられなければ CPU の 2B で訳します。2B は 770 文字の英文に約 30 秒かかります。
 
 ゲームは GPU Queue を通らないので、`polystrata` は VRAM を空けません。ゲームで VRAM が足りないときは、次のコマンドでモデルを降ろします。次の要求で読み込み直します。
 
@@ -131,6 +139,29 @@ curl -L -o ~/.local/share/plamo/plamo-3-translate-2b-Q4_K_M.gguf \
   https://huggingface.co/pfnet/plamo-3-translate-2b-GGUF/resolve/main/plamo-3-translate-2b-Q4_K_M.gguf
 systemctl --user restart plamo-cpu
 ```
+
+## Claude の返信を日本語に書き直す
+
+[hosts/purposes.dsl](../../hosts/purposes.dsl) で `translate_claude(<ホスト>, <ユーザー>)` を選ぶと、[claudish-to-english](https://github.com/gvzdv/claudish-to-english) が Gemma 4 で、Claude Code の返信、質問の画面、T3 Code の `send_to_user` の文章を平易な日本語に書き直します。フックは設定 repo の `claude/settings.json` が呼びます。
+
+- 書き直すのは、端末か T3 Code で開いたセッションの返信です。`claude -p` とサブエージェントの返信は、そのまま出します。
+- GPU をほかの処理が使っている間は、順番が来るまで待ちます。その間、返信は表示されず、Claude も次の作業に進みません。4 時間近く待っても順番が来なければ、英語のまま出します。待たずに続けるには、[PLaMo に切り替えます](#gpu-を待たずに作業を続ける)。
+- `/claudish off` で止め、`/claudish on` で戻します。待っている返信には効きません。`/claudish last` は、直前の返信の原文を出します。ほかの操作は `/claudish` で確かめられます。
+- `polystrata` が動いていないときは、すぐに原文を出します。
+
+`claude/settings.json` の `MessageDisplay` と `PreToolUse` の `timeout` は 14400 秒にします。[claudish](../../props/agents/claudish/default.nix) が待つ時間の上限より短くすると、待っている途中で打ち切られます。
+
+### GPU を待たずに作業を続ける
+
+ほかの処理に GPU を使いながら Claude と作業するときは、端末で [PLaMo Translate](../../projects/plamo-translate/README.md) に切り替えます。
+
+```sh
+claude-translator plamo   # PLaMo で訳す。GPU の順番を待っている返信も、すぐに PLaMo で出す
+claude-translator gemma   # Gemma 4 に戻す
+claude-translator         # 今どちらを使うかを表示する
+```
+
+PLaMo は、GPU を 5 秒以内に借りられなければ、CPU の 2B のモデルで訳します。訳の質は Gemma 4 より落ちます。切り替えは、戻すまですべてのセッションに効きます。Claude が返信を待っていないときは、`/translator plamo` でも切り替えられます。
 
 ## Hermes から使う
 
@@ -170,13 +201,21 @@ model:
 
 ## やめる
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択から `local_llm(nixos-desktop)` を消して switch します。`/var/lib/polystrata` のモデルファイル（37.3 GB）は自動では消えないので、不要なら `sudo rm -rf /var/lib/polystrata` で削除します。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択から `local_llm(nixos-desktop)` を消して switch します。`/var/lib/polystrata` のモデルファイル（52 GB）は自動では消えないので、不要なら `sudo rm -rf /var/lib/polystrata` で削除します。
 
 ## 設計
 
 ### モデル本体を `/var/lib/polystrata` に置く
 
 37.3 GB の GGUF を `fetchurl` で `/nix/store` へ入れると、モデル更新のたびに 74 GB 以上の空き容量が必要になり、ルートディスクを圧迫します。そのためバイナリ・Python 環境・起動スクリプトだけを Nix store で宣言的に固定し、モデル本体は `polystrata-fetch-models` が固定 URL と SHA-256 検証付きで `/var/lib/polystrata/models` に管理します。
+
+### Gemma 4 を PolyStrata の 2 つ目のモデルにする
+
+Gemma 4 を GPU Queue の別のジョブにすると、Qwen4 が使われ続ける間は順番が来ません。`polystrata` が GPU を譲るのは、最後の要求から 2 分たったときだけだからです。同じサーバのモデルにすれば、要求が届いた順に答えます。
+
+31B ではなく 26B-A4B を使います。31B は毎トークンで全部の重みを読む dense のモデルで、8 GB の VRAM に収まりません。RX 6600 では毎秒 4 トークン程度と見積もっていて、1 つの返信の間、数分にわたって GPU をふさぎます。26B-A4B は一部の重みだけを読む MoE なので、RAM と分けて置いても速く動きます。
+
+PolyStrata のモデルの切り替えは、GPU Queue の順番を待たずに読み込みます。ほかの計算と重ならないように、[polystrata](../../props/agents/polystrata/default.nix) で 1 行だけ書き換えています。
 
 ### フォールバックをルーター層で吸収する
 

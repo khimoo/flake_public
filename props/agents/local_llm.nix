@@ -4,6 +4,8 @@
 {
   port = 8080;
   model = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
+  # 返信を日本語に書き直す（translate_claude）。要求の model で切り替わる。
+  gemma_model = "gemma-4-26b-a4b-qat-ud-q4_k_xl";
   # クライアントに知らせる長さ。Colab の L4 で動く Glimmer の --ctx-size で、これより大きいと、クライアントが圧縮せずに送り、
   # HTTP 400 を繰り返す。ローカルのモデルも、3 ビット量子化のため長いプロンプトで指示を見失うので、同じ値に揃える
   # （docs/howtouse/local-llm.md）。

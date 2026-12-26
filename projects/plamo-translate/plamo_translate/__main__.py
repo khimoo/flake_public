@@ -1,6 +1,5 @@
 """Claude Code hook: have Claude write in English, and show it to the user in Japanese."""
 
-from collections.abc import Callable
 import json
 import logging
 import sys
@@ -9,17 +8,16 @@ import time
 from .markdown import needs_translation, protect, split_code
 from .queue_client import TranslationError, translation_lease
 from .session import Conversation, open_fence, read_by_user
+from .tools import SEND_TO_USER, TOOLS
 from .translate import Translator
 
 # Below the hook timeout in the README: Claude Code drops the whole translation when the hook times out.
 _TIME_LIMIT = 270
 
-_SEND_TO_USER = "mcp__t3-code__send_to_user"
-
 _INSTRUCTIONS = f"""\
 A hook translates what you write to the user from English into Japanese before the user sees it. You and the transcript keep your English replies.
 
-- Write every reply, every progress note, and the input of AskUserQuestion and {_SEND_TO_USER} in English, even though the user writes in Japanese. Do not translate them yourself.
+- Write every reply, every progress note, and the input of AskUserQuestion and {SEND_TO_USER} in English, even though the user writes in Japanese. Do not translate them yourself.
 - Write complete sentences. Put code, commands, paths and identifiers in backticks or fenced blocks, which the hook leaves as they are.
 - The answer to AskUserQuestion comes back in Japanese.
 - The hook translates nothing else. Write files, commit messages and text for other tools in the language they would otherwise have. Quote or draft Japanese text as Japanese.
@@ -69,35 +67,8 @@ def _message(event: dict, deadline: float) -> dict | None:
     return {"displayContent": shown}
 
 
-def _questions(tool_input: dict, translate: Callable[[str], str]) -> dict:
-    def options(originals: list[dict]) -> list[dict]:
-        translated = [
-            option | {key: translate(option[key]) for key in ("label", "description") if key in option}
-            for option in originals
-        ]
-        # The answer that Claude receives is the label.
-        if len({option["label"] for option in translated}) < len(originals):
-            return [new | {"label": old["label"]} for new, old in zip(translated, originals)]
-        return translated
-
-    return {
-        "questions": [
-            question
-            | {key: translate(question[key]) for key in ("question", "header") if key in question}
-            | {"options": options(question["options"])}
-            for question in tool_input["questions"]
-        ]
-    }
-
-
-_TOOLS = {
-    "AskUserQuestion": _questions,
-    _SEND_TO_USER: lambda tool_input, translate: {"message": translate(tool_input["message"])},
-}
-
-
 def _tool(event: dict, deadline: float) -> dict | None:
-    translate_input = _TOOLS[event["tool_name"]]
+    translate_input = TOOLS[event["tool_name"]]
     texts = []
     translate_input(event["tool_input"], lambda text: texts.append(text) or text)
     if not any(map(_has_english, texts)):

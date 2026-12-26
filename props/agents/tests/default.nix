@@ -33,6 +33,28 @@
         touch "$out"
       '';
 
+  claudish-hook =
+    let
+      plamo-translate = pkgs.callPackage ../../../projects/plamo-translate { };
+      claudish = pkgs.callPackage ../claudish {
+        inherit plamo-translate;
+        model = "model";
+        port = 0;
+      };
+    in
+    pkgs.runCommand "claudish-hook"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.jq
+          pkgs.curl
+        ];
+      }
+      ''
+        python3 -B ${./claudish-hook.py} ${../claudish/hook.py} ${claudish.src} ${plamo-translate}
+        touch "$out"
+      '';
+
   alook-open = python "alook-open" ./alook-open.py {
     tools = [
       pkgs.bash

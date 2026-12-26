@@ -1,5 +1,5 @@
 # PolyStrata v0.2.20-poly.18 (Linux x64 HIP RDNA2) + Python API server + model fetcher.
-# 37.3 GB のモデル本体は /nix/store に複製せず、起動前スクリプト（polystrata-fetch-models）が
+# 52 GB のモデル本体は /nix/store に複製せず、起動前スクリプト（polystrata-fetch-models）が
 # 固定の URL と SHA-256 で /var/lib/polystrata/models に配置・検証する。
 {
   lib,
@@ -12,6 +12,8 @@
   bash,
   writeShellApplication,
   gpu-queue,
+  qwenModel,
+  gemmaModel,
 }:
 let
   version = "0.2.20-poly.18";
@@ -41,6 +43,9 @@ let
     ]
   );
 
+  # GPU の順番が来るまで要求を待たせる秒数。短いと、呼ぶ側がそれぞれ送り直しを持つことになる。
+  beforeLoadTimeout = 86400;
+
   # ISTA-DASLab Qwen4-35B-A3B GSQ-RCO IQ3_XXS (BF16 比 100.2%, RAM 下限 24 GB)
   modelRev = "0742705378427bf2655f4cfbbfa4cc1a03d37a97";
   modelBase = "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/${modelRev}";
@@ -52,6 +57,15 @@ let
   shard2Sha256 = "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e";
   shard1Size = "15537914144";
   shard2Size = "21760487616";
+
+  # Google の QAT（4 ビットで動かす前提の学習）の重みを Unsloth が量子化したもの。返信を日本語に書き直すのに使う。
+  gemmaBase = "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-qat-GGUF/resolve/7b92b5b28818151e8669af2e45e88d6086f490dd";
+  gemmaName = "gemma-4-26B-A4B-it-qat-UD-Q4_K_XL.gguf";
+  gemmaSha256 = "a7c5bc715f5ff8e99a3e8901ce7d2b42b402c669bf24f7c5250747633d0f5891";
+  gemmaSize = "14249047104";
+  gemmaDraftName = "mtp-gemma-4-26B-A4B-it-Q8_0.gguf";
+  gemmaDraftSha256 = "75f58e20c32281d1adc086c0569d53f147e8d81a7b8493cf4a73a028415f67af";
+  gemmaDraftSize = "461785600";
 in
 stdenv.mkDerivation {
   pname = "polystrata-qwen4-rdna2";
@@ -66,6 +80,11 @@ stdenv.mkDerivation {
     mkdir -p "$out/bin" "$out/libexec/engine" "$out/share/polystrata"
     tar -xzf ${engineTarball} -C "$out/libexec/engine"
     cp -r ${polystrataSrc}/terminal "$out/share/polystrata/terminal"
+    # モデルの切り替えは、before_load（gpu-queue の順番待ち）を通さずにエンジンを起動する。ほかの計算が GPU を使っていると
+    # 重なるので、起動だけを次の要求に任せる。要求は before_load を通ってから読み込む。
+    chmod u+w "$out/share/polystrata/terminal/serve" "$out/share/polystrata/terminal/serve/server.py"
+    substituteInPlace "$out/share/polystrata/terminal/serve/server.py" \
+      --replace-fail "groups = start_model(cfg, tok)" "groups = start_model(cfg, tok, lazy=True)"
 
     cat > "$out/libexec/strata-poly-wrapped" <<'EOF'
 #!${bash}/bin/bash
@@ -82,7 +101,7 @@ set -euo pipefail
 STATE_DIR="''${1:-/var/lib/polystrata}"
 MODELS="$STATE_DIR/models"
 PACK="$STATE_DIR/pack"
-mkdir -p "$MODELS" "$PACK"
+mkdir -p "$MODELS" "$PACK/gemma4"
 
 fetch_and_verify() {
   local url="$1" dst="$2" expected_size="$3" expected_sha="$4"
@@ -99,6 +118,8 @@ fetch_and_verify() {
 
 fetch_and_verify "${shard1Url}" "$MODELS/${shard1Name}" "${shard1Size}" "${shard1Sha256}"
 fetch_and_verify "${shard2Url}" "$MODELS/${shard2Name}" "${shard2Size}" "${shard2Sha256}"
+fetch_and_verify "${gemmaBase}/${gemmaName}" "$MODELS/${gemmaName}" "${gemmaSize}" "${gemmaSha256}"
+fetch_and_verify "${gemmaBase}/MTP/${gemmaDraftName}" "$MODELS/${gemmaDraftName}" "${gemmaDraftSize}" "${gemmaDraftSha256}"
 
 if [ ! -f "$PACK/qwen4exp-40x256.prof" ]; then
   ${coreutils}/bin/cp "@out@/libexec/engine/profiles/qwen4exp-40x256.prof" "$PACK/qwen4exp-40x256.prof"
@@ -110,6 +131,13 @@ if [ ! -f "$PACK/tokenizer/vocab.json" ]; then
   ${pyEnv}/bin/python "@out@/share/polystrata/terminal/tools/strata_tokenizer.py" \
     --gguf "$MODELS/${shard1Name}" \
     --out "$PACK"
+fi
+
+if [ ! -f "$PACK/gemma4/tokenizer/vocab.json" ]; then
+  echo "polystrata: extracting Gemma 4 tokenizer into $PACK/gemma4/tokenizer ..."
+  ${pyEnv}/bin/python "@out@/share/polystrata/terminal/tools/strata_tokenizer.py" \
+    --gguf "$MODELS/${gemmaName}" \
+    --out "$PACK/gemma4"
 fi
 EOF
     substituteInPlace "$out/bin/polystrata-fetch-models" --replace-fail "@out@" "$out"
@@ -140,7 +168,7 @@ cat > "$CFG" <<JSON
   ],
   "cwd": "@out@/share/polystrata/terminal",
   "tokenizer": "$STATE_DIR/pack/tokenizer",
-  "model_name": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+  "model_name": "${qwenModel}",
   "display_name": "Qwen4-35B-A3B GSQ-RCO IQ3_XXS",
   "arch": "qwen4exp",
   "backend": "hip",
@@ -151,9 +179,36 @@ cat > "$CFG" <<JSON
   "conversation_cache_disk_dir": "$STATE_DIR/conversations",
   "conversation_cache_disk_mib": 8192,
   "before_load": ["${gpu-queue}/bin/gpu-queue", "turn"],
-  "before_load_timeout_s": 300,
+  "before_load_timeout_s": ${toString beforeLoadTimeout},
   "before_load_strict": true,
+  "switch_on_request": true,
   "log": "$STATE_DIR/strata-qwen4-gsq.log"
+}
+JSON
+
+# 同じフォルダの strata-*.json は、要求の model で名指しされたときに切り替わる。
+cat > "$STATE_DIR/strata-gemma4.json" <<JSON
+{
+  "exe": "@out@/libexec/strata-poly-wrapped",
+  "args": [
+    "--model", "$STATE_DIR/models/${gemmaName}",
+    "--max-context", "32768",
+    "--expert-profile", "$STATE_DIR/pack/gemma4/expert-profile.txt",
+    "--draft-model", "$STATE_DIR/models/${gemmaDraftName}",
+    "--kv-whole",
+    "--vram-reserve-mib", "384",
+    "--any-node"
+  ],
+  "cwd": "@out@/share/polystrata/terminal",
+  "tokenizer": "$STATE_DIR/pack/gemma4/tokenizer",
+  "model_name": "${gemmaModel}",
+  "display_name": "Gemma 4 26B-A4B QAT-UD-Q4_K_XL",
+  "backend": "hip",
+  "lazy_load": true,
+  "before_load": ["${gpu-queue}/bin/gpu-queue", "turn"],
+  "before_load_timeout_s": ${toString beforeLoadTimeout},
+  "before_load_strict": true,
+  "log": "$STATE_DIR/strata-gemma4.log"
 }
 JSON
 
@@ -168,7 +223,7 @@ EOF
   '';
 
   meta = {
-    description = "PolyStrata inference server for Qwen4-35B-A3B GSQ-RCO on AMD RDNA2 HIP";
+    description = "PolyStrata inference server for Qwen4-35B-A3B GSQ-RCO and Gemma 4 26B-A4B on AMD RDNA2 HIP";
     platforms = [ "x86_64-linux" ];
   };
 }

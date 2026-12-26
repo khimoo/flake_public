@@ -1,10 +1,12 @@
-# 手段: PolyStrata（Qwen4-35B-A3B GSQ-RCO IQ3_XXS）を AMD RDNA2 HIP で動かし、
+# 手段: PolyStrata（Qwen4-35B-A3B GSQ-RCO IQ3_XXS と Gemma 4 26B-A4B QAT）を AMD RDNA2 HIP で動かし、
 # OpenAI / Anthropic 互換の API を http://127.0.0.1:8080/v1 に出す（docs/howtouse/local-llm.md）。
 { pkgs, ... }:
 let
   local_llm = import ./local_llm.nix { };
   polystrata = pkgs.callPackage ./polystrata {
     gpu-queue = (import ../system/gpu_queue.nix { inherit pkgs; }).cli;
+    qwenModel = local_llm.model;
+    gemmaModel = local_llm.gemma_model;
   };
   stateDir = "/var/lib/polystrata";
 in
@@ -23,7 +25,7 @@ in
   environment.systemPackages = [ polystrata ];
 
   systemd.services.polystrata = {
-    description = "PolyStrata local LLM server (Qwen4-35B-A3B GSQ-RCO IQ3_XXS)";
+    description = "PolyStrata local LLM server (Qwen4-35B-A3B and Gemma 4 26B-A4B)";
     wantedBy = [ "multi-user.target" ];
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];

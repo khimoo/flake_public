@@ -105,6 +105,7 @@ translate_claude(m, u) <= {
   ```,
   claude_code(m, u),
   agent_sync(m, u),
+  local_llm(m),
   plamo_server(m, u)
 }
 translate_desktop(m, u) <= {
