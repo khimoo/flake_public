@@ -46,7 +46,7 @@ gpu-queue check                # 宣言と、宣言したプログラムが実�
 | `provider` | タスクが使う常駐サーバ。省略できる。このタスクのために、このサーバの `release` は実行しない |
 | `release` | 常駐サーバに VRAM を空けさせるコマンド |
 
-flake_public では、利用目的 `gpu_queue` を選んだユーザーの Home Manager の設定に、同じ形で `local.gpuQueue` を書きます。`device` には、事実 `gpu_device` の値が入ります。JSON はそこから作られ、ビルド時に `gpu-queue check` が確かめます。
+flake_public では、利用目的 `gpu_queue` を選んだユーザーの Home Manager の設定に、同じ形で `local.gpuQueue` を書きます。`device` には、事実 `gpu_device` の値が入ります。JSON はそこから作られ、ビルド時に `gpu-queue check` が確かめます。列はユーザーごとに別なので、1 台で 2 人が `gpu_queue` を選ぶと、評価が止まります。
 
 ```nix
 local.gpuQueue = {

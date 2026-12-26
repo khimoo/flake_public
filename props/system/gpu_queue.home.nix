@@ -25,10 +25,15 @@ let
         else
           task.requiredVramMiB
       );
-  declarations = {
-    inherit (cfg) device providers;
-    tasks = lib.mapAttrs (_: task: task // { requiredVramMiB = requirement task; }) cfg.tasks;
-  };
+  declarations =
+    tasks:
+    pkgs.writeText "gpu-queue-declarations.json" (
+      builtins.toJSON {
+        inherit (cfg) device providers;
+        inherit tasks;
+      }
+    );
+  guarded = lib.mapAttrs (_: task: task // { requiredVramMiB = requirement task; }) cfg.tasks;
   # 二つのモジュールの宣言を混ぜると、どちらも書いていないコマンドができる。
   records =
     options:
@@ -77,7 +82,9 @@ in
   config = {
     home.packages = [ gpu-queue ];
     xdg.configFile."gpu-queue/config.json".source = pkgs.runCommand "gpu-queue-config.json" { } ''
-      cp ${pkgs.writeText "gpu-queue-declarations.json" (builtins.toJSON declarations)} "$out"
+      # guard を付けると、必要な VRAM を出力するコマンドは guard の引数になり、検査されない。
+      ${lib.getExe gpu-queue} --config ${declarations cfg.tasks} check
+      cp ${declarations guarded} "$out"
       ${lib.getExe gpu-queue} --config "$out" check
     '';
   };
