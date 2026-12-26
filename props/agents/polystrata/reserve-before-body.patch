@@ -1,0 +1,51 @@
+--- a/terminal/serve/server.py
++++ b/terminal/serve/server.py
+@@ -18482,6 +18482,8 @@
+         _conn_header_sent = False
+         _is_chunked = False
+         _content_length = 0
++        expects_continue = False                            # the client holds the body back until 100 Continue
++        reserved = False                                    # this request counts in admission_reserved
+         DRAIN_SECONDS = 5                                   # the longest an unread body is read and dropped
+ 
+         def log_message(self, fmt, *args):
+@@ -18500,6 +18502,8 @@
+             self._conn_header_sent = False
+             self._is_chunked = False
+             self._content_length = 0
++            self.expects_continue = False
++            self.reserved = False
+             try:
+                 self.connection.settimeout(self.timeout)
+             except OSError:
+@@ -18537,6 +18541,10 @@
+             self.close_connection = True
+             super().send_error(code, message, explain)
+ 
++        def handle_expect_100(self):
++            self.expects_continue = True                    # _body answers it: not before the request is reserved
++            return True
++
+         def _chunked(self) -> bool:
+             """#893: a body sent as Transfer-Encoding: chunked (a relay or proxy that does not buffer it).  By RFC 9112
+             it wins over a Content-Length."""
+@@ -18628,6 +18636,10 @@
+ 
+         def _body(self) -> bytes:
+             self.body_read = True
++            if self.expects_continue:
++                self.expects_continue = False
++                self.wfile.write(b"HTTP/1.1 100 Continue\r\n"
++                                 + (b"X-PolyStrata-Reserved: 1\r\n" if self.reserved else b"") + b"\r\n")
+             limit = body_limit()
+             if self._chunked():
+                 try:
+@@ -19369,7 +19381,7 @@
+             reserved = False
+             try:
+                 if path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
+-                    reserved = svc.reserve_inference()
++                    self.reserved = reserved = svc.reserve_inference()
+                     if reserved is None:
+                         error = {"type": "server_error", "code": "server_draining",
+                                  "message": "this instance is draining; retry against the next instance"}

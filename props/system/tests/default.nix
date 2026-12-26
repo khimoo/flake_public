@@ -74,7 +74,8 @@
       alice = "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000; {}'".format
       assert machine.succeed(alice("gpu-queue run fits called")) == "declared called\n"
       assert machine.execute(alice("gpu-queue try large"))[0] == 75
-      machine.succeed(alice("python3 ${./gpu_queue_calls.py}"), timeout=60)
+      # At the first boot, the user manager can start before Home Manager has linked the units.
+      machine.succeed(alice("systemctl --user daemon-reload; python3 ${./gpu_queue_calls.py}"), timeout=60)
       machine.succeed(
           alice("GPU_QUEUE=$(command -v gpu-queue) python3 ${../../../projects/gpu-queue-next/tests/test_gpu_queue.py}"),
           timeout=300,

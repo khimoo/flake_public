@@ -5,6 +5,7 @@
   python,
   mockPaths,
   package,
+  inputs,
   agentsHome,
   fixtureUsers,
   real,
@@ -64,6 +65,99 @@
     args = [ ../alook-open.sh ];
     env.packages = named "alook-open";
   };
+
+  # The gate, the task declarations and the patched server, with the real queue, a fake engine and a fake GPU.
+  polystrata-gate =
+    let
+      local_llm = import ../local_llm.nix { };
+      polystrata = pkgs.callPackage ../polystrata {
+        gpu-queue = null;
+        qwenModel = local_llm.model;
+        gemmaModel = local_llm.gemma_model;
+      };
+    in
+    pkgs.testers.runNixOSTest {
+      name = "polystrata-gate";
+      nodes.machine =
+        { lib, pkgs, ... }:
+        {
+          imports = [ inputs.home-manager.nixosModules.home-manager ];
+          environment.systemPackages = [ pkgs.python3 ];
+          security.sudo.wheelNeedsPassword = false;
+          users.users = {
+            alice = {
+              isNormalUser = true;
+              uid = 1000;
+              extraGroups = [ "wheel" ];
+              linger = true;
+            };
+            polystrata = {
+              isSystemUser = true;
+              group = "polystrata";
+            };
+          };
+          users.groups.polystrata = { };
+          systemd.tmpfiles.rules = [
+            "d /run/gpu"
+            "f /run/gpu/mem_info_vram_total 0644 - - - ${toString (8176 * 1024 * 1024)}"
+            "f /run/gpu/mem_info_vram_used 0666 - - - 0"
+            "d /run/fake 0777"
+            "f /run/fake/events 0666"
+          ];
+          systemd.services.polystrata = {
+            wantedBy = [ "multi-user.target" ];
+            preStart = ''
+              echo download >>/run/fake/events
+              while [ -e /run/fake/hold-download ]; do sleep 0.02; done
+            '';
+            serviceConfig = {
+              User = "polystrata";
+              ExecStart = lib.escapeShellArgs [
+                (lib.getExe polystrata.pyEnv)
+                "-B"
+                ./polystrata_engine.py
+                polystrata.terminal
+                local_llm.engine_port
+                local_llm.model
+                "qwen4exp"
+                local_llm.gemma_model
+                "gemma4"
+              ];
+            };
+          };
+          home-manager = {
+            useGlobalPkgs = true;
+            useUserPackages = true;
+            users.alice = {
+              imports = [
+                ../local_llm.home.nix
+                ../../system/gpu_queue_next.home.nix
+              ];
+              home.stateVersion = "25.11";
+              local.gpuQueue = {
+                device = "/run/gpu";
+                tasks.batch = {
+                  command = [
+                    (lib.getExe pkgs.bash)
+                    "-c"
+                  ];
+                  requiredVramMiB = 4000;
+                };
+              };
+            };
+          };
+        };
+      testScript = ''
+        machine.wait_for_unit("user@1000.service")
+        machine.wait_for_unit("home-manager-alice.service")
+        machine.wait_for_unit("polystrata.service")
+        # At the first boot, the user manager can start before Home Manager has linked the units.
+        machine.succeed(
+            "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000; systemctl --user daemon-reload; systemctl --user start polystrata-gate; python3 ${./polystrata_gate.py} ${toString local_llm.port} ${toString local_llm.engine_port} ${local_llm.model} ${local_llm.gemma_model}'",
+            timeout=180,
+        )
+      '';
+    };
 
   gemini-decide = python "gemini-decide" ./gemini-decide.py {
     env.GEMINI_DECIDE_UNDER_TEST = ../gemini-decide.py;
@@ -142,7 +236,10 @@
 
   # The generated ~/.pi/agent, loaded by the pi that is installed with it.
   pi = python "pi" ./pi.py {
-    tools = [ pkgs.bash ] ++ builtins.filter (p: pkgs.lib.getName p == "pi") fixtureUsers.carol.home.packages;
+    tools = [
+      pkgs.bash
+    ]
+    ++ builtins.filter (p: pkgs.lib.getName p == "pi") fixtureUsers.carol.home.packages;
     env = {
       PI_MODELS_JSON = fixtureUsers.carol.home.file.".pi/agent/models.json".source;
       PI_LOOP_GUARD = fixtureUsers.carol.home.file.".pi/agent/extensions/local-loop-guard.ts".source;

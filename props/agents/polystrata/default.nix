@@ -6,6 +6,7 @@
   stdenv,
   fetchurl,
   fetchFromGitHub,
+  applyPatches,
   python3,
   curl,
   coreutils,
@@ -19,11 +20,21 @@ let
   version = "0.2.20-poly.18";
   rev = "1d358f5cc985e559ff9ec0517c23836cb659e4a5";
 
-  polystrataSrc = fetchFromGitHub {
-    owner = "simplexai-labs";
-    repo = "PolyStrata";
-    inherit rev;
-    hash = "sha256-XP0pfWnWcC6qRoeYVaw/AsQVrHcY+Vq7tV/mwJfxIWs=";
+  polystrataSrc = applyPatches {
+    name = "polystrata-source";
+    src = fetchFromGitHub {
+      owner = "simplexai-labs";
+      repo = "PolyStrata";
+      inherit rev;
+      hash = "sha256-XP0pfWnWcC6qRoeYVaw/AsQVrHcY+Vq7tV/mwJfxIWs=";
+    };
+    patches = [
+      # モデルの切り替えは、before_load（gpu-queue の順番待ち）を通さずにエンジンを起動する。ほかの計算が GPU を使っていると
+      # 重なるので、起動だけを次の要求に任せる。要求は before_load を通ってから読み込む。
+      ./switch-starts-lazily.patch
+      # 上流は、要求を実行中に数える前に本文を求める。中継（gate.py）が途中で消えると、次のタスクが始まった後に計算を始める。
+      ./reserve-before-body.patch
+    ];
   };
 
   engineTarball = fetchurl {
@@ -80,11 +91,6 @@ stdenv.mkDerivation {
     mkdir -p "$out/bin" "$out/libexec/engine" "$out/share/polystrata"
     tar -xzf ${engineTarball} -C "$out/libexec/engine"
     cp -r ${polystrataSrc}/terminal "$out/share/polystrata/terminal"
-    # モデルの切り替えは、before_load（gpu-queue の順番待ち）を通さずにエンジンを起動する。ほかの計算が GPU を使っていると
-    # 重なるので、起動だけを次の要求に任せる。要求は before_load を通ってから読み込む。
-    chmod u+w "$out/share/polystrata/terminal/serve" "$out/share/polystrata/terminal/serve/server.py"
-    substituteInPlace "$out/share/polystrata/terminal/serve/server.py" \
-      --replace-fail "groups = start_model(cfg, tok)" "groups = start_model(cfg, tok, lazy=True)"
 
     cat > "$out/libexec/strata-poly-wrapped" <<'EOF'
 #!${bash}/bin/bash
@@ -221,6 +227,11 @@ EOF
     chmod +x "$out/bin/polystrata-server"
     runHook postInstall
   '';
+
+  passthru = {
+    inherit pyEnv;
+    terminal = "${polystrataSrc}/terminal";
+  };
 
   meta = {
     description = "PolyStrata inference server for Qwen4-35B-A3B GSQ-RCO and Gemma 4 26B-A4B on AMD RDNA2 HIP";
