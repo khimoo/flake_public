@@ -35,6 +35,7 @@ programming(m, u) <= {
   shell(m, u),
   git(m, u),
   daily_editing(m, u),
+  lazygit_neovim(m, u),
   dev_tools(m, u),
   use_ai_agents(m, u),
   build_slice(m, u),
@@ -44,7 +45,7 @@ programming_without_ai(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./programming_without_ai.home.nix
   ```,
-  gui_apps(m, u), web_browsing(m, u), shell(m, u), git(m, u), daily_editing(m, u), dev_tools(m, u), use_uv(m, u)
+  gui_apps(m, u), web_browsing(m, u), shell(m, u), git(m, u), daily_editing(m, u), lazygit_neovim(m, u), dev_tools(m, u), use_uv(m, u)
 }
 rust(m, u) <= {
   home.unsafe(m, u) ```nix

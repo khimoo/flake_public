@@ -1,5 +1,5 @@
 follow_communities(m, u) <= { slack(m, u), use_ai_agents(m, u) }
-grow_notes(m, u) <= { web_browsing(m, u), memex_sync(m, u), obsidian(m, u), shell(m, u), git(m, u), daily_editing(m, u), use_ai_agents(m, u) }
+grow_notes(m, u) <= { web_browsing(m, u), memex_sync(m, u), obsidian(m, u), shell(m, u), git(m, u), daily_editing(m, u), lazygit_neovim(m, u), use_ai_agents(m, u) }
 memex(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./memex.home.nix

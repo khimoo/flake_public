@@ -24,3 +24,9 @@ github_ssh(m) <= {
     import ./github_ssh.nixos.nix
   ```
 }
+lazygit_neovim(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./lazygit_neovim.home.nix
+  ```,
+  git(m, u), neovim(m, u)
+}

@@ -2,7 +2,7 @@
 
 gitsigns で行番号の横に変更ステータスを表示し、変更箇所（hunk）ごとの操作を行います。diffview では指定したリビジョン間の差分を専用タブで閲覧できます。
 
-設定ファイル: `lua/plugins/git.lua`
+設定ファイル: `lua/plugins/git.lua`、[lazygit_neovim.lua](../../../props/development/lazygit_neovim.lua)（lazygit との行き来）
 
 ## lazygit との行き来
 

@@ -2,7 +2,7 @@
 
 ターミナルで動作する Git の TUI。ステージ/コミット/プッシュ/ブランチ操作を高速に行える。
 
-> 設定: [props/development/git.home.nix](../../../props/development/git.home.nix)
+> 設定: [props/development/git.home.nix](../../../props/development/git.home.nix)、Neovim との行き来は [lazygit_neovim.home.nix](../../../props/development/lazygit_neovim.home.nix)
 > delta がページャーとして自動適用される (side-by-side diff)。
 
 ## 起動
