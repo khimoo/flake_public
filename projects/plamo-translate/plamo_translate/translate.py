@@ -1,7 +1,6 @@
 """Translate between English and Japanese with PLaMo 3 Translate."""
 
 from collections.abc import Iterable
-from http.client import HTTPException
 import logging
 import time
 
@@ -85,7 +84,7 @@ class Translator:
             return text
         try:
             translation = self._request(protected)
-        except (OSError, HTTPException, TranslationError, ValueError, LookupError) as error:
+        except (TranslationError, LookupError) as error:
             logger.warning("Showing the original of one part: %s", error)
             return text
         restored = restore(translation, kept)

@@ -73,8 +73,10 @@ class HookTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-    def llama(self, port_name, translate, healthy=True, size=8192):
-        """Run a llama-server on the port that the client reads from port_name. Return the texts it was given."""
+    def llama(self, port_name, translate, healthy=True, size=8192, props=None):
+        """Run a llama-server on the port that the client reads from port_name. Return the texts it was given.
+
+        props replaces the whole HTTP answer to GET /props."""
         texts = []
         test = self
 
@@ -88,6 +90,9 @@ class HookTest(unittest.TestCase):
                 self.wfile.write(json.dumps(body).encode())
 
             def do_GET(self):
+                if props and self.path == "/props":
+                    self.wfile.write(props)
+                    return
                 self.reply(200 if healthy else 503, {"status": "ok", "default_generation_settings": {"n_ctx": size}})
 
             def do_POST(self):
@@ -175,6 +180,31 @@ class HookTest(unittest.TestCase):
             with self.subTest(name):
                 self.queue(script)
                 self.assertEqual(self.show("Done."), "できました。")
+
+    def test_server_that_does_not_tell_its_size_is_not_used(self):
+        ok = b"HTTP/1.0 200 OK\r\n"
+        for name, props in (
+            ("no HTTP", b"junk\r\n\r\n"),
+            ("cut off", ok + b"Content-Length: 99\r\n\r\n{}"),
+            ("no JSON", ok + b"\r\n{"),
+            ("no size", ok + b"\r\n{}"),
+            ("no number", ok + b'\r\n{"default_generation_settings": {"n_ctx": "8192"}}'),
+        ):
+            with self.subTest(name):
+                self.queue()
+                self.llama("_GPU_PORT", lambda text: "", props=props)
+                self.llama("CPU_PORT", lambda text: "できました。")
+                self.assertEqual(self.show("Done."), "できました。")
+                self.assertTrue(self.calls.read_text().endswith("end\n"))
+                self.llama("CPU_PORT", lambda text: "", props=props)
+                self.assertEqual(self.show("Done."), "Done.")
+
+    def test_failed_translation_is_not_sent_to_the_other_server(self):
+        self.queue()
+        self.llama("_GPU_PORT", lambda text: None)
+        texts = self.llama("CPU_PORT", lambda text: "できました。")
+        self.assertEqual(self.show("Done."), "Done.")
+        self.assertEqual(texts, [])
 
     def test_english_stays_when_no_server_answers(self):
         self.llama("CPU_PORT", lambda text: "", healthy=False)

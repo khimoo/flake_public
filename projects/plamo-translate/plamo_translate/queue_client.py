@@ -18,7 +18,9 @@ CPU_PORT = 18081
 _STARTED = b"started\n"
 # The exit status of `gpu-queue try` when the task cannot start now.
 _BUSY = 75
-_GPU_WAIT = 5
+# gpu-queue answers within the 10 seconds that it gives to a VRAM probe. If the wait ended earlier, the probe would stay in the
+# queue without its caller.
+_GPU_WAIT = 12
 _STARTUP_TIMEOUT = 30
 _GPU_REQUEST_TIMEOUT = 90
 _CPU_REQUEST_TIMEOUT = 300
@@ -34,14 +36,18 @@ class TranslationError(RuntimeError):
 
 
 def request_json(port: int, method: str, path: str, timeout: float, payload: dict | None = None):
+    """Return the JSON that the server answers. Every other outcome is a TranslationError."""
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {} if body is None else {"Content-Type": "application/json"}
-    with closing(HTTPConnection(_HOST, port, timeout=timeout)) as conn:
-        conn.request(method, path, body=body, headers=headers)
-        with conn.getresponse() as response:
-            if response.status != 200:
-                raise TranslationError(f"PLaMo HTTP status {response.status}")
-            return json.load(response)
+    try:
+        with closing(HTTPConnection(_HOST, port, timeout=timeout)) as conn:
+            conn.request(method, path, body=body, headers=headers)
+            with conn.getresponse() as response:
+                if response.status != 200:
+                    raise TranslationError(f"PLaMo HTTP status {response.status}")
+                return json.load(response)
+    except (OSError, HTTPException, ValueError) as error:
+        raise TranslationError(f"PLaMo did not answer {path}: {error!r}") from error
 
 
 def _wait_for_health(port: int, timeout: float, task: subprocess.Popen | None = None) -> None:
@@ -53,7 +59,7 @@ def _wait_for_health(port: int, timeout: float, task: subprocess.Popen | None = 
             health = request_json(port, "GET", "/health", min(1.5, remaining))
             if isinstance(health, dict) and health.get("status") == "ok":
                 return
-        except (OSError, HTTPException, TranslationError, ValueError):
+        except TranslationError:
             pass
         time.sleep(min(0.25, max(0, deadline - time.monotonic())))
     raise TranslationError("PLaMo server did not become healthy before the startup timeout")
@@ -92,8 +98,10 @@ def _gpu_server():
 
 
 def _server(port: int, timeout: float, context_tokens: int) -> Server:
-    properties = request_json(port, "GET", "/props", 5)
-    return Server(port, timeout, properties["default_generation_settings"]["n_ctx"], context_tokens)
+    match request_json(port, "GET", "/props", 5):
+        case {"default_generation_settings": {"n_ctx": int(size)}}:
+            return Server(port, timeout, size, context_tokens)
+    raise TranslationError("PLaMo did not tell the size of its context")
 
 
 @contextmanager
