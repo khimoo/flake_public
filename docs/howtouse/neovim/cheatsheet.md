@@ -41,7 +41,7 @@ which-key では表示されないキーバインド。カテゴリ別に分類�
 | `j` / `k` | n | 表示行で移動 (標準の `gj`/`gk` と入れ替え) | keymaps.lua |
 | `gj` / `gk` | n | 実際の行で移動 | keymaps.lua |
 | `<C-w>` + `h/j/k/l` | n | 分割の間を移動 | Vim 標準 |
-| `Ctrl+Shift+N` | n, x, i, t | 今のディレクトリで ng をもう 1 つ開く (ng のみ) | keymaps.lua |
+| `Ctrl+Shift+N` | n, x, i, t | 今のディレクトリで ng をもう 1 つ開く (ng のみ) | ng.lua |
 | `<C-o>` / `<C-i>` | n | ジャンプリストを戻る/進む | Vim 標準 |
 | `{` / `}` | n | 段落移動 | Vim 標準 |
 

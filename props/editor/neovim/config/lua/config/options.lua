@@ -10,12 +10,8 @@ vim.opt.nuw = 4
 vim.wo.wrap = false
 
 -- 編集
--- kitty では OSC 52、ng では Neovim の OS clipboard provider (wl-copy / xclip) を使う。
-if vim.g.ng then
-    vim.opt.guifont = "PlemolJP Console NF:h15"
-else
-    vim.g.clipboard = "osc52"
-end
+-- 端末では、SSH 越しでも手元に届く OSC 52 でコピーする。
+vim.g.clipboard = "osc52"
 vim.opt.clipboard:append { "unnamedplus" }
 vim.opt.ignorecase = true
 vim.opt.smartindent = true

@@ -1,7 +1,7 @@
 # ウィンドウとキーの役割分担
 
 使い方: [Niri](../howtouse/niri.md) / [kitty](../howtouse/cli-tools/kitty.md) / [ng](../howtouse/neovim/ng.md)
-実装: [config.kdl](../../props/desktop/niri/config.kdl)、[kitty.conf](../../props/gui/kitty.conf)、[keymaps.lua](../../props/editor/neovim/config/lua/config/keymaps.lua)、[ng](../../props/editor/ng/)
+実装: [config.kdl](../../props/desktop/niri/config.kdl)、[kitty.conf](../../props/gui/kitty.conf)、[ng.lua](../../props/editor/ng.lua)、[ng](../../props/editor/ng/)
 
 ## 役割
 

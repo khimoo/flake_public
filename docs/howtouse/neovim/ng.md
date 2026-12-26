@@ -18,6 +18,7 @@ kitty で対象プロジェクトに移動して `ng .` を実行する。GUI �
 
 `ng-remote` のウィンドウから開いた ng には、リモート側の変更の自動更新が付かない。必要なときは `ng-remote` をもう一度実行する。
 
+設定: [ng.lua](../../../props/editor/ng.lua)（ng で開いた Neovim だけに効く）
 設計: [ウィンドウとキーの役割分担](../../architecture/window-model.md)
 
 ## 入力とコピペ
