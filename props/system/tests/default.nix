@@ -1,6 +1,15 @@
 # The GPU queue in the home of a user, on a machine with systemd and a fake GPU.
-{ pkgs, inputs, ... }:
 {
+  pkgs,
+  inputs,
+  python,
+  ...
+}:
+{
+  gpu-queue-stop-caller = python "gpu-queue-stop-caller" ./gpu_queue_stop_caller.py {
+    repo = [ ../gpu_queue_stop_caller.py ];
+  };
+
   # The Home Manager declarations reach the program, and its queue keeps its guarantees with real scopes.
   gpu-queue-home = pkgs.testers.runNixOSTest {
     name = "gpu-queue-home";
