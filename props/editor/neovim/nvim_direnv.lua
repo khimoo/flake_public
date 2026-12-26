@@ -1,6 +1,6 @@
+-- shell の direnv hook と同じ export を、Neovim の cwd に対して行う。
 -- cwd を変更するときは direnv の環境を更新してから LSP を再起動する。
 -- 連続した変更は直列化し、古いディレクトリの結果を適用しない。
-local M = {}
 local running = false
 local pending
 
@@ -46,31 +46,18 @@ local function refresh()
     end)
 end
 
-function M.switch(path)
-    if not path or vim.fn.isdirectory(path) ~= 1 then
-        vim.notify("Project directory does not exist: " .. tostring(path), vim.log.levels.WARN)
-        return
-    end
-    local dir = vim.fs.normalize(path)
-    if dir ~= vim.fs.normalize(vim.fn.getcwd()) then
-        vim.api.nvim_set_current_dir(dir)
-    end
-end
-
-function M.setup()
-    vim.api.nvim_create_user_command("DirenvReload", function()
-        pending = vim.fn.getcwd()
-        refresh()
-    end, { desc = "Reload project environment with direnv" })
-    vim.api.nvim_create_autocmd("DirChanged", {
-        callback = function()
-            pending = vim.fn.getcwd()
-            refresh()
-        end,
-    })
-    -- アプリ一覧からの起動でも初期ディレクトリの .envrc を読む。
+vim.api.nvim_create_user_command("DirenvReload", function()
     pending = vim.fn.getcwd()
     refresh()
-end
+end, { desc = "Reload project environment with direnv" })
+vim.api.nvim_create_autocmd("DirChanged", {
+    callback = function()
+        pending = vim.fn.getcwd()
+        refresh()
+    end,
+})
+-- アプリ一覧からの起動でも初期ディレクトリの .envrc を読む。
+pending = vim.fn.getcwd()
+refresh()
 
-return M
+return {}

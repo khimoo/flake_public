@@ -8,11 +8,9 @@ in
   local.neovim.tinymist_on_sshfs = [
     {
       data = {
-        lsp = {
-          tinymistOutput = {
-            findmnt = util_linux.findmnt;
-            fsType = "fuse.sshfs";
-          };
+        tinymistOutput = {
+          findmnt = util_linux.findmnt;
+          fsType = "fuse.sshfs";
         };
       };
     }

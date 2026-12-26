@@ -25,7 +25,7 @@ gui_editing(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./gui_editing.home.nix
   ```,
-  ng(m, u)
+  neovim(m, u), ng(m, u)
 }
 ng(m, u) <= {
   home.unsafe(m, u) ```nix

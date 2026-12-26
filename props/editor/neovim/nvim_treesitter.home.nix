@@ -3,7 +3,7 @@
 {
   local.neovim.nvim_treesitter = [
     {
-      feature = "treesitter";
+      specs = [ ./nvim_treesitter.lua ];
       packages = [
         pkgs.tree-sitter
         pkgs.stdenv.cc

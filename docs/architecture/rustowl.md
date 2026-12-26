@@ -14,13 +14,13 @@ flake input `rustowl` は [nix-community/rustowl-flake](https://github.com/nix-c
 
 このflakeは `rust-toolchain.toml` に固定された nightly を rust-overlay で用意し、RustOwl をソースからビルドする。`$out/bin/sysroot/<toolchain>` に toolchain を配置するため、RustOwl の sysroot 探索がstore内で完結し、実行時ダウンロードへフォールバックしない。
 
-[flake.nix](../../flake.nix) は x86_64 Linux の `packages.${system}` に `rustowl` と `rustowl-nvim` を、同じ locked input の `inputs.rustowl.packages.${system}` から組で公開する。`overlays/neovim-tools.nix` は同じ input から `rustowl-locked` と `rustowl-nvim-locked` を pkgs に入れる。コンポーネント `nvim_rustowl` は、サーバーを rustowl 機能の `data.command` に、対応するプラグインを同機能の `data.plugin` に書き込む（`nvim/nix/features.lua` の `data.rustowl` に生成）。activation は無い。
+[flake.nix](../../flake.nix) は x86_64 Linux の `packages.${system}` に `rustowl` と `rustowl-nvim` を、同じ locked input の `inputs.rustowl.packages.${system}` から組で公開する。`overlays/neovim-tools.nix` は同じ input から `rustowl-locked` と `rustowl-nvim-locked` を pkgs に入れる。コンポーネント `nvim_rustowl` は、サーバーを `data.command` に、対応するプラグインを `data.plugin` に書き込む（`nvim/nix/features.lua` の `data.nvim_rustowl` に生成）。activation は無い。
 
 LSP サーバーと同じく、`rustowl` はシェルの PATH に入れない。シェルから使うときは `nix run .#rustowl -- <引数>` で、同じ版を実行する。
 
 ## Neovim 連携
 
-`lua/features/rustowl.lua` は `require("config.nix").data.rustowl` を読み、lazy.nvim には `dir` でstore内のプラグインを指す。LSPの起動コマンドも絶対store pathで渡す。
+[nvim_rustowl.lua](../../props/editor/neovim/nvim_rustowl.lua) は `require("config.nix").data.nvim_rustowl` を読み、lazy.nvim には `dir` でstore内のプラグインを指す。LSPの起動コマンドも絶対store pathで渡す。
 
 - サーバとプラグインが同じflakeから来るため、両者のバージョンが常に一致する
 - 絶対pathを使うので、旧方式が残した `~/.local/bin/rustowl` がPATHで優先されても影響しない

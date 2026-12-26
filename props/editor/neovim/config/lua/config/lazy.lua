@@ -28,11 +28,17 @@ if not vim.uv.fs_access(config_dir, "W") then
   lockfile = state_lockfile
 end
 
--- 外部コマンドや Nix の生成物を使うプラグインは lua/features/ に置き、Home Manager が
--- 有効にした機能だけを読み込む。lua/plugins/ の一括 import はそれらを拾わない。
+-- 外部コマンドや Nix の値を使うプラグインの spec は、その機能のディレクトリに置き、
+-- 有効な機能の分だけ Home Manager が渡す。
 local spec = { { import = "plugins" } }
-for _, name in ipairs(require("config.nix").features) do
-  spec[#spec + 1] = { import = "features." .. name }
+for _, file in ipairs(require("config.nix").specs) do
+  -- 関数の import なら、1 つのファイルが壊れていても lazy.nvim がエラーを表示して残りを読み込む。
+  spec[#spec + 1] = {
+    name = file.name,
+    import = function()
+      return dofile(file.path)
+    end,
+  }
 end
 
 require("lazy").setup({

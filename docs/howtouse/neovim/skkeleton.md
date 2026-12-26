@@ -2,7 +2,7 @@
 
 SKK 方式で日本語を入力する環境。skkeleton は denops.vim を介して Deno 上で動作し、現在の入力モードは skkeleton_indicator によって表示される。辞書データは Nix 経由で導入・管理される。
 
-設定: `lua/features/skkeleton.lua`
+設定: [nvim_skkeleton.lua](../../../props/editor/neovim/nvim_skkeleton.lua)
 
 ## 切り替え
 

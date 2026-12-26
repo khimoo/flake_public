@@ -2,7 +2,7 @@ if vim.g.ng and not vim.g.ng_pin then
     return {}
 end
 
-local data = require("config.nix").data.skkeleton
+local data = require("config.nix").data.nvim_skkeleton
 
 return {
     { 'delphinus/skkeleton_indicator.nvim', opts = {} }, -- skkeletonのdependenciesに書くと一番最初だけ表示されない(おそらくlazy読み込みが考慮されていない)

@@ -3,7 +3,7 @@
 {
   local.neovim.nvim_render_markdown = [
     {
-      feature = "render_markdown";
+      specs = [ ./nvim_render_markdown.lua ];
       packages = [ pkgs.python3Packages.pylatexenc ];
     }
   ];

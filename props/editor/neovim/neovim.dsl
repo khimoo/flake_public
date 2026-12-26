@@ -34,7 +34,7 @@ nvim_render_markdown(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./nvim_render_markdown.home.nix
   ```,
-  neovim(m, u)
+  neovim(m, u), nvim_treesitter(m, u)
 }
 nvim_rust(m, u) <= {
   home.unsafe(m, u) ```nix

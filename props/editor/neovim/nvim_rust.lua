@@ -5,7 +5,7 @@ return {
     lazy = false,
     init = function()
       -- 生成元: props/editor/neovim/nvim_rust.home.nix
-      local codelldb_path = require("config.nix").data.rust.codelldb
+      local codelldb_path = require("config.nix").data.nvim_rust.codelldb
       local suffix = vim.fn.has('macunix') == 1 and 'dylib' or 'so'
       local liblldb_path = vim.fn.fnamemodify(codelldb_path, ':h:h') .. '/lldb/lib/liblldb.' .. suffix
 

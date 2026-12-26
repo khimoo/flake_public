@@ -3,12 +3,10 @@
 {
   local.neovim.nvim_skkeleton = [
     {
-      feature = "skkeleton";
+      specs = [ ./nvim_skkeleton.lua ];
       packages = [ pkgs.deno ];
       data = {
-        skkeleton = {
-          dictionary = "${pkgs.skk-jisyo-dict}";
-        };
+        dictionary = "${pkgs.skk-jisyo-dict}";
       };
     }
   ];

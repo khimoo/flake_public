@@ -33,7 +33,7 @@ dotfiles-mode reset               # 全対象を通常モードへ戻す
 - **Quickshell ハブ（`quickshell`）**: 切替時に `quickshell-hub.service` と `quickshell-overlay-hub.service` を `systemctl --user restart --no-block` で再起動します。ホストに入っていないほうの再起動は失敗するだけです。
 - **kanshi（`kanshi`）**: 切替時に `kanshictl reload` を実行します。OFF（store）中は設定が読み取り専用のため、`kanshi-switch` でプロファイルの作成・編集・削除・既定変更を行う前に `kanshi` を ON にしてください（切替自体は OFF でも行えます）。
 - **kitty（`kitty`）**: 切替時に起動中の `kitty` プロセスへ `SIGUSR1` を送ります（新規ウィンドウは自動で反映）。
-- **Neovim（`nvim`）**: 次回起動から反映されます。OFF（store）中は `lazy-lock.json` が読み取り専用のため、[lazy.lua](../../props/editor/neovim/config/lua/config/lazy.lua) が lockfile の書き込み先を `~/.local/state/nvim/lazy-lock.json` へ逃がします（switch / OFF 時に store 版の `lazy-lock.json` を同期）。`:Lazy update` の結果をリポジトリへ反映するときは `nvim` を ON にして実行してください。
+- **Neovim（`nvim`）**: 次回起動から反映されます。`~/.config/nvim` の外にある機能の spec（`nvim_lsp.lua` など）も、同じ checkout から読みます。OFF（store）中は `lazy-lock.json` が読み取り専用のため、[lazy.lua](../../props/editor/neovim/config/lua/config/lazy.lua) が lockfile の書き込み先を `~/.local/state/nvim/lazy-lock.json` へ逃がします（switch / OFF 時に store 版の `lazy-lock.json` を同期）。`:Lazy update` の結果をリポジトリへ反映するときは `nvim` を ON にして実行してください。
 
 - **Memex（`memex`）** は `~/sagyo/memex-nix/skeleton` を参照します。Vault 内でリンク済みの静的ファイルが切り替わります。編集や既存 Vault の切り替えは [Vault の骨格を編集する](memex-vault-skeleton.md) を参照してください。
 

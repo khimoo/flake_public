@@ -2,7 +2,7 @@
 {
   local.neovim.nvim_telescope = [
     {
-      feature = "telescope";
+      specs = [ ./nvim_telescope.lua ];
       packages = [ pkgs.ripgrep ];
     }
   ];

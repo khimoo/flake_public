@@ -5,12 +5,18 @@
 
 ## 設定の変更
 
-`~/.config/nvim` はチェックアウトした `props/editor/neovim/config/` へのシンボリックリンクになっているため、Lua ファイルを編集すれば、Home Manager を switch（反映）しなくても次回の Neovim 起動時から反映されます。
+Lua ファイルを編集してすぐに試すには、[Dev モード](../dotfiles-mode.md)で `nvim` を ON にします。次に起動した Neovim から、チェックアウトの内容を読み込みます。OFF のときは、最後に switch した世代の内容を使います。
 
-外部コマンドや Nix の値を利用するプラグインは、`lua/features/<名前>.lua` の spec と、コンポーネント `props/editor/neovim/nvim_<名前>.home.nix` がペアになっています（[利用目的ごとの設定](../purpose-config.md)）。
-機能の追加・削除や、利用するツール・設定値の変更は、Home Manager の適用（switch）によって反映されます。
-spec ファイル名と機能名が一致しない場合、Nix の評価時に assertion エラーで停止します。
-なお、機能の spec ファイルを削除した際は、Neovim を起動する前に switch を実行してください。先に起動してしまうと、前世代の機能一覧が削除済みのファイルを読み込もうとして import エラーが発生します。
+外部コマンドや Nix の値を使うプラグインは、機能ごとに分かれています。機能は、使う道具と値を書く `<名前>.home.nix` と、lazy.nvim の spec を返す `<名前>.lua` を、その機能のディレクトリに並べます（例: [nvim_lsp.home.nix](../../../props/editor/neovim/nvim_lsp.home.nix) と [nvim_lsp.lua](../../../props/editor/neovim/nvim_lsp.lua)）。
+
+機能を足す手順は次のとおりです。
+
+1. `<名前>.lua` に spec を書く。Nix の値は `require("config.nix").data.<名前>` で読む。
+2. `<名前>.home.nix` で `local.neovim.<名前>` に `specs`、`packages`、`data` を書く。
+3. DSL の規則で `<名前>.home.nix` を import し、`neovim(m, u)` を右辺に挙げる（[利用目的ごとの設定](../purpose-config.md)）。
+4. switch する。
+
+機能を外すときは、規則とこの 2 つのファイルを消して switch します。機能の追加と削除、道具と値の変更は、Dev モードが ON でも switch するまで反映されません。
 
 ## プラグインの更新
 

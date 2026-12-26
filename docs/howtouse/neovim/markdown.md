@@ -2,7 +2,7 @@
 
 装飾、数式の近似表示、箇条書きの入力補助、ブラウザの枠なしウィンドウによるライブプレビュー（画像・Mermaid・KaTeX 数式）を備えた環境で Markdown を編集する。
 
-設定: `lua/plugins/lang/markdown/`、`lua/features/render_markdown.lua`、`lua/config/preview_browser.lua`
+設定: `lua/plugins/lang/markdown/`、[nvim_render_markdown.lua](../../../props/editor/neovim/nvim_render_markdown.lua)、`lua/config/preview_browser.lua`
 
 Markdown ファイルを開くと、長い行は自動で折り返して表示され、スペルチェックが有効になる（日本語は誤りとして扱われない）。
 

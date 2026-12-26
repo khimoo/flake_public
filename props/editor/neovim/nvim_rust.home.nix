@@ -2,11 +2,9 @@
 {
   local.neovim.nvim_rust = [
     {
-      feature = "rust";
+      specs = [ ./nvim_rust.lua ];
       data = {
-        rust = {
-          codelldb = "${pkgs.vscode-extensions.vadimcn.vscode-lldb}/share/vscode/extensions/vadimcn.vscode-lldb/adapter/codelldb";
-        };
+        codelldb = "${pkgs.vscode-extensions.vadimcn.vscode-lldb}/share/vscode/extensions/vadimcn.vscode-lldb/adapter/codelldb";
       };
     }
   ];

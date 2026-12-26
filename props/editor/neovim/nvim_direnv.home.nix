@@ -2,7 +2,7 @@
 {
   local.neovim.nvim_direnv = [
     {
-      feature = "direnv";
+      specs = [ ./nvim_direnv.lua ];
       packages = [ pkgs.direnv ];
     }
   ];

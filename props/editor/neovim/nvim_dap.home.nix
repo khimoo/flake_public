@@ -2,11 +2,9 @@
 {
   local.neovim.nvim_dap = [
     {
-      feature = "dap";
+      specs = [ ./nvim_dap.lua ];
       data = {
-        dap = {
-          python = lib.getExe' pkgs.python-debugpy "python";
-        };
+        python = lib.getExe' pkgs.python-debugpy "python";
       };
     }
   ];

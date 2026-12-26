@@ -1,3 +1,14 @@
+local function switch_project(path)
+    if not path or vim.fn.isdirectory(path) ~= 1 then
+        vim.notify("Project directory does not exist: " .. tostring(path), vim.log.levels.WARN)
+        return
+    end
+    local dir = vim.fs.normalize(path)
+    if dir ~= vim.fs.normalize(vim.fn.getcwd()) then
+        vim.api.nvim_set_current_dir(dir)
+    end
+end
+
 -- skkeletonがinsertenterで読み込まれることを前提に書いてる
 return {
     {
@@ -28,7 +39,7 @@ return {
                             local selected = require("telescope.actions.state").get_selected_entry(prompt_bufnr)
                             require("telescope.actions").close(prompt_bufnr)
                             if selected then
-                                require("config.project").switch(selected.value)
+                                switch_project(selected.value)
                             end
                         end,
                     },

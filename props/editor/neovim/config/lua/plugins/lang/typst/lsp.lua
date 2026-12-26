@@ -1,4 +1,4 @@
--- tinymist の override。features/lsp.lua の opts.servers に deep-merge される。
+-- tinymist の override。nvim_lsp.lua の opts.servers に deep-merge される。
 -- optional なので、lsp 機能を外すとこの spec も外れる。
 local main_file = require("plugins.lang.typst.main_file")
 local output_path = require("plugins.lang.typst.output_path")

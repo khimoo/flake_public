@@ -1,4 +1,4 @@
-# サーバー名は lua/features/lsp.lua が vim.lsp.enable に渡す。
+# サーバー名は nvim_lsp.lua が vim.lsp.enable に渡す。
 { lib, pkgs, ... }:
 let
   _SERVERS = [
@@ -31,7 +31,7 @@ in
 {
   local.neovim.nvim_lsp = [
     {
-      feature = "lsp";
+      specs = [ ./nvim_lsp.lua ];
       packages =
         map (
           p:
@@ -42,15 +42,13 @@ in
         ) _SERVERS
         ++ [ pkgs.nixfmt ];
       data = {
-        lsp = {
-          servers = map (
-            p'':
-            let
-              s = builtins.elemAt p'' 1;
-            in
-            s
-          ) _SERVERS;
-        };
+        servers = map (
+          p'':
+          let
+            s = builtins.elemAt p'' 1;
+          in
+          s
+        ) _SERVERS;
       };
     }
   ];

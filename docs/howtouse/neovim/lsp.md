@@ -2,16 +2,16 @@
 
 定義へのジャンプ、参照の一覧表示、リネーム、診断は LSP で行います。なお、Rust は rustaceanvim が個別に管理しています（[lang-rust.md](./lang-rust.md) を参照）。
 
-設定ファイル: `lua/features/lsp.lua`、`lua/config/lsp/keymaps.lua`、`lua/config/lsp/diagnostics.lua`
+設定ファイル: [nvim_lsp.lua](../../../props/editor/neovim/nvim_lsp.lua)
 
 ## サーバーの追加
 
 1. [nvim_lsp.home.nix](../../../props/editor/neovim/nvim_lsp.home.nix) の `_SERVERS` に `("foo", "foo_ls")` を追加する（1つ目は nixpkgs のパッケージ名、2つ目は nvim-lspconfig のサーバー名）。
 2. Home Manager を switch する。
 
-`lspServers` に 1 行追加するだけで、サーバーが Neovim の PATH に追加され、同時に `vim.lsp.enable("foo_ls")` による有効化処理も行われるため、他の箇所を修正する必要はありません。
+`_SERVERS` に 1 行追加するだけで、サーバーが Neovim の PATH に追加され、同時に `vim.lsp.enable("foo_ls")` による有効化処理も行われるため、他の箇所を修正する必要はありません。
 
-サーバーごとの個別設定は、`lua/features/lsp.lua` の `opts.servers.<サーバー名>` に記述します。
+サーバーごとの個別設定は、`nvim_lsp.lua` の `opts.servers.<サーバー名>` に記述します。
 言語ごとの設定は、各言語のディレクトリから同じ `opts.servers` に追加できます（例: `lua/plugins/lang/typst/lsp.lua` の tinymist）。仕組みの詳細は [spec のマージ](../../architecture/neovim/spec-merge.md) を参照してください。
 
 ## キーマップ

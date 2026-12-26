@@ -10,8 +10,8 @@ Markdown や Typst のような言語ごとの設定は、`lua/plugins/lang/<言
 
 | 共通の spec | 言語の spec | 足すもの |
 |------------|------------|---------|
-| `features/treesitter.lua`（nvim-treesitter） | `lang/markdown/treesitter.lua`、`lang/typst/treesitter.lua` | `opts.ensure_installed` にパーサーを足す |
-| `features/lsp.lua`（nvim-lspconfig） | `lang/typst/lsp.lua` | `opts.servers.tinymist` に設定と `on_attach` を足す |
+| `nvim_treesitter.lua`（nvim-treesitter） | `lang/markdown/treesitter.lua`、`lang/typst/treesitter.lua` | `opts.ensure_installed` にパーサーを足す |
+| `nvim_lsp.lua`（nvim-lspconfig） | `lang/typst/lsp.lua` | `opts.servers.tinymist` に設定と `on_attach` を足す |
 
 `on_attach` のような関数も `opts` のマージで渡るので、サーバーに固有の autocmd も言語のディレクトリに置ける。
 言語の spec には `optional = true` を付け、treesitter や lsp の機能を外すと一緒に外れるようにする。

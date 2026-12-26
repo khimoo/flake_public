@@ -2,7 +2,7 @@
 
 Telescope でファイル・文字列・シンボルのファジー検索を行い、Oil でディレクトリを通常のバッファのように編集します。
 
-設定ファイル: `lua/features/telescope.lua`、`lua/plugins/oil.lua`
+設定ファイル: [nvim_telescope.lua](../../../props/editor/neovim/nvim_telescope.lua)、`lua/plugins/oil.lua`
 
 ## 検索（Telescope）
 

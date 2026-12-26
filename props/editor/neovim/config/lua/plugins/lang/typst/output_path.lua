@@ -16,7 +16,7 @@ end
 ---@param root string tinymist のプロジェクトルート
 ---@return string|nil tinymist の outputPath。条件に当てはまらなければ nil
 function M.resolve(root)
-  local condition = (require("config.nix").data.lsp or {}).tinymistOutput
+  local condition = (require("config.nix").data.tinymist_on_sshfs or {}).tinymistOutput
   local runtime = vim.env.XDG_RUNTIME_DIR
   if not condition or not runtime or not on_mount_type(root, condition) then
     return nil

@@ -2,7 +2,7 @@
 
 構文木（Syntax Tree）を活用し、シンタックスハイライト、ノード単位の範囲選択、関数や引数単位でのカーソル移動および編集を行う。
 
-設定: `lua/features/treesitter.lua`、ノード単位選択のキーマップは `lua/config/keymaps.lua`
+設定: [nvim_treesitter.lua](../../../props/editor/neovim/nvim_treesitter.lua)、ノード単位選択のキーマップは `lua/config/keymaps.lua`
 
 パーサーは nvim-treesitter によってローカル環境でコンパイルされる。新たな言語のパーサーを追加する場合は、該当言語の設定ディレクトリ（例: `lua/plugins/lang/markdown/treesitter.lua`）の `ensure_installed` に記述を追加する。仕様の詳細は [spec のマージ](../../architecture/neovim/spec-merge.md) を参照。
 追加したパーサーは次回起動時にバックグラウンドで非同期コンパイルされるため、ビルドが完了するまではその言語のハイライトは適用されない。

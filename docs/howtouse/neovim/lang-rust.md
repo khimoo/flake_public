@@ -2,7 +2,7 @@
 
 rustaceanvim が rust-analyzer を管理し、RustOwl が所有権とライフタイムをコード上に可視化する。cargo および rust-analyzer は各プロジェクトの devShell で提供されるものを利用する。
 
-設定: `lua/features/rust.lua`、`lua/features/rustowl.lua`、`lua/plugins/lang/rustowl-hover.lua`
+設定: [nvim_rust.lua](../../../props/editor/neovim/nvim_rust.lua)、[nvim_rustowl.lua](../../../props/editor/neovim/nvim_rustowl.lua)
 
 ## rustaceanvim のコマンド
 

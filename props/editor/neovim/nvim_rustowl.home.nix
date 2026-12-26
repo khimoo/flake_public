@@ -4,12 +4,10 @@
 {
   local.neovim.nvim_rustowl = [
     {
-      feature = "rustowl";
+      specs = [ ./nvim_rustowl.lua ];
       data = {
-        rustowl = {
-          command = lib.getExe' pkgs.rustowl-locked "rustowl";
-          plugin = "${pkgs.rustowl-nvim-locked}";
-        };
+        command = lib.getExe' pkgs.rustowl-locked "rustowl";
+        plugin = "${pkgs.rustowl-nvim-locked}";
       };
     }
   ];

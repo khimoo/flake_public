@@ -2,7 +2,7 @@
 
 nvim-dap を使用してブレークポイントの設定、ステップ実行、変数の確認を行います。デバッグを開始すると nvim-dap-view のパネルが開き、変数の値がコードの横にインライン表示されます。
 
-設定ファイル: `lua/features/dap.lua`（Python: `lua/config/dap/python.lua`、Go: `lua/plugins/lang/go.lua`、Rust: [lang-rust.md](./lang-rust.md)）
+設定ファイル: [nvim_dap.lua](../../../props/editor/neovim/nvim_dap.lua)（Go: `lua/plugins/lang/go.lua`、Rust: [lang-rust.md](./lang-rust.md)）
 
 ## キーマップ
 

@@ -1,8 +1,8 @@
+local rustowl = require("config.nix").data.nvim_rustowl
+
 -- rustowl hover_text display via mouse hover
 -- Independently requests rustowl/cursor and shows hover_text in a floating window.
 -- Does not depend on rustowl plugin internals; only uses the LSP protocol.
-
-local M = {}
 
 local float_win = nil
 local float_buf = nil
@@ -112,7 +112,7 @@ local function on_mouse_move()
   end
 end
 
-function M.setup()
+local function setup_hover()
   vim.o.mousemoveevent = true
 
   vim.keymap.set('', '<MouseMove>', on_mouse_move)
@@ -129,4 +129,31 @@ function M.setup()
   })
 end
 
-return M
+return {
+  name = 'rustowl',
+  dir = rustowl.plugin,
+  ft = 'rust',
+  opts = {
+    client = { cmd = { rustowl.command } },
+    -- rustowl starts a full `cargo check --workspace` (nightly, target/owl) as soon
+    -- as the server starts, so only start it on demand via <leader>lo.
+    auto_attach = false,
+    auto_enable = false,
+    idle_time = 500,
+  },
+  keys = {
+    {
+      '<leader>lo',
+      function()
+        -- Start the server, or attach this buffer to the running one, then toggle.
+        require('rustowl.lsp').start()
+        require('rustowl').toggle()
+      end,
+      desc = 'RustOwl toggle (starts the server on first use)',
+    },
+  },
+  config = function(_, opts)
+    require('rustowl').setup(opts)
+    setup_hover()
+  end,
+}
