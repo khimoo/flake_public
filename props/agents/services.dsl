@@ -23,6 +23,22 @@ hermes_hands(m, u) <= {
     import ./hermes_hands.home.nix
   ```
 }
+hermes_task_briefing(m, u) <= {
+  serve_hermes(m, u),
+  failure_notify(m, u),
+  home.unsafe(m, u) ```nix
+    import ./hermes_task_briefing.home.nix
+  ```
+}
+hermes_task_collect(m, u) <= {
+  serve_hermes(service_host(hermes), service_user(hermes)),
+  ssh_route(m, u, service_host(hermes), service_user(hermes)),
+  gemini_decisions(m, u),
+  failure_notify(m, u),
+  home.unsafe(m, u, service_host(hermes)) ```nix
+    import ./hermes_task_collect.home.nix
+  ```
+}
 hermes_watch(m, u) <= {
   serve_hermes(m, u),
   nixos.unsafe(m, u) ```nix

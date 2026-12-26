@@ -99,6 +99,7 @@ select {
   use_hermes(nixos-desktop, pomu)
   # nixos-oci の Hermes に、このアカウントでのコマンド実行とファイルの編集を許す。
   hermes_hands(nixos-desktop, pomu)
+  hermes_task_collect(nixos-desktop, pomu)
   personal_folders(nixos-desktop, pomu)
   make_music(nixos-desktop, pomu)
   game(nixos-desktop, pomu)
@@ -156,6 +157,7 @@ select {
   xsaved_web_resident(nixos-oci, pomu)
   xsaved_backup(nixos-oci, pomu)
   hermes_watch(nixos-oci, pomu)
+  hermes_task_briefing(nixos-oci, pomu)
 
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)
