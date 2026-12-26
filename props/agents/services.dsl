@@ -37,7 +37,7 @@ local_llm(m) <= {
     import ./local_llm.home.nix
   ```,
   nixos.hardware.graphics.enable(m) = true,
-  expose_services(m, service_user(local_llm)),
+  account.linger(m, service_user(local_llm)) = true,
   gpu_queue(m, service_user(local_llm))
 }
 llm_router(m, u) <= {
