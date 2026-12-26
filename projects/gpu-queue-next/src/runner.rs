@@ -24,6 +24,7 @@ const TIMEOUT: &str = match option_env!("GPU_QUEUE_TIMEOUT") {
 };
 
 const PROBE_SECONDS: u32 = 10;
+const PROBE_BYTES: usize = 64;
 const RELEASE_SECONDS: u32 = 60;
 const TURN_POLL: Duration = Duration::from_millis(500);
 
@@ -125,7 +126,7 @@ impl Queued {
                     let releases = &self.call.job.releases;
                     if let Some((provider, release)) = releases.get(turn % releases.len().max(1)) {
                         self.describe(&format!("asking {provider} to release VRAM"));
-                        if let Err(error) = self.help(release, RELEASE_SECONDS)? {
+                        if let Err(error) = self.help(release, RELEASE_SECONDS, Stdio::null())? {
                             reason += &format!("; the release of {provider} {error}");
                         }
                         turn += 1;
@@ -142,16 +143,10 @@ impl Queued {
     fn look(&self) -> Result<Look> {
         let required = match &self.call.job.required {
             Requirement::Fixed(required) => *required,
-            Requirement::Probe(probe) => {
-                self.describe("asking how much VRAM the task needs");
-                match self.help(probe, PROBE_SECONDS)? {
-                    Ok(answer) => match count(&answer) {
-                        Some(required) => Mib(required),
-                        None => return failed("the VRAM probe did not print a number of MiB"),
-                    },
-                    Err(error) => return Ok(Look::Unknown(format!("the VRAM probe {error}"))),
-                }
-            }
+            Requirement::Probe(probe) => match self.probe(probe)? {
+                Ok(required) => required,
+                Err(error) => return Ok(Look::Unknown(format!("the VRAM probe {error}"))),
+            },
         };
         let vram = match Vram::read(&self.call.device) {
             Ok(vram) => vram,
@@ -168,13 +163,39 @@ impl Queued {
         }
     }
 
-    /// Runs a probe or a release. Returns what it printed, or how it failed.
-    fn help(&self, argv: &Argv, seconds: u32) -> Result<std::result::Result<String, String>> {
-        // A pipe would stay open for as long as any descendant of the helper holds it.
-        let output = memfd_create("gpu-queue-helper", MemfdFlags::CLOEXEC)
+    /// Asks a probe how much VRAM the task needs. Returns the amount, or how the probe failed.
+    fn probe(&self, argv: &Argv) -> Result<std::result::Result<Mib, String>> {
+        self.describe("asking how much VRAM the task needs");
+        // A pipe would stay open for as long as any descendant of the probe holds it.
+        let output = memfd_create("gpu-queue-probe", MemfdFlags::CLOEXEC)
             .map(File::from)
             .context("create a buffer")?;
         let stdout = output.try_clone().context("create a buffer")?;
+        if let Err(error) = self.help(argv, PROBE_SECONDS, stdout.into())? {
+            return Ok(Err(error));
+        }
+        // The last byte is only used by an answer that is too long.
+        let mut answer = [0; PROBE_BYTES + 1];
+        let length = output.read_at(&mut answer, 0).context("read a buffer")?;
+        let required = str::from_utf8(&answer[..length])
+            .ok()
+            .filter(|answer| answer.len() <= PROBE_BYTES)
+            .and_then(count);
+        match required {
+            Some(required) => Ok(Ok(Mib(required))),
+            None => failed(format!(
+                "the VRAM probe did not print a number of MiB in at most {PROBE_BYTES} bytes"
+            )),
+        }
+    }
+
+    /// Runs a probe or a release. Returns how it failed.
+    fn help(
+        &self,
+        argv: &Argv,
+        seconds: u32,
+        stdout: Stdio,
+    ) -> Result<std::result::Result<(), String>> {
         let child = self.queue.start(self.number, || {
             // timeout(1) bounds the helper even if this process is killed.
             Command::new(TIMEOUT)
@@ -196,9 +217,7 @@ impl Queued {
         if !status.success() {
             return Ok(Err(format!("failed ({status})")));
         }
-        let mut answer = [0; 64];
-        let length = output.read_at(&mut answer, 0).context("read a buffer")?;
-        Ok(Ok(String::from_utf8_lossy(&answer[..length]).into_owned()))
+        Ok(Ok(()))
     }
 
     fn start(self) -> Error {

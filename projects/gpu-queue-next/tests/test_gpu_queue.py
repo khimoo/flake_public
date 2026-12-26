@@ -295,14 +295,20 @@ class Queue(unittest.TestCase):
     def test_probe_decides_the_amount(self):
         answer = self.root / "answer"
         probe = self.script("probe", f"cat {answer}")
-        self.config = self.declare({"probed": {**self.sh, "requiredVramMiB": probe}})
+        released = self.root / "released"
+        self.config = self.declare({"probed": {**self.sh, "requiredVramMiB": probe}},
+                                   {"other": {"release": self.script("release", f"touch {released}")}})
         self.vram(used=5000)
+        zeros = "0" * 60
         for text, code in [("3000\n", 3), ("0", 3), ("3001\n", UNAVAILABLE), ("8001\n", FAILED),
-                           ("", FAILED), ("-1\n", FAILED), ("3000 MiB\n", FAILED), ("1\n1\n", FAILED)]:
+                           ("", FAILED), ("-1\n", FAILED), ("3000 MiB\n", FAILED), ("1\n1\n", FAILED),
+                           # An answer has at most 64 bytes. The start of a longer one means nothing.
+                           (zeros + "300\n", 3), (zeros + "3000\n", FAILED), (zeros + "40000\n", FAILED)]:
             answer.write_text(text)
             self.assertEqual(self.command("try", "probed", "exit 3").returncode, code, text)
             if code != UNAVAILABLE:
                 self.assertEqual(self.command("run", "probed", "exit 3").returncode, code, text)
+        self.assertFalse(released.exists())
 
     def test_unknown_amounts_wait_without_a_release(self):
         released = self.root / "released"
