@@ -99,7 +99,7 @@ def _gpu_server():
 
 def _server(port: int, timeout: float, context_tokens: int) -> Server:
     match request_json(port, "GET", "/props", 5):
-        case {"default_generation_settings": {"n_ctx": int(size)}}:
+        case {"default_generation_settings": {"n_ctx": int(size)}} if size > 0 and not isinstance(size, bool):
             return Server(port, timeout, size, context_tokens)
     raise TranslationError("PLaMo did not tell the size of its context")
 

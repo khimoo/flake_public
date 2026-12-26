@@ -183,12 +183,17 @@ class HookTest(unittest.TestCase):
 
     def test_server_that_does_not_tell_its_size_is_not_used(self):
         ok = b"HTTP/1.0 200 OK\r\n"
+        sized = ok + b'\r\n{"default_generation_settings": {"n_ctx": %s}}'
         for name, props in (
             ("no HTTP", b"junk\r\n\r\n"),
             ("cut off", ok + b"Content-Length: 99\r\n\r\n{}"),
             ("no JSON", ok + b"\r\n{"),
             ("no size", ok + b"\r\n{}"),
-            ("no number", ok + b'\r\n{"default_generation_settings": {"n_ctx": "8192"}}'),
+            ("no number", sized % b'"8192"'),
+            ("true", sized % b"true"),
+            ("false", sized % b"false"),
+            ("zero", sized % b"0"),
+            ("negative", sized % b"-1"),
         ):
             with self.subTest(name):
                 self.queue()
