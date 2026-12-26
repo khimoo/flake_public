@@ -49,6 +49,10 @@ let
       value = system configurations "test-remote-build-self";
       message = "remote_build: this host is the home server";
     };
+    gpu-task-declared-twice = {
+      value = system configurations "test-gpu-task-twice";
+      message = "is defined multiple times while it's expected to be unique";
+    };
     two-xsaved-servers-on-a-host = {
       value = system configurations "test-xsaved-two-users";
       message = "conflicting requirements for local.xsaved.owner";

@@ -37,6 +37,11 @@ gpu_queue(m, u) <= {
     import ./gpu_queue.home.nix
   ```
 }
+gpu_queue_next(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./gpu_queue_next.home.nix
+  ```
+}
 home_base(m, u) <= {
   home.nixpkgs.config.allowUnfree(m, u) = true
 }
