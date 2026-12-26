@@ -4,6 +4,10 @@ gitsigns で行番号の横に変更ステータスを表示し、変更箇所�
 
 設定ファイル: `lua/plugins/git.lua`
 
+## lazygit との行き来
+
+`<leader>gg` でフローティングウィンドウに lazygit を開けます。lazygit 内で `e` を押すとウィンドウを裏に隠して現在の Neovim 側へ移り、変更のある tracked ファイルは `:DiffviewOpen -- <file>`、未追跡ファイルや行指定編集は通常バッファで開きます。再度 `<leader>gg` を押すと元のパネル位置のまま復帰でき、lazygit 自体を終了したいときは `q` を押します。
+
 ## 差分を開く（diffview）
 
 リビジョン指定にはブランチ名やタグ名をそのまま利用できます。引数は `<Tab>` で補完可能です。

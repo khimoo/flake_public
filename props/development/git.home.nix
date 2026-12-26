@@ -14,6 +14,31 @@
         inactiveBorderColor = [ "white" ];
       };
     };
+    os = {
+      # Neovim 内から起動した lazygit でファイル編集 (e) したとき、親 Neovim で
+      # 変更のある tracked ファイルは diffview、それ以外は通常バッファへ振り分ける。
+      edit = ''
+        file={{filename}}
+        if [ -n "$NVIM" ]; then
+          esc=$(printf '%s' "$file" | sed "s/'/'''/g")
+          nvim --server "$NVIM" --remote-expr "v:lua.lazygit_edit('$esc')" >/dev/null
+        elif git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && [ -n "$(git status --porcelain -- "$file")" ]; then
+          nvim -c "DiffviewOpen -- $(printf '%q' "$file")"
+        else
+          nvim -- "$file"
+        fi
+      '';
+      editAtLine = ''
+        file={{filename}}
+        line={{line}}
+        if [ -n "$NVIM" ]; then
+          esc=$(printf '%s' "$file" | sed "s/'/'''/g")
+          nvim --server "$NVIM" --remote-expr "v:lua.lazygit_edit_at_line('$esc', $line)" >/dev/null
+        else
+          nvim +"$line" -- "$file"
+        fi
+      '';
+    };
     # delta を lazygit の中のページャーとして使う。
     git = {
       diffRenderers = [
