@@ -125,6 +125,13 @@ class HookTests(unittest.TestCase):
         self.chosen.touch()
         self.assertEqual(self.finish(waiting)["updatedInput"], {"message": "PLaMo"})
 
+    def test_session_starts_with_one_notice_about_the_translator_in_use(self):
+        (self.chosen.parent / "claudish-style").write_text("tldr")
+        notice = lambda: json.loads(self.start(hook_event_name="SessionStart").communicate(timeout=20)[0])["systemMessage"]
+        self.assertIn("style=tldr", notice())
+        self.chosen.touch()
+        self.assertIn("claude-translator gemma", notice())
+
     def test_each_text_of_a_question_returns_to_its_place(self):
         self.rewrite = lambda text: text.replace("] ", "] G:")
         self.assertEqual(self.ask(), {"question": "G:Continue?", "header": "G:Next", "multiSelect": False, "options": [

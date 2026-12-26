@@ -103,7 +103,8 @@ def main() -> None:
     if name == "SessionStart":
         if PLAMO_CHOSEN.exists():
             print(json.dumps({"systemMessage": "PLaMo translates the replies. Run `claude-translator gemma` to go back to Gemma."}))
-        subprocess.run(["bash", CLAUDISH / "session-notice.sh"], input="", text=True)
+        else:
+            subprocess.run(["bash", CLAUDISH / "session-notice.sh"], input="", text=True)
         return
     output = {"MessageDisplay": _message, "PreToolUse": _tool}[name](event)
     if output:
