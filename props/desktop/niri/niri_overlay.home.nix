@@ -75,15 +75,11 @@ let
     name = "niri-toggle-hub";
     runtimeInputs = [ pkgs.jq ];
     text = ''
-      hub="$(niri msg --json windows | jq -c 'map(select(.app_id == "org.quickshell" and .title == "Hub")) | first // empty')"
-      if [[ -z "$hub" ]]; then
-        echo "niri-toggle-hub: the hub window is not open" >&2
-        exit 1
-      fi
-      if jq -e .is_focused <<< "$hub" > /dev/null; then
+      if niri msg --json overlay-state | jq -e .open > /dev/null; then
         niri msg action close-overlay
       else
-        niri msg action focus-window --id "$(jq .id <<< "$hub")"
+        hub="$(niri msg --json windows | jq 'first(.[] | select(.app_id == "org.quickshell" and .title == "Hub")).id')"
+        niri msg action focus-window --id "$hub"
       fi
     '';
   };

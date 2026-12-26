@@ -59,7 +59,7 @@ nixpkgs の `pkgs.niri` には、オーバーレイが niri-wm/niri に取り込
 
 ## Super 単押しは Niri のリリースバインドで受ける
 
-ハブは `Mod pass-through=false { release { spawn "niri-toggle-hub"; }; }` で開閉する。`niri-toggle-hub` は、ハブのウィンドウにフォーカスがあれば `close-overlay`、無ければ `focus-window` を実行する。`focus-window` はハブのある層を開くので、Niri 側にハブを特別扱いする設定は要らない。リリースだけのバインドは、Mod を押している間にほかのキーかマウスボタンを押すと実行されないので、`Mod+H` などと共存できる。リリースだけのバインドは既定でアプリにも Mod のキーイベントを渡す。`pass-through=false` で止め、ハブを開く操作をフォーカス中のアプリに渡さない（固定した commit の [Key Bindings](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/docs/wiki/Configuration:-Key-Bindings.md)）。
+Super の単押しは、通常のワークスペースとオーバーレイの2つの層を切り替える。`Mod pass-through=false { release { spawn "niri-toggle-hub"; }; }` で受け、`niri-toggle-hub` は、オーバーレイが開いていれば `close-overlay`、閉じていればハブへの `focus-window` を実行する。`Mod+D` の `toggle-overlay` との違いは、開いたときのフォーカスの行き先だけで、Super はハブ、`Mod+D` は最後に使っていたオーバーレイのウィンドウになる。フォーカス中のウィンドウで動作を決めると、ハブ以外のウィンドウからは1回で通常のワークスペースに戻れないので、オーバーレイの開閉だけを見る。`focus-window` はハブのある層を開くので、Niri 側にハブを特別扱いする設定は要らない。リリースだけのバインドは、Mod を押している間にほかのキーかマウスボタンを押すと実行されないので、`Mod+H` などと共存できる。リリースだけのバインドは既定でアプリにも Mod のキーイベントを渡す。`pass-through=false` で止め、ハブを開く操作をフォーカス中のアプリに渡さない（固定した commit の [Key Bindings](https://github.com/niri-wm/niri/blob/0e0d706c3bb7efec978ae4d16190a1c85755dbea/docs/wiki/Configuration:-Key-Bindings.md)）。
 
 keyd の `overload(meta, f24)` で Super 単押しを F24 に変える案は退けた。keyd が Super の押下・解放の間に Ctrl（修飾キーのガード）と F24 を挟むので、Windows VM（`sdl-freerdp`）で右 Alt の直後に Super を単押ししても、Windows には Super の単押しとして伝わらない。
 

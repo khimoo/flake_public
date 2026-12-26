@@ -12,7 +12,7 @@
 | キー | 操作 |
 |---|---|
 | `Mod+Return` | 端末（kitty）を開く。開く端末は [terminal_exec.nixos.nix](../../props/desktop/terminal_exec.nixos.nix) が `xdg-terminal-exec` の設定として決める |
-| `Super` 単押し | [オーバーレイ](overlay.md)の Hub を開く。Hub にフォーカスがあれば閉じる |
+| `Super` 単押し | [オーバーレイ](overlay.md)を開閉する。閉じているときは開いて Hub にフォーカスする。開いているときは通常のワークスペースへ戻る |
 | `Mod+D` | [オーバーレイ](overlay.md)と通常のワークスペースを切り替える |
 | `Mod+Shift+D` | フォーカス中のウィンドウをオーバーレイと通常のワークスペースの間で移す |
 | `Mod+H/J/K/L` | モニター内のフォーカスを動かす（左右＝列、上下＝列内ウィンドウ / ワークスペース） |
