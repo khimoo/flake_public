@@ -27,6 +27,8 @@
 
   gpu-queue = pkgs.callPackage ../projects/gpu-queue { };
 
+  gpu-queue-next = pkgs.callPackage ../projects/gpu-queue-next { };
+
   # Two PLaMo hooks share one GPU queue daemon and one translation server.
   gpu-queue-translation =
     pkgs.runCommand "gpu-queue-translation"
