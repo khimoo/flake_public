@@ -13,5 +13,5 @@ tinymist_on_sshfs(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./tinymist_on_sshfs.home.nix
   ```,
-  sshfs_editing(m, u), nvim_lsp(m, u)
+  sshfs_editing(m, u), neovim(m, u), nvim_lsp(m, u)
 }

@@ -1,7 +1,6 @@
 -- tinymist の override。nvim_lsp.lua の opts.servers に deep-merge される。
 -- optional なので、lsp 機能を外すとこの spec も外れる。
 local main_file = require("plugins.lang.typst.main_file")
-local output_path = require("plugins.lang.typst.output_path")
 local preview_browser = require("config.preview_browser")
 
 local PREVIEW_HOST = "127.0.0.1:23635"
@@ -145,10 +144,6 @@ return {
             },
           },
         },
-        before_init = function(_, config)
-          local root = config.root_dir or vim.fs.dirname(vim.api.nvim_buf_get_name(0))
-          config.settings.outputPath = output_path.resolve(root)
-        end,
         on_attach = function(client, bufnr)
           pin_main(client, bufnr)
           register_preview_commands(client, bufnr)
