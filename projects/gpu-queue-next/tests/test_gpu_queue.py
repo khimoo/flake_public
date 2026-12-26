@@ -3,6 +3,7 @@
     GPU_QUEUE=/path/to/gpu-queue python3 tests/test_gpu_queue.py [TEST...]
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -160,6 +161,25 @@ class Queue(unittest.TestCase):
         self.assertEqual(codes[::2], [0] * 6)
         self.assertLessEqual(set(codes[1::2]), {0, UNAVAILABLE})
         self.assertEqual(len(log.read_text().splitlines()), codes.count(0))
+
+    def test_only_try_gives_up_when_another_call_holds_the_lock(self):
+        # The probe of `probed` lets the test take the lock between the probe and the start of the task.
+        probing, answer, started = (self.root / name for name in ["probing", "answer", "started"])
+        probe = self.script("probe", f"touch {probing}; until [ -e {answer} ]; do sleep 0.05; done; echo 0")
+        self.config = self.declare({"sh": self.sh, "probed": {**self.sh, "requiredVramMiB": probe}})
+        call = lambda *args: subprocess.Popen(self.argv(*args), env=self.env, stderr=subprocess.DEVNULL)
+        probed = call("try", "probed", 'touch "$0"', started)
+        until(probing.exists)
+        with (self.root / "gpu-queue/lock").open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            answer.touch()
+            self.assertEqual(probed.wait(10), UNAVAILABLE)
+            self.assertEqual(self.status(), {})
+            waiting = call("run", "sh", "exit 3")
+            self.assertEqual(self.command("try", "sh", "exit 4", timeout=10).returncode, UNAVAILABLE)
+            self.assertIsNone(waiting.poll())
+        self.assertEqual(waiting.wait(30), 3)
+        self.assertFalse(started.exists())
 
     def test_ticket_lives_as_long_as_any_process_of_the_task(self):
         end = self.root / "end"

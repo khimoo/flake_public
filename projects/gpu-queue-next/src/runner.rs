@@ -75,6 +75,7 @@ pub fn run(queue: Queue, call: Call) -> Error {
 
 /// Replaces this process by the task if it can start now.
 pub fn try_run(queue: Queue, call: Call) -> Error {
+    let queue = queue.without_waiting();
     let number = match queue.publish_first(&call.record()) {
         Ok(Ok(number)) => number,
         Ok(Err(blocker)) => return Error::Unavailable(format!("the GPU belongs to {blocker}")),

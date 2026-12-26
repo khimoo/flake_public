@@ -9,7 +9,7 @@
 //!
 //! A ticket counts for as long as its scope lives. The ticket with the lowest number has the GPU.
 
-use std::fs::{self, DirBuilder, File};
+use std::fs::{self, DirBuilder, File, TryLockError};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use std::{env, fmt};
 use serde::{Deserialize, Serialize};
 
 use crate::admission::count;
-use crate::error::{Context, Result, failed};
+use crate::error::{Context, Error, Result, failed};
 use crate::scope::{Life, Scope, check_visible};
 
 /// What other calls must know about a ticket. A later version can add fields.
@@ -63,8 +63,15 @@ impl fmt::Display for Blocker {
     }
 }
 
+/// What a call does while another one holds the lock.
+enum Contention {
+    Wait,
+    GiveUp,
+}
+
 pub struct Queue {
     directory: PathBuf,
+    contention: Contention,
 }
 
 impl Queue {
@@ -78,7 +85,18 @@ impl Queue {
             Err(error) if error.kind() != ErrorKind::AlreadyExists => {
                 Err(error).context(format!("create {}", directory.display()))
             }
-            _ => Ok(Queue { directory }),
+            _ => Ok(Queue {
+                directory,
+                contention: Contention::Wait,
+            }),
+        }
+    }
+
+    /// Makes every use of the lock fail as unavailable instead of waiting for another call.
+    pub fn without_waiting(self) -> Queue {
+        Queue {
+            contention: Contention::GiveUp,
+            ..self
         }
     }
 
@@ -88,13 +106,23 @@ impl Queue {
 
     fn lock(&self) -> Result<File> {
         let path = self.directory.join("lock");
-        File::options()
+        let action = || format!("lock {}", path.display());
+        let file = File::options()
             .create(true)
             .truncate(false)
             .write(true)
             .open(&path)
-            .and_then(|file| file.lock().map(|()| file))
-            .context(format!("lock {}", path.display()))
+            .context(action())?;
+        match self.contention {
+            Contention::Wait => file.lock().context(action())?,
+            Contention::GiveUp => match file.try_lock() {
+                Err(TryLockError::WouldBlock) => {
+                    return Err(Error::Unavailable("another call is using the queue".into()));
+                }
+                locked => locked.context(action())?,
+            },
+        }
+        Ok(file)
     }
 
     /// The published tickets, in their order.
