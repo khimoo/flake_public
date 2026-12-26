@@ -23,11 +23,6 @@ input {
     }
 }
 
-window-rule {
-    match app-id=r#"^(org[.]fcitx[.]|fcitx5)"#
-    open-floating true
-}
-
 output "eDP-1" {
     scale 1.2
 }

@@ -83,6 +83,7 @@ personal_desktop(m, u) <= {
   gui(m, u),
   japanese_input(m, u),
   desktop(m, u),
+  niri_japanese_input(m, u),
   twindesk(m, u)
 }
 restore_desktop_session(m, u) <= {

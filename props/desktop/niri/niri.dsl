@@ -5,7 +5,7 @@ iio_niri(m, u) <= {
   nixos.unsafe(m, internal_output(m)) ```nix
     import ./iio_niri.nixos.nix
   ```,
-  swaylock(m, u),
+  niri_config(m, u), swaylock(m, u),
   nixos.services.iio-niri.enable(m) = true
 }
 niri(m) <= {
@@ -42,6 +42,12 @@ niri_floating_toggle(m, u) <= {
     import ./niri_floating_toggle.nixos.nix
   ```,
   niri_config(m, u)
+}
+niri_japanese_input(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./niri_japanese_input.home.nix
+  ```,
+  niri_config(m, u), japanese_input(m, u)
 }
 niri_ng_draft(m, u) <= {
   home.unsafe(m, u) ```nix
