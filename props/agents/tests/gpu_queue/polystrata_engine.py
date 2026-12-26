@@ -1,4 +1,4 @@
-"""The patched PolyStrata server with an engine that computes nothing, for polystrata_gate.py.
+"""The patched PolyStrata server with an engine that computes nothing, for polystrata.py.
 
     polystrata_engine.py TERMINAL PORT MODEL ARCH MODEL ARCH
 

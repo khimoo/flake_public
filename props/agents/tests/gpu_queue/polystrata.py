@@ -1,15 +1,14 @@
 """Requests to PolyStrata and other GPU tasks, on a machine with the real queue, gate and server and a fake engine.
 
-    polystrata_gate.py PORT ENGINE_PORT QWEN GEMMA
+    polystrata.py PORT ENGINE_PORT QWEN GEMMA
 
-The task `batch` runs a script. /run/fake/events has what the server and the batches did, in order.
+/run/fake/events has what the server and the batches did, in order.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
-from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -17,31 +16,14 @@ import threading
 import time
 import unittest
 
+from machine import FAKE, QueueTest, calls, connects, run, until
+
 PORT, ENGINE_PORT, QWEN, GEMMA = int(sys.argv.pop(1)), int(sys.argv.pop(1)), sys.argv.pop(1), sys.argv.pop(1)
-FAKE = Path("/run/fake")
 EVENTS = FAKE / "events"
-
-
-def until(condition, seconds=20):
-    end = time.monotonic() + seconds
-    while not (value := condition()):
-        if time.monotonic() > end:
-            raise AssertionError("the condition did not become true; events: " + ", ".join(events()))
-        time.sleep(0.02)
-    return value
 
 
 def events():
     return EVENTS.read_text().splitlines()
-
-
-def run(*argv):
-    return subprocess.run(argv, capture_output=True, text=True, timeout=60)
-
-
-def calls():
-    """The numbers of the calls in the queue."""
-    return [int(line.split()[0]) for line in run("gpu-queue", "status").stdout.splitlines()[1:]]
 
 
 def request(method="POST", path="/v1/chat/completions", model=QWEN, headers={}, **body):
@@ -59,46 +41,16 @@ def status(connection):
     return response.status
 
 
-class Gate(unittest.TestCase):
-    def setUp(self):
-        self.addCleanup(self.reset)
-        self.reset()
-
+class Gate(QueueTest):
     def reset(self):
-        for hold in FAKE.glob("hold-*"):
-            hold.unlink()
-        for number in reversed(calls()):
-            run("gpu-queue", "cancel", str(number))
+        super().reset()
         self.start_server()
         until(lambda: status(request(path="/unload")) == 200 and run("gpu-queue", "try", "batch", "true").returncode == 0)
         EVENTS.write_text("")
 
     def start_server(self):
         run("sudo", "systemctl", "start", "polystrata")
-        until(lambda: self.connects(ENGINE_PORT))
-
-    def connects(self, port):
-        with socket.socket() as client:
-            return client.connect_ex(("127.0.0.1", port)) == 0
-
-    def hold(self, event):
-        (FAKE / f"hold-{event}").touch()
-        return (FAKE / f"hold-{event}").unlink
-
-    def batch(self, script="echo batch >>/run/fake/events"):
-        before = calls()
-        process = subprocess.Popen(["gpu-queue", "run", "batch", script], stderr=subprocess.DEVNULL)
-        self.addCleanup(process.wait)
-        self.addCleanup(process.kill)
-        until(lambda: process.poll() is not None or set(calls()) - set(before))
-        return process
-
-    def hold_gpu(self):
-        """Return what lets the GPU go again."""
-        self.batch("touch /run/fake/hold-batch; while [ -e /run/fake/hold-batch ]; do sleep 0.02; done")
-        end = FAKE / "hold-batch"
-        until(end.exists)
-        return end.unlink
+        until(lambda: connects(ENGINE_PORT))
 
     def test_models_take_turns_and_the_last_one_stays_loaded(self):
         for model in [QWEN, QWEN, GEMMA]:
@@ -173,7 +125,7 @@ class Gate(unittest.TestCase):
         connection = request()
         until(lambda: f"compute {QWEN}" in events())
         run("systemctl", "--user", "restart", "polystrata-gate")
-        until(lambda: self.connects(PORT))
+        until(lambda: connects(PORT))
         go_on()
         self.assertEqual(status(connection), 200)
 

@@ -66,18 +66,19 @@
     env.packages = named "alook-open";
   };
 
-  # The gate, the task declarations and the patched server, with the real queue, a fake engine and a fake GPU.
-  polystrata-gate =
+  # The GPU tasks of the agents and their callers, with the real queue, fake model servers and a fake GPU.
+  gpu-queue-agents =
     let
+      plamo-translate = pkgs.callPackage ../../../projects/plamo-translate { };
       local_llm = import ../local_llm.nix { };
       polystrata = pkgs.callPackage ../polystrata {
-        gpu-queue = null;
         qwenModel = local_llm.model;
         gemmaModel = local_llm.gemma_model;
+        loadVramMib = local_llm.load_vram_mib;
       };
     in
     pkgs.testers.runNixOSTest {
-      name = "polystrata-gate";
+      name = "gpu-queue-agents";
       nodes.machine =
         { lib, pkgs, ... }:
         {
@@ -115,7 +116,7 @@
               ExecStart = lib.escapeShellArgs [
                 (lib.getExe polystrata.pyEnv)
                 "-B"
-                ./polystrata_engine.py
+                ./gpu_queue/polystrata_engine.py
                 polystrata.terminal
                 local_llm.engine_port
                 local_llm.model
@@ -136,12 +137,24 @@
               home.stateVersion = "25.11";
               local.gpuQueue = {
                 device = "/run/gpu";
-                tasks.batch = {
-                  command = [
-                    (lib.getExe pkgs.bash)
-                    "-c"
-                  ];
-                  requiredVramMiB = 4000;
+                tasks = {
+                  batch = {
+                    command = [
+                      (lib.getExe pkgs.bash)
+                      "-c"
+                    ];
+                    requiredVramMiB = 4000;
+                  };
+                  plamo-8b = {
+                    command = [
+                      (lib.getExe (
+                        pkgs.callPackage ../plamo_8b.nix {
+                          server = pkgs.writeShellScript "llama-server" "exec ${lib.getExe pkgs.python3} ${./gpu_queue/llama_server.py} 18080 GPUで訳しました。";
+                        }
+                      ))
+                    ];
+                    requiredVramMiB = 4000;
+                  };
                 };
               };
             };
@@ -151,10 +164,13 @@
         machine.wait_for_unit("user@1000.service")
         machine.wait_for_unit("home-manager-alice.service")
         machine.wait_for_unit("polystrata.service")
+        alice = "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000; {}'".format
         # At the first boot, the user manager can start before Home Manager has linked the units.
+        machine.succeed(alice("systemctl --user daemon-reload; systemctl --user start polystrata-gate"))
+        machine.succeed(alice("python3 -B ${./gpu_queue}/plamo.py ${pkgs.lib.getExe plamo-translate}"), timeout=60)
         machine.succeed(
-            "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000; systemctl --user daemon-reload; systemctl --user start polystrata-gate; python3 ${./polystrata_gate.py} ${toString local_llm.port} ${toString local_llm.engine_port} ${local_llm.model} ${local_llm.gemma_model}'",
-            timeout=180,
+            alice("python3 -B ${./gpu_queue}/polystrata.py ${toString local_llm.port} ${toString local_llm.engine_port} ${local_llm.model} ${local_llm.gemma_model}"),
+            timeout=120,
         )
       '';
     };

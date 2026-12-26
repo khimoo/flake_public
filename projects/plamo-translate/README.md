@@ -21,12 +21,30 @@ T3 Code の委任スレッドは普通のスレッドと区別できないので
 
 llama.cpp の `llama-server` を2つ使います。モデル名は `plamo-3-translate` です。
 
-- GPU のサーバは `127.0.0.1:18080` です。GPU Queue のデーモンに渡します。フックは訳す前に、`$XDG_RUNTIME_DIR/gpu-queue.sock` からこのサーバを借ります。
-- CPU のサーバは `127.0.0.1:18081` です。5 秒以内に GPU のサーバを借りられないとき、または借りたサーバが 30 秒以内に起動しないときに使います。常に動かしておきます。
+- GPU のサーバは `127.0.0.1:18080` です。[GPU Queue](../gpu-queue-next/README.md) のタスク `plamo-8b` として宣言します。フックは 1 回の翻訳のたびに `gpu-queue try plamo-8b` で動かし、訳し終わると止めます。
+- CPU のサーバは `127.0.0.1:18081` です。タスクをすぐに始められないとき、またはサーバが 30 秒以内に起動しないときに使います。常に動かしておきます。
+
+タスク `plamo-8b` のコマンドは、次のように動くものにします。
+
+- 始まったら、標準出力に `started` の 1 行だけを出します。サーバの出力は標準出力に混ぜません。
+- 標準入力が閉じるまで、サーバを動かします。
+- 終わるときと、SIGTERM を受け取ったときは、サーバを残しません。
 
 ```sh
-gpu-queue daemon llama-server -m plamo-3-translate-8b-Q4_K_M.gguf -c 8192 -np 1 \
-  --host 127.0.0.1 --port 18080 --alias plamo-3-translate --jinja --no-prefill-assistant
+#!/usr/bin/env bash
+exec 3<&0
+llama-server -m plamo-3-translate-8b-Q4_K_M.gguf -c 8192 -np 1 \
+  --host 127.0.0.1 --port 18080 --alias plamo-3-translate --jinja --no-prefill-assistant </dev/null >&2 &
+cat <&3 >/dev/null &
+trap 'kill -KILL $(jobs -p) 2>/dev/null; wait' EXIT
+trap 'exit 143' TERM
+echo started
+wait -n
+```
+
+CPU のサーバは次のように動かします。
+
+```sh
 llama-server -m plamo-3-translate-2b-Q4_K_M.gguf -c 8192 -np 1 --device none \
   --sleep-idle-seconds 300 \
   --host 127.0.0.1 --port 18081 --alias plamo-3-translate --jinja --no-prefill-assistant
@@ -40,7 +58,7 @@ PLaMo に渡す会話の長さは、メモリではなく読み込みの待ち�
 nix-build -E 'with import <nixpkgs> { }; callPackage ./. { }'
 ```
 
-ビルドはテストも実行します。`result/bin/plamo-translate-hook` を `PATH` の通った場所に置き、`~/.claude/settings.json` に登録します。
+ビルドはテストも実行します。`../gpu-queue-next` も読むので、このディレクトリだけでビルドするときは、引数 `gpu-queue` に GPU Queue のパッケージを渡します。`result/bin/plamo-translate-hook` を `PATH` の通った場所に置き、`~/.claude/settings.json` に登録します。
 
 ```json
 {

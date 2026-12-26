@@ -32,10 +32,14 @@ sudo systemctl start home-pomu-.local-share-mimikopi.mount
 ```bash
 mimikopi-env
 mimikopi-env uv run --no-project --python 3.11 python -c 'import sys; print(sys.version)'
+mimikopi-gpu bash -c '"$MIMIKOPI_DATA_DIR"/<モデル環境>/bin/python transcribe.py'
 ```
 
-引数なしで実行すると専用環境のシェルが起動し、`exit` で終了できます。
-引数を指定した場合は、そのコマンドのみを環境内で実行します。
+GPU を使うコマンドは `mimikopi-gpu` で、使わないコマンドは `mimikopi-env` で実行します。中の環境は同じです。
+
+- `mimikopi-env` は、すぐに実行します。引数なしで実行すると専用環境のシェルが起動し、`exit` で終了できます。PyTorch から GPU は見えません。
+- `mimikopi-gpu` は、[ほかの GPU の処理](../local-llm.md#gpu-の共用) が終わるまで待ってから、引数のコマンドを実行します。引数は省略できません。コマンドが終わるまでほかの処理を待たせるので、モデルのダウンロードや音声の変換は `mimikopi-env` で済ませておきます。
+
 なお、関連する環境変数は環境内部で定義されるため、ホスト側のシェルから `$MIMIKOPI_DATA_DIR` などの引数を渡すと、変数が空のまま展開されてしまいます。環境変数を利用する際は、`mimikopi-env bash -c '...'` のように環境の内部で展開される形式で記述してください。
 データディレクトリ内のどこにモデル環境を展開するかは、耳コピスキル側で制御します。
 また、モデル環境内の Python をホスト環境から直接呼び出した場合、`Could not start dynamically linked executable` エラーが発生して起動できません。

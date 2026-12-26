@@ -20,6 +20,5 @@ in
       (task "one")
       (task "two")
     ];
-    local.gpuQueue.device = "/sys/gpu";
   };
 }

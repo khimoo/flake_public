@@ -35,6 +35,11 @@ uv はキャッシュから環境へハードリンクで展開するので、�
 PyTorch の ROCm 版の wheel には gfx1032 向けのカーネルが入っていないので、`10.3.0` を指定して gfx1030 として扱わせる。
 GPU（ROCm）が要るので、[shell.home.nix](../../props/development/shell.home.nix) ではなく利用目的 `make_music` の右辺で `mimikopi` を入れる。GPU の有無は評価では確かめないので、`make_music` は ROCm で計算できるホスト（今はデスクトップ）でだけ選ぶ。
 
+## GPU を使うコマンドだけを列に並べる
+
+`mimikopi-gpu` は、同じ環境を [GPU Queue](../../projects/gpu-queue-next/README.md) のタスクとして実行する。コマンドが GPU を使うかどうかは中身を実行するまで分からないので、呼び出す側が入口を選ぶ。
+入口を間違えても GPU の計算が列の外で動かないように、`mimikopi-env` は `HIP_VISIBLE_DEVICES=-1` で torch から GPU を隠す（torch 2.9.1+rocm6.4 で `torch.cuda.is_available()` が `False` になる）。
+
 ## データを SATA の専用 subvol に置く
 
 ルートの空き約 18GB に対して、ROCm 版の torch だけで約 15GB を使う。

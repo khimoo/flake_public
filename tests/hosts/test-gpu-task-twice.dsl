@@ -1,3 +1,4 @@
+gpu_device(test-gpu-task-twice) = "/sys/gpu"
 select {
-  gpu_queue_next(test-gpu-task-twice, test)
+  gpu_queue(test-gpu-task-twice, test)
 }

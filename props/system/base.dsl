@@ -34,13 +34,9 @@ failure_notify(m, u) <= {
 }
 gpu_queue(m, u) <= {
   home.unsafe(m, u) ```nix
-    import ./gpu_queue.home.nix
-  ```
-}
-gpu_queue_next(m, u) <= {
-  home.unsafe(m, u) ```nix
     import ./gpu_queue_next.home.nix
-  ```
+  ```,
+  home.local.gpuQueue.device(m, u) = gpu_device(m)
 }
 home_base(m, u) <= {
   home.nixpkgs.config.allowUnfree(m, u) = true

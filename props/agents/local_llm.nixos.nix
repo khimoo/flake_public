@@ -1,12 +1,12 @@
-# 手段: PolyStrata（Qwen4-35B-A3B GSQ-RCO IQ3_XXS と Gemma 4 26B-A4B QAT）を AMD RDNA2 HIP で動かし、
-# OpenAI / Anthropic 互換の API を http://127.0.0.1:8080/v1 に出す（docs/howtouse/local-llm.md）。
+# 手段: PolyStrata（Qwen4-35B-A3B GSQ-RCO IQ3_XXS と Gemma 4 26B-A4B QAT）を AMD RDNA2 HIP で動かす
+# （docs/howtouse/local-llm.md）。使う側は、GPU の順番を取る窓口（local_llm.home.nix）を通す。
 { pkgs, ... }:
 let
   local_llm = import ./local_llm.nix { };
   polystrata = pkgs.callPackage ./polystrata {
-    gpu-queue = (import ../system/gpu_queue.nix { inherit pkgs; }).cli;
     qwenModel = local_llm.model;
     gemmaModel = local_llm.gemma_model;
+    loadVramMib = local_llm.load_vram_mib;
   };
   stateDir = "/var/lib/polystrata";
 in
@@ -38,7 +38,7 @@ in
       StateDirectory = "polystrata";
       StateDirectoryMode = "0750";
       ExecStartPre = "${polystrata}/bin/polystrata-fetch-models ${stateDir}";
-      ExecStart = "${polystrata}/bin/polystrata-server ${stateDir} ${toString local_llm.port}";
+      ExecStart = "${polystrata}/bin/polystrata-server ${stateDir} ${toString local_llm.engine_port}";
       Restart = "on-failure";
       RestartSec = 5;
       # 一つの NUMA ノードに重みを寄せるとメモリが偏るため全ノードに分散する。

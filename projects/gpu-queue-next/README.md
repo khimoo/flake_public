@@ -1,10 +1,8 @@
-# GPU Queue（作り直し版）
+# GPU Queue
 
 登録した GPU のタスクを、呼び出した順に一つずつ実行します。先頭のタスクは、必要な VRAM が空いてから始まります。空きが足りないときは、GPU を使い続ける常駐サーバに、VRAM を空けるよう頼みます。常駐プロセスはありません。
 
 Linux 専用です。cgroup v2、systemd のユーザーマネージャ、amdgpu ドライバを使います。一人のユーザーが使う一つの GPU を対象にします。
-
-[今の GPU Queue](../gpu-queue/README.md) とは列も宣言も別です。どちらもコマンド名が `gpu-queue` なので、同じユーザーの環境に両方は入れられません。
 
 ## 使い方
 
@@ -48,11 +46,10 @@ gpu-queue check                # 宣言と、宣言したプログラムが実�
 | `provider` | タスクが使う常駐サーバ。省略できる。このタスクのために、このサーバの `release` は実行しない |
 | `release` | 常駐サーバに VRAM を空けさせるコマンド |
 
-flake_public では、利用目的 `gpu_queue_next` を選んだユーザーの Home Manager の設定に、同じ形で `local.gpuQueue` を書きます。JSON はそこから作られ、ビルド時に `gpu-queue check` が確かめます。
+flake_public では、利用目的 `gpu_queue` を選んだユーザーの Home Manager の設定に、同じ形で `local.gpuQueue` を書きます。`device` には、事実 `gpu_device` の値が入ります。JSON はそこから作られ、ビルド時に `gpu-queue check` が確かめます。
 
 ```nix
 local.gpuQueue = {
-  device = "/sys/bus/pci/devices/0000:03:00.0";
   tasks.transcribe = {
     command = [ (lib.getExe transcribe) ];
     requiredVramMiB = 4000;

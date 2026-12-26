@@ -6,11 +6,9 @@ for the translation of a block so far, or {"note"} to show in the window. SIGTER
 
 from concurrent.futures import Future
 from contextlib import ExitStack
-import fcntl
 from http.client import HTTPException
 import json
 import logging
-import os
 from pathlib import Path
 import signal
 import sys
@@ -41,9 +39,6 @@ class Lease:
 
     def _enter(self) -> None:
         try:
-            # The windows take turns. Without this, the second one would go to the CPU, because the first has the GPU.
-            turn = self._stack.enter_context(open(Path(os.environ["XDG_RUNTIME_DIR"]) / "plamo-lens-turn.lock", "w"))
-            fcntl.flock(turn, fcntl.LOCK_EX)
             self._server.set_result(self._stack.enter_context(translation_lease()))
         except (OSError, HTTPException, TranslationError) as error:
             self._server.set_exception(TranslationError(str(error)))
@@ -85,7 +80,6 @@ def _translate(texts: list[str], target: str, lease: Lease) -> None:
         logging.warning("%s", error)
         _emit(note="翻訳サーバにつながりません")
     finally:
-        # The GPU queue keeps the server warm only after a proper end.
         lease.close()
 
 
@@ -125,7 +119,7 @@ def _text(path: str, target: str) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="plamo-lens: %(message)s")
-    # The finally blocks run, so that the server stays warm for the next translation.
+    # The finally blocks run and end the server.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     target, source, path = sys.argv[1:]
     if source == "text":

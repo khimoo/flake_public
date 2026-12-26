@@ -33,7 +33,12 @@ local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
   ```,
-  nixos.hardware.graphics.enable(m) = true
+  home.unsafe(m, service_user(local_llm)) ```nix
+    import ./local_llm.home.nix
+  ```,
+  nixos.hardware.graphics.enable(m) = true,
+  expose_services(m, service_user(local_llm)),
+  gpu_queue(m, service_user(local_llm))
 }
 llm_router(m, u) <= {
   home.unsafe(m, u) ```nix

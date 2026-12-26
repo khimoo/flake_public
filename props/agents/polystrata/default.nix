@@ -12,9 +12,9 @@
   coreutils,
   bash,
   writeShellApplication,
-  gpu-queue,
   qwenModel,
   gemmaModel,
+  loadVramMib,
 }:
 let
   version = "0.2.20-poly.18";
@@ -29,8 +29,8 @@ let
       hash = "sha256-XP0pfWnWcC6qRoeYVaw/AsQVrHcY+Vq7tV/mwJfxIWs=";
     };
     patches = [
-      # モデルの切り替えは、before_load（gpu-queue の順番待ち）を通さずにエンジンを起動する。ほかの計算が GPU を使っていると
-      # 重なるので、起動だけを次の要求に任せる。要求は before_load を通ってから読み込む。
+      # 上流は、モデルを切り替えるとき、空き VRAM（min_free_vram_mib）を確かめずにエンジンを起動する。起動を要求の処理に
+      # 任せると、確かめてから読み込む。
       ./switch-starts-lazily.patch
       # 上流は、要求を実行中に数える前に本文を求める。中継（gate.py）が途中で消えると、次のタスクが始まった後に計算を始める。
       ./reserve-before-body.patch
@@ -53,9 +53,6 @@ let
       pillow
     ]
   );
-
-  # GPU の順番が来るまで要求を待たせる秒数。短いと、呼ぶ側がそれぞれ送り直しを持つことになる。
-  beforeLoadTimeout = 86400;
 
   # ISTA-DASLab Qwen4-35B-A3B GSQ-RCO IQ3_XXS (BF16 比 100.2%, RAM 下限 24 GB)
   modelRev = "0742705378427bf2655f4cfbbfa4cc1a03d37a97";
@@ -153,7 +150,7 @@ EOF
 #!${bash}/bin/bash
 set -euo pipefail
 STATE_DIR="''${1:-/var/lib/polystrata}"
-PORT="''${2:-8080}"
+PORT="''${2:?port}"
 CFG="$STATE_DIR/strata-qwen4-gsq.json"
 
 cat > "$CFG" <<JSON
@@ -184,9 +181,7 @@ cat > "$CFG" <<JSON
   "conversation_cache_mib": 4096,
   "conversation_cache_disk_dir": "$STATE_DIR/conversations",
   "conversation_cache_disk_mib": 8192,
-  "before_load": ["${gpu-queue}/bin/gpu-queue", "turn"],
-  "before_load_timeout_s": ${toString beforeLoadTimeout},
-  "before_load_strict": true,
+  "min_free_vram_mib": ${toString loadVramMib},
   "switch_on_request": true,
   "log": "$STATE_DIR/strata-qwen4-gsq.log"
 }
@@ -211,9 +206,7 @@ cat > "$STATE_DIR/strata-gemma4.json" <<JSON
   "display_name": "Gemma 4 26B-A4B QAT-UD-Q4_K_XL",
   "backend": "hip",
   "lazy_load": true,
-  "before_load": ["${gpu-queue}/bin/gpu-queue", "turn"],
-  "before_load_timeout_s": ${toString beforeLoadTimeout},
-  "before_load_strict": true,
+  "min_free_vram_mib": ${toString loadVramMib},
   "log": "$STATE_DIR/strata-gemma4.log"
 }
 JSON
