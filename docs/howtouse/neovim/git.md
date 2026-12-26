@@ -6,7 +6,7 @@ gitsigns で行番号の横に変更ステータスを表示し、変更箇所�
 
 ## lazygit との行き来
 
-`<leader>gg` でフローティングウィンドウに lazygit を開けます。lazygit 内で `e` を押すとウィンドウを裏に隠して現在の Neovim 側へ移り、変更のある tracked ファイルは `:DiffviewOpen -- <file>`、未追跡ファイルや行指定編集は通常バッファで開きます。再度 `<leader>gg` を押すと元のパネル位置のまま復帰でき、lazygit 自体を終了したいときは `q` を押します。
+`<leader>gg` でフローティングウィンドウに lazygit を開けます。lazygit 内で `e` を押すとウィンドウを裏に隠して現在の Neovim 側へ移り、変更のある tracked ファイルは `:DiffviewOpen --selected-file=<file>`、過去コミット／範囲のファイル（Commit Files パネル）は `:DiffviewOpen <From>^..<To> --selected-file=<file>`、未追跡ファイルや行指定編集は通常バッファで開きます。再度 `<leader>gg` を押すと元のパネル位置のまま復帰でき、lazygit 自体を終了したいときは `q` を押します。
 
 ## 差分を開く（diffview）
 

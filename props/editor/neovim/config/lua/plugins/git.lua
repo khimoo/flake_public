@@ -72,7 +72,7 @@ _G.lazygit_edit = function(file)
         hide_lazygit()
         if file and file ~= "" then
             if has_tracked_diff(file) then
-                vim.cmd("DiffviewOpen -- " .. vim.fn.fnameescape(file))
+                vim.cmd("DiffviewOpen --selected-file=" .. vim.fn.fnameescape(file))
             else
                 vim.cmd("edit " .. vim.fn.fnameescape(file))
             end
@@ -92,6 +92,25 @@ _G.lazygit_edit_at_line = function(file, line)
             else
                 vim.cmd("edit " .. vim.fn.fnameescape(file))
             end
+        end
+    end)
+    return ""
+end
+
+_G.lazygit_edit_commit_file = function(from, to, file)
+    vim.schedule(function()
+        vim.cmd.stopinsert()
+        hide_lazygit()
+        if from and from ~= "" and to and to ~= "" then
+            local check = vim.system({ "git", "rev-parse", "--verify", from .. "^" }):wait()
+            local base = check.code == 0 and (from .. "^") or "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+            local cmd = "DiffviewOpen " .. base .. ".." .. to
+            if file and file ~= "" then
+                cmd = cmd .. " --selected-file=" .. vim.fn.fnameescape(file)
+            end
+            vim.cmd(cmd)
+        elseif file and file ~= "" then
+            vim.cmd("edit " .. vim.fn.fnameescape(file))
         end
     end)
     return ""

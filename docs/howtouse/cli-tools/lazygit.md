@@ -183,6 +183,7 @@ Neovim からは `<leader>gg` でフローティングウィンドウの lazygit
 
 | 対象 | 開き方 |
 |------|--------|
-| 変更のある tracked ファイル | `:DiffviewOpen -- <file>` で差分を見ながら編集 |
+| 変更のある tracked ファイル | `:DiffviewOpen --selected-file=<file>` で差分を見ながら編集 |
+| 過去コミット／範囲のファイル（Commit Files の `e`） | `:DiffviewOpen <From>^..<To> --selected-file=<file>` で差分を閲覧（`gf` で実ファイルへ） |
 | 未追跡ファイル・変更なしファイル | 通常の Neovim バッファで編集 |
 | 行指定編集（パッチ表示中の `e` 等） | 通常の Neovim バッファで該当行へジャンプ |
