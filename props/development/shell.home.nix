@@ -11,6 +11,7 @@
     top = "btm";
     cd = "z";
   };
+  programs.bash.initExtra = builtins.readFile ./bash-vi.bash;
   # yazi=y は、y の中の yazi の呼び出しと無限に再帰するので置かない。
   programs.starship.settings = {
     add_newline = true;

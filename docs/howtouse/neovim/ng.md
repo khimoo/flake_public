@@ -34,7 +34,7 @@ ng の `y` / `p` は OS クリップボード（Wayland は wl-clipboard、X11 �
 
 ## ほかのプログラムからエディタとして開く
 
-`gui_editing` を選んだホストでは `$EDITOR` と `$VISUAL` が `ng-edit` になり、git のコミットメッセージや Claude Code・agy の Ctrl+G も ng のウィンドウで開く。ウィンドウを閉じると呼び出し元に戻る。SSH 越しや仮想コンソールなど Wayland の画面が無いときは、端末の nvim（日本語は skkeleton）で開く。設定は [gui_editing.home.nix](../../../props/editor/gui_editing.home.nix) と `props/editor/ng-edit.sh`。
+`gui_editing` を選んだホストでは `$EDITOR` と `$VISUAL` が `ng-edit` になり、git のコミットメッセージや、Claude Code・agy・[bash](../cli-tools/shell-tools.md#bash) の Ctrl+G も ng のウィンドウで開く。ウィンドウを閉じると呼び出し元に戻る。SSH 越しや仮想コンソールなど Wayland の画面が無いときは、端末の nvim（日本語は skkeleton）で開く。設定は [gui_editing.home.nix](../../../props/editor/gui_editing.home.nix) と `props/editor/ng-edit.sh`。
 
 ## 下書きと遠隔編集
 
