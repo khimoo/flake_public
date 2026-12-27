@@ -555,11 +555,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797850575,
-        "narHash": "sha256-lzvtmYTadmC0tjGzARzoP/xLZxnl5R95SVjr7WlTEY4=",
+        "lastModified": 1798346233,
+        "narHash": "sha256-iVCVJQo/Pq+88p6cs1Zz+FmZekkv21/VD5K4vMtIE4U=",
         "owner": "khimoo",
         "repo": "purposes",
-        "rev": "b9746b6b80800bfc6e1d802e63eb603f8a9ccf00",
+        "rev": "512cee0ca3fea0226d86b0b89d1baca3d90cc3ed",
         "type": "github"
       },
       "original": {

@@ -19,10 +19,9 @@ let
     ../scripts/ci/gcs-object.py
   ];
 
-  # The purposes plan of one fixture, compiled for the system that evaluates it.
   planOf =
     name:
-    (inputs.purposes.lib.forSystem "x86_64-linux").compile {
+    inputs.purposes.lib.compile {
       from = [ ../props (./hosts + "/${name}.dsl") ] ++ assets;
     };
 

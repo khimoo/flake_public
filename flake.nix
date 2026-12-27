@@ -109,27 +109,18 @@
         ./scripts/ci/flake-deploy.py
         ./scripts/ci/gcs-object.py
       ];
-      # ホストが動く system ごとの plan。nixos-oci は auto_upgrade で aarch64-linux 上で自身を
-      # 評価するので、そのコンパイラも native に aarch64-linux で動く。
-      plans = lib.genAttrs [
-        "x86_64-linux"
-        "aarch64-linux"
-      ] (system: (inputs.purposes.lib.forSystem system).compile { from = sources; });
-      # ホストと、そのホストが動く system。
-      hostSystems = {
-        nixos-desktop = "x86_64-linux";
-        nixos-spin713 = "x86_64-linux";
-        nixos-work-wsl = "x86_64-linux";
-        nixos-oci = "aarch64-linux";
-      };
+      plan = inputs.purposes.lib.compile { from = sources; };
+      isNixosHost =
+        name: type: type == "directory" && builtins.pathExists (./hosts + "/${name}/default.nix");
+      hostNames = lib.attrNames (lib.filterAttrs isNixosHost (builtins.readDir ./hosts));
       mkHost =
-        name: system:
+        name:
         nixpkgs.lib.nixosSystem {
           specialArgs = { inherit inputs; };
           modules = [
             ./hosts/common.nix
             ./hosts/${name}/default.nix
-            (plans.${system}.nixos name)
+            (plan.nixos name)
             { nixpkgs.overlays = overlays; }
           ];
         };
@@ -140,7 +131,7 @@
         inherit (inputs.twindesk.packages.x86_64-linux) twindesk;
       };
 
-      nixosConfigurations = lib.mapAttrs mkHost hostSystems;
+      nixosConfigurations = lib.genAttrs hostNames mkHost;
 
       checks = import ./tests { inherit inputs; };
 

@@ -51,7 +51,7 @@ let
     };
     two-xsaved-servers-on-a-host = {
       value = system configurations "test-xsaved-two-users";
-      message = "conflicting requirements for local.xsaved.owner";
+      message = "conflicting requirements for test-xsaved-two-users.local.xsaved.owner";
     };
     agent-config-outside-home = {
       value =
