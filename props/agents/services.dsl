@@ -77,6 +77,7 @@ plamo_server(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./plamo_server.home.nix
   ```,
+  nixos.hardware.graphics.enable(m) = true,
   gpu_queue(m, u)
 }
 serve_aiboard(m, u) <= {
