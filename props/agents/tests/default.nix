@@ -247,7 +247,10 @@
   };
 
   hermes-task = python "hermes-task" ./hermes-task.py {
-    env.TASK_UNDER_TEST = ../hermes-task.py;
+    env = {
+      TASK_UNDER_TEST = ../hermes-task.py;
+      COLLECT_UNDER_TEST = ../hermes-task-collect.py;
+    };
   };
 
   hermes-watch = python "hermes-watch" ./hermes-watch.py {

@@ -7,12 +7,20 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
-# Stands in for hermes.
+# Stands in for every command that the two scripts call. ssh runs the command of the other host here.
 FAKE = """#!{python}
 import json, os, sys
 from pathlib import Path
 fake = Path({fake!r})
 name, args = Path(sys.argv[0]).name, sys.argv[1:]
+if name == "ssh":
+    if (fake / "asleep").exists():
+        sys.exit(255)
+    while args[0] == "-o":
+        args = args[2:]
+    os.execvp("sh", ["sh", "-c", " ".join(args[1:])])
+if name == "gemini-decide":
+    print(json.dumps({{"answers": {{"is_task": {{"noul": 0.9}}}}}}))
 if name == "hermes" and args[0] == "send":
     if (fake / "offline").exists():
         sys.exit(1)
@@ -20,7 +28,12 @@ if name == "hermes" and args[0] == "send":
         f.write(json.dumps(sys.stdin.read()) + "\\n")
 if name == "hermes" and args[0] == "chat":
     print((fake / "answer").read_text())
+if name == "qml-media-pinboard":
+    board = Path(os.environ["BOARD_JSON"])
+    cards = json.loads(board.read_text())["cards"]
+    board.write_text(json.dumps({{"cards": [c for c in cards if c["path"] != args[1]]}}))
 """
+SCRIPTS = {"hermes-task": "TASK_UNDER_TEST", "hermes-task-collect": "COLLECT_UNDER_TEST"}
 THESIS = "LifeState/Action/卒論.md"
 
 
@@ -61,10 +74,14 @@ class TaskTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.vault = self.root / "memex"
+        self.board = self.root / "board" / "board.json"
         self.fake = self.root / "fake"
-        (self.fake / "bin").mkdir(parents=True)
+        for directory in (self.vault / "LifeState/Action", self.board.parent, self.fake / "bin"):
+            directory.mkdir(parents=True)
         fake = FAKE.format(python=sys.executable, fake=str(self.fake))
-        tools = {"hermes": fake, "hermes-task": f'#!/bin/sh\nexec {sys.executable} "$TASK_UNDER_TEST" "$@"\n'}
+        tools = dict.fromkeys(("ssh", "gemini-decide", "hermes", "qml-media-pinboard"), fake)
+        tools |= {name: f'#!/bin/sh\nexec {sys.executable} "${variable}" "$@"\n' for name, variable in SCRIPTS.items()}
         for name, text in tools.items():
             tool = self.fake / "bin" / name
             tool.write_text(text)
@@ -74,6 +91,11 @@ class TaskTest(unittest.TestCase):
             **os.environ,
             "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}",
             "TRIAGE_STATE_DIR": str(self.root / "server"),
+            "STATE_DIR": str(self.root / "collector"),
+            "MEMEX_DIR": str(self.vault),
+            "BOARD_JSON": str(self.board),
+            "REMOTE_HOST": "server",
+            "WORKSTATION_HOST": "workstation",
         }
 
     def run_tool(self, *command, stdin="", status=0):
@@ -189,6 +211,121 @@ class QueueTest(TaskTest):
         self.task("snooze", number, "--until", in_days(-1))
         self.assertIn("返信", self.task("snooze", "--to-pc", "--next"))
         self.assertEqual(self.listed("ready")["電話"]["context"], "pc")
+
+
+class SyncTest(TaskTest):
+    def note(self, name, text=None):
+        path = self.vault / "LifeState" / name
+        if text is not None:
+            path.write_text(text)
+        return path.read_text()
+
+    def collect(self):
+        self.run_tool("hermes-task-collect")
+
+    def conflicts(self):
+        return json.loads(self.task("list", "--json"))["conflicts"]
+
+    def apply(self, *writebacks):
+        path = self.root / "writebacks.json"
+        path.write_text(json.dumps({"writebacks": [{"id": i, **w} for i, w in enumerate(writebacks)]}))
+        out = self.run_tool("hermes-task-collect", "--no-sync", "--apply-writebacks-file", str(path))
+        return [result["state"] for result in json.loads(out)["results"]]
+
+    def test_an_answer_reaches_its_line_after_the_note_was_edited(self):
+        self.note("Action/卒論.md", "# 卒論\n\n- [ ] 先生に返信 📅 2026-12-30\n- [ ] 図を描く\n")
+        self.collect()
+        self.note("Action/卒論.md", "# 卒論\n\n書き足した段落。\n\n\t- [/] 先生に返信  📅 2026-12-30  \r\n- [ ] 図を描く")
+        number = str(self.listed()["先生に返信 📅 2026-12-30"]["id"])
+        self.task("done", number)
+        done = f"# 卒論\n\n書き足した段落。\n\n\t- [x] 先生に返信 📅 2026-12-30 ✅ {in_days(0)}\n- [ ] 図を描く"
+        self.assertEqual(self.note("Action/卒論.md"), done)
+        change = {"rel_path": THESIS, "raw_line": "先生に返信 📅 2026-12-30", "new_status": "x", "done_date": in_days(0)}
+        self.assertEqual(self.apply({"kind": "memex_status", "payload": change}), ["applied"])
+        self.assertEqual(self.note("Action/卒論.md"), done)
+
+    def test_an_answer_never_touches_a_line_that_the_user_rewrote_or_repeated(self):
+        self.note("Action/卒論.md", "- [ ] 先生に返信\n- [ ] 印刷\n- [ ] 印刷\n")
+        self.collect()
+        text = self.note("Action/卒論.md", "- [ ] 先生に電話\n- [ ] 印刷\n- [ ] 印刷\n")
+        for title in ("先生に返信", "印刷"):
+            self.task("done", str(self.listed()[title]["id"]))
+        self.assertEqual(self.note("Action/卒論.md"), text)
+        self.assertEqual(len(self.conflicts()), 2)
+        self.assertEqual(set(self.listed("done")), {"先生に返信", "印刷"})
+        self.assertIn("先生に電話", self.listed())
+
+    def test_a_waiting_task_stays_the_same_task_while_its_line_changes(self):
+        self.note("Action/卒論.md", "- [ ] 先生に返信\n")
+        self.collect()
+        number = self.listed()["先生に返信"]["id"]
+        self.task("wait", str(number), "--reason", "日程待ち")
+        self.assertEqual(self.note("Action/卒論.md"), "- [w] 先生に返信 (日程待ち)\n")
+        for line in ("- [ ] 先生に返信 (日程待ち)\n", "- [w] 先生に返信\n", "- [ ] 先生に返信\n"):
+            self.note("Action/卒論.md", line)
+            self.collect()
+            (task,) = self.listed().values()
+            self.assertEqual((task["id"], task["status"]), (number, "waiting" if "[w]" in line else "ready"))
+        self.task("done", str(number))
+        self.assertEqual(self.note("Action/卒論.md"), f"- [x] 先生に返信 ✅ {in_days(0)}\n")
+
+    def test_answers_wait_for_the_workstation(self):
+        self.note("Action/卒論.md", "- [ ] 先生に返信\n")
+        card = self.board.parent / "bill.png"
+        card.write_text("bill")
+        self.board.write_text(json.dumps({"cards": [{"path": str(card)}, {"path": "/gone.png"}]}))
+        self.collect()
+        (self.fake / "asleep").touch()
+        for task in self.listed().values():
+            self.task("done", str(task["id"]))
+        self.assertIn("[ ]", self.note("Action/卒論.md"))
+        (self.fake / "asleep").unlink()
+        self.collect()
+        self.assertIn("[x]", self.note("Action/卒論.md"))
+        self.assertEqual([c["path"] for c in json.loads(self.board.read_text())["cards"]], ["/gone.png"])
+        self.assertEqual((self.listed(), self.conflicts()), ({}, []))
+
+    def test_new_work_becomes_a_note_whose_steps_are_the_queued_tasks(self):
+        self.task("add", "--title", "車をどうするか")
+        source = str(self.listed()["車をどうするか"]["id"])
+        car = ("--file", "LifeState/Action/車の引き継ぎ.md", "--title", "車の引き継ぎ")
+        for _ in range(2):
+            self.task("project", *car, "--step", "父に電話", "--step", "書類を集める", "--from-task", source)
+        created = "# 車の引き継ぎ\n\n## タスク\n\n- [ ] 父に電話\n- [ ] 書類を集める\n"
+        self.assertEqual(self.note("Action/車の引き継ぎ.md"), created)
+        self.task("add", "--title", "名義を確認", "--due", "2026-12-30", "--memex-file", car[1])
+        self.assertEqual(self.note("Action/車の引き継ぎ.md"), f"{created}- [ ] 名義を確認 📅 2026-12-30\n")
+        self.collect()
+        self.assertEqual(set(self.listed()), {"父に電話", "書類を集める", "名義を確認"})
+
+    def test_a_task_is_appended_once_and_only_to_a_note_of_the_vault(self):
+        def append(rel_path):
+            return {"kind": "memex_append_task", "payload": {"rel_path": rel_path, "raw_line": "印刷"}}
+
+        self.note("Action/卒論.md", "本人の文章")
+        (self.root / "外.md").write_text("外\n")
+        self.assertEqual(
+            self.apply(append(THESIS), append(THESIS), append("../外.md"), append("LifeState/Action/無い.md")),
+            ["applied", "applied", "conflict", "conflict"],
+        )
+        self.assertEqual(self.note("Action/卒論.md"), "本人の文章\n- [ ] 印刷\n")
+        self.assertEqual((self.root / "外.md").read_text(), "外\n")
+
+    def test_a_new_note_replaces_nothing_and_stays_inside_the_vault(self):
+        def create(rel_path):
+            return {"kind": "memex_create_note", "payload": {"rel_path": rel_path, "content": "# 新しい\n"}}
+
+        self.note("Action/卒論.md", "本人の文章\n")
+        fresh = "LifeState/Admin/新しい.md"
+        outside = ("../外.md", "LifeState/Action/../../../外.md", "Home.md", "LifeState/Action/a.sh")
+        self.assertEqual(
+            self.apply(create(fresh), create(fresh), create(THESIS), *map(create, outside)),
+            ["applied", "applied"] + ["conflict"] * 5,
+        )
+        self.assertEqual(self.note("Action/卒論.md"), "本人の文章\n")
+        self.assertFalse((self.root / "外.md").exists())
+        for path in outside:
+            self.task("project", "--file", path, "--title", "x", "--step", "y", status=2)
 
 
 if __name__ == "__main__":
