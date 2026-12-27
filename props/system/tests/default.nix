@@ -14,7 +14,12 @@
   gpu-queue-home = pkgs.testers.runNixOSTest {
     name = "gpu-queue-home";
     nodes.machine =
-      { lib, pkgs, ... }:
+      {
+        config,
+        lib,
+        pkgs,
+        ...
+      }:
       {
         imports = [ inputs.home-manager.nixosModules.home-manager ];
         environment.systemPackages = [ pkgs.python3 ];
@@ -63,16 +68,14 @@
               };
               providers.server.release = [ (lib.getExe' pkgs.coreutils "true") ];
             };
-            systemd.user.services.caller.Service = {
+            systemd.user.services.caller.Service = config.home-manager.users.alice.local.gpuQueue.callerService // {
               Type = "exec";
-              Environment = "GPU_QUEUE_CALLER=%n";
               # The signal of a stop reaches the main process, but not its children in the scope of a call.
               ExecStart = pkgs.writeShellScript "caller" ''
                 while true; do
                   /etc/profiles/per-user/alice/bin/gpu-queue run sh "sleep infinity"
                 done
               '';
-              ExecStopPost = "${lib.getExe pkgs.python3} ${../gpu_queue_stop_caller.py}";
             };
           };
         };

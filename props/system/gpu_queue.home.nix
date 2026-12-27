@@ -78,10 +78,28 @@ in
         description = "常駐サーバに VRAM を空けさせるコマンド。";
       };
     };
+    configFile = mkOption {
+      type = types.package;
+      readOnly = true;
+      description = "宣言をまとめたファイル。世代の切り替えを越えて動く呼び出し元が、起動したときのタスクを使い続けるために渡す。";
+    };
+    callerService = mkOption {
+      type = types.attrsOf types.anything;
+      readOnly = true;
+      description = "gpu-queue を呼ぶ systemd のサービスの Service に足す設定。サービスを止めると、始めたタスクも止まる。";
+    };
   };
   config = {
     home.packages = [ gpu-queue ];
-    xdg.configFile."gpu-queue/config.json".source = pkgs.runCommand "gpu-queue-config.json" { } ''
+    xdg.configFile."gpu-queue/config.json".source = cfg.configFile;
+    local.gpuQueue.callerService = {
+      # タスクはサービスの外の scope で動くので、サービスを止めても残る。
+      Environment = "GPU_QUEUE_CALLER=%n";
+      ExecStopPost = "${lib.getExe pkgs.python3} ${./gpu_queue_stop_caller.py}";
+      # scope が止まるまでの上限（90 秒）より長くする。
+      TimeoutStopSec = 120;
+    };
+    local.gpuQueue.configFile = pkgs.runCommand "gpu-queue-config.json" { } ''
       # guard を付けると、必要な VRAM を出力するコマンドは guard の引数になり、検査されない。
       ${lib.getExe gpu-queue} --config ${declarations cfg.tasks} check
       cp ${declarations guarded} "$out"

@@ -73,7 +73,7 @@ let
       XSAVED_ML_EXTRA = xsaved_base.ml_extra;
       XSAVED_ROLE = "collect";
       XSAVED_COOKIES_FROM_BROWSER = xsaved_base.cookies_from_browser;
-      XSAVED_GPU_TASKS = config.xdg.configFile."gpu-queue/config.json".source;
+      XSAVED_GPU_TASKS = config.local.gpuQueue.configFile;
     };
     text = builtins.readFile ./xsaved.sh;
   };
@@ -136,14 +136,9 @@ let
       }
       // service;
     };
-  background = {
+  background = config.local.gpuQueue.callerService // {
     Nice = 19;
     IOSchedulingClass = "idle";
-    # GPU の計算はサービスの外の scope で動くので、サービスを止めても残る。
-    Environment = "GPU_QUEUE_CALLER=%n";
-    ExecStopPost = "${lib.getExe pkgs.python3} ${../system/gpu_queue_stop_caller.py}";
-    # scope が止まるまでの上限（90 秒）より長くする。
-    TimeoutStopSec = 120;
   };
 in
 {
