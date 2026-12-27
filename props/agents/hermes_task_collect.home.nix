@@ -1,5 +1,3 @@
-# 手段: qml-media-pinboard のカード（gemini-decide 判定）と memex のタスクを、常駐する Hermes のホストの待ち行列
-# （hermes-task）と 1 時間ごとに揃える。スマホで答えた結果は、memex のチェックボックスとボードのカードに反映する。
 server:
 {
   config,
@@ -24,6 +22,7 @@ let
       STATE_DIR = "${config.xdg.stateHome}/hermes-task-collector";
       GEMINI_DECIDE_BIN = "/etc/profiles/per-user/${config.home.username}/bin/gemini-decide";
       PINBOARD_BIN = lib.getExe' pinboard "qml-media-pinboard";
+      PYTHONPATH = "${pkgs.linkFarm "hermes-memex-format" { "hermes_memex_format.py" = ./hermes_memex_format.py; }}";
       REMOTE_HOST = ssh.tailnet server;
     };
     text = ''

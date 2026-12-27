@@ -1,5 +1,3 @@
-# 手段: 常駐する Hermes のホストにタスクの待ち行列（hermes-task）を置き、朝と夕方に 1 件だけスマホの Hermes アプリへ差し出す。
-# 返事の扱い方は、スキル task-pacemaker で Hermes に教える。
 workspace:
 {
   config,
@@ -21,6 +19,7 @@ let
     runtimeEnv = {
       HERMES_HOME = hermes_home;
       HERMES_BIN = lib.getExe pkgs.hermes-agent;
+      PYTHONPATH = "${pkgs.linkFarm "hermes-memex-format" { "hermes_memex_format.py" = ./hermes_memex_format.py; }}";
       TRIAGE_STATE_DIR = "${config.xdg.stateHome}/hermes-task-triage";
       WORKSTATION_HOST = ssh.tailnet workspace;
     };
@@ -51,8 +50,6 @@ in
 {
   home.packages = [ hermes_task ];
 
-  # store の時刻（1970 年）のままだと hermes backup が失敗し、リンクだと Hermes が自分で直せないので、写しを置く。
-  # ~/.hermes/skills を別の checkout へのリンクにするホスト（agent_links）では、リンクができた後に、その先へリンクを置く。
   home.activation.hermesTaskSkill = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     skills_dir=${lib.escapeShellArg "${hermes_home}/skills"}
     if [ ! -L "$skills_dir" ]; then

@@ -7,7 +7,6 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
-# Stands in for every command that the two scripts call. ssh runs the command of the other host here.
 FAKE = """#!{python}
 import json, os, sys
 from pathlib import Path
@@ -87,9 +86,14 @@ class TaskTest(unittest.TestCase):
             tool.write_text(text)
             tool.chmod(0o755)
         (self.fake / "answer").write_text("no JSON")
+        format_dir = self.root / "pylib"
+        format_dir.mkdir()
+        format_src = Path(os.environ.get("FORMAT_UNDER_TEST", Path(__file__).resolve().parents[1] / "hermes_memex_format.py"))
+        (format_dir / "hermes_memex_format.py").write_text(format_src.read_text())
         self.env = {
             **os.environ,
             "PATH": f"{self.fake / 'bin'}:{os.environ['PATH']}",
+            "PYTHONPATH": str(format_dir),
             "TRIAGE_STATE_DIR": str(self.root / "server"),
             "STATE_DIR": str(self.root / "collector"),
             "MEMEX_DIR": str(self.vault),
