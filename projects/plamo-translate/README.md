@@ -19,7 +19,7 @@ T3 Code の委任スレッドは普通のスレッドと区別できないので
 
 ## 前提
 
-llama.cpp の `llama-server` を2つ使います。モデル名は `plamo-3-translate` です。
+llama.cpp の `llama-server` を2つ使います。モデル名は `plamo-3-translate` です。次のタスク名とポートは例で、[入れる](#入れる)ときに引数で渡します。
 
 - GPU のサーバは `127.0.0.1:18080` です。[GPU Queue](../gpu-queue/README.md) のタスク `plamo-8b` として宣言します。フックは 1 回の翻訳のたびに `gpu-queue try plamo-8b` で動かし、訳し終わると止めます。
 - CPU のサーバは `127.0.0.1:18081` です。タスクをすぐに始められないとき、またはサーバが 30 秒以内に起動しないときに使います。常に動かしておきます。
@@ -55,10 +55,15 @@ PLaMo に渡す会話の長さは、メモリではなく読み込みの待ち�
 ## 入れる
 
 ```sh
-nix-build -E 'with import <nixpkgs> { }; callPackage ./. { }'
+nix-build -E 'with import <nixpkgs> { }; callPackage ./. {
+  gpu-queue = callPackage /path/to/gpu-queue { };
+  gpuTask = "plamo-8b";
+  gpuPort = 18080;
+  cpuPort = 18081;
+}'
 ```
 
-ビルドはテストも実行します。`../gpu-queue` も読むので、このディレクトリだけでビルドするときは、引数 `gpu-queue` に GPU Queue のパッケージを渡します。`result/bin/plamo-translate-hook` を `PATH` の通った場所に置き、`~/.claude/settings.json` に登録します。
+`/path/to/gpu-queue` は [GPU Queue](../gpu-queue/README.md) のディレクトリです。タスク名とポートは、動かすサーバに合わせます。合わないと、翻訳は CPU のサーバに回るか、英語のまま表示されます。ビルドはテストも実行します。`result/bin/plamo-translate-hook` を `PATH` の通った場所に置き、`~/.claude/settings.json` に登録します。
 
 ```json
 {

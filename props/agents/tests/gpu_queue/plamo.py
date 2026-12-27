@@ -1,6 +1,6 @@
-"""The hook of plamo-translate with the task plamo-8b, whose server is llama_server.py.
+"""The hook of plamo-translate with its task on the GPU, whose server is llama_server.py.
 
-    plamo.py HOOK
+    plamo.py HOOK GPU_PORT CPU_PORT
 """
 
 import json
@@ -14,7 +14,7 @@ import unittest
 from machine import QueueTest, calls, connects, until
 
 HOOK = sys.argv.pop(1)
-GPU_PORT, CPU_PORT = 18080, 18081
+GPU_PORT, CPU_PORT = int(sys.argv.pop(1)), int(sys.argv.pop(1))
 
 
 class Plamo(QueueTest):

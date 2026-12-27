@@ -45,10 +45,10 @@ window-rule {
 ## 入れる
 
 ```sh
-nix-build -E 'with import <nixpkgs> { }; callPackage ./. { }'
+nix-build -E 'with import <nixpkgs> { }; callPackage ./. { plamo-translate = import /path/to/plamo-translate.nix; }'
 ```
 
-ビルドはテストも実行します。`../plamo-translate` も読むので、このディレクトリだけではビルドできません。
+`/path/to/plamo-translate.nix` は、[PLaMo Translate を入れる](../plamo-translate/README.md#入れる)ときの式を書いたファイルです。ビルドはテストも実行します。
 
 ## テスト
 

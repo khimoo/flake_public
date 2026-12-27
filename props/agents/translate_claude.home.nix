@@ -1,7 +1,7 @@
 { pkgs, ... }:
 let
   local_llm = import ./local_llm.nix { };
-  plamo-translate = pkgs.callPackage ../../projects/plamo-translate { };
+  plamo-translate = (import ./plamo.nix { inherit pkgs; }).translate;
 in
 {
   # 設定 repo の claude/settings.json と claude/commands が PATH から呼ぶ。

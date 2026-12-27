@@ -1,7 +1,7 @@
 # 目的: 画面の一部、またはコピーした文章や画像を、PLaMo で訳して読む。
 { pkgs, ... }:
 {
-  home.packages = [ (pkgs.callPackage ../../projects/plamo-lens { }) ];
+  home.packages = [ (import ./plamo.nix { inherit pkgs; }).lens ];
   # ハブと niri-session-restore は .desktop から起動コマンドを探す。
   xdg.desktopEntries.plamo-paste = {
     name = "PLaMo 翻訳";

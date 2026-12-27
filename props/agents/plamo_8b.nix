@@ -1,4 +1,4 @@
-# GPU Queue のタスク plamo-8b。呼び出し元（projects/plamo-translate）が標準入力を閉じるまで server を動かす。
+# GPU Queue のタスク（plamo.nix の gpu_task）のコマンド。呼び出し元（projects/plamo-translate）が標準入力を閉じるまで server を動かす。
 {
   lib,
   writeShellApplication,

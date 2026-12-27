@@ -9,12 +9,12 @@ import select
 import subprocess
 import time
 
-# The package replaces it with the full path.
+# The package replaces these four with its arguments.
 GPU_QUEUE = "gpu-queue"
 _GPU_TASK = "plamo-8b"
-_HOST = "127.0.0.1"
 _GPU_PORT = 18080
 CPU_PORT = 18081
+_HOST = "127.0.0.1"
 _STARTED = b"started\n"
 # The exit status of `gpu-queue try` when the task cannot start now.
 _BUSY = 75

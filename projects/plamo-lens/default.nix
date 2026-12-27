@@ -3,7 +3,6 @@
   stdenvNoCC,
   python3,
   makeWrapper,
-  callPackage,
   coreutils,
   gnugrep,
   grim,
@@ -11,7 +10,7 @@
   quickshell,
   util-linux,
   wl-clipboard,
-  plamo-translate ? callPackage ../plamo-translate { },
+  plamo-translate,
 }:
 let
   python = python3.withPackages (ps: [ ps.rapidocr ]);

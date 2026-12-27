@@ -1,6 +1,7 @@
 # 部品: PLaMo 3 Translate の llama-server。8B は GPU Queue のタスクとして翻訳のたびに動き、2B は CPU で常に動く。
 { lib, pkgs, ... }:
 let
+  plamo = import ./plamo.nix { inherit pkgs; };
   llama = pkgs.callPackage ./llama-cpp-vulkan { };
   plamoServer =
     size: port: args:
@@ -9,9 +10,9 @@ let
     );
 in
 {
-  local.gpuQueue.tasks.plamo-8b = {
+  local.gpuQueue.tasks.${plamo.gpu_task} = {
     command = [
-      (lib.getExe (pkgs.callPackage ./plamo_8b.nix { server = plamoServer "8b" 18080 ""; }))
+      (lib.getExe (pkgs.callPackage ./plamo_8b.nix { server = plamoServer "8b" plamo.gpu_port ""; }))
     ];
     # 実測していない仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
     requiredVramMiB = 6200;
@@ -22,7 +23,7 @@ in
       Description = "PLaMo 3 Translate 2B を CPU で動かす";
     };
     Service = {
-      ExecStart = plamoServer "2b" 18081 "--device none --sleep-idle-seconds 300";
+      ExecStart = plamoServer "2b" plamo.cpu_port "--device none --sleep-idle-seconds 300";
       Nice = 10;
       Restart = "on-failure";
       RestartSec = 30;

@@ -36,7 +36,7 @@
 
   claudish-hook =
     let
-      plamo-translate = pkgs.callPackage ../../../projects/plamo-translate { };
+      plamo-translate = (import ../plamo.nix { inherit pkgs; }).translate;
       claudish = pkgs.callPackage ../claudish {
         inherit plamo-translate;
         model = "model";
@@ -69,7 +69,7 @@
   # The GPU tasks of the agents and their callers, with the real queue, fake model servers and a fake GPU.
   gpu-queue-agents =
     let
-      plamo-translate = pkgs.callPackage ../../../projects/plamo-translate { };
+      plamo = import ../plamo.nix { inherit pkgs; };
       local_llm = import ../local_llm.nix { };
       polystrata = pkgs.callPackage ../polystrata {
         qwenModel = local_llm.model;
@@ -145,11 +145,11 @@
                     ];
                     requiredVramMiB = 4000;
                   };
-                  plamo-8b = {
+                  ${plamo.gpu_task} = {
                     command = [
                       (lib.getExe (
                         pkgs.callPackage ../plamo_8b.nix {
-                          server = pkgs.writeShellScript "llama-server" "exec ${lib.getExe pkgs.python3} ${./gpu_queue/llama_server.py} 18080 GPUで訳しました。";
+                          server = pkgs.writeShellScript "llama-server" "exec ${lib.getExe pkgs.python3} ${./gpu_queue/llama_server.py} ${toString plamo.gpu_port} GPUで訳しました。";
                         }
                       ))
                     ];
@@ -167,7 +167,7 @@
         alice = "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000; {}'".format
         # At the first boot, the user manager can start before Home Manager has linked the units.
         machine.succeed(alice("systemctl --user daemon-reload; systemctl --user start polystrata-gate"))
-        machine.succeed(alice("python3 -B ${./gpu_queue}/plamo.py ${pkgs.lib.getExe plamo-translate}"), timeout=60)
+        machine.succeed(alice("python3 -B ${./gpu_queue}/plamo.py ${pkgs.lib.getExe plamo.translate} ${toString plamo.gpu_port} ${toString plamo.cpu_port}"), timeout=60)
         machine.succeed(
             alice("python3 -B ${./gpu_queue}/polystrata.py ${toString local_llm.port} ${toString local_llm.engine_port} ${local_llm.model} ${local_llm.gemma_model}"),
             timeout=120,

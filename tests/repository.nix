@@ -27,9 +27,9 @@
 
   gpu-queue = pkgs.callPackage ../projects/gpu-queue { };
 
-  plamo-lens = pkgs.callPackage ../projects/plamo-lens { };
+  plamo-lens = (import ../props/agents/plamo.nix { inherit pkgs; }).lens;
 
-  plamo-translate = pkgs.callPackage ../projects/plamo-translate { };
+  plamo-translate = (import ../props/agents/plamo.nix { inherit pkgs; }).translate;
 
   tailnet-gate = pkgs.callPackage ../projects/tailnet-gate { };
 }
