@@ -114,7 +114,7 @@ nixos-desktop の `xsaved` は、DB に書く前に取得したファイルを n
 公開リポジトリに `d6e9fb9` が反映されたら、[flake.nix](../../flake.nix) の `inputs.xsaved.url` を `github:khimoo/xsaved` に差し替えます。検証用 URL は nixos-desktop のローカル Git に依存します。
 
 1. `nix flake update xsaved` を実行し、`flake.lock` を確認します。両ホストの世代は同じ lock ファイルからビルドします。ローカル Git を使う間は nixos-desktop で両方の世代をビルドし、nixos-oci へビルド済みの世代を転送します。
-2. nixos-desktop で `xsaved-sync.timer`、`xsaved-process.timer`、`xsaved-frames.timer` を止めます。実行中の取得や計算が終わるまで待ち、`xsaved-frames.service` を止めます。更新が終わるまで手動の取得や書き込みも控えます。
+2. nixos-desktop で `xsaved-sync.timer`、`xsaved-process.timer`、`xsaved-frames.timer` を止めます。実行中の取得や計算が終わるまで待ち、`xsaved-frames.service` を止めます。`gpu-queue status` に `xsaved-` のタスクが残っていないことを確かめます。更新が終わるまで手動の取得や書き込みも控えます。
 3. nixos-oci で `systemctl --user start xsaved-backup.service` を実行します。成功を確認してから `xsaved-web-server.service` を止めます。
 4. 両ホストで新しい世代を適用します。nixos-desktop で `xsaved migrate` を実行し、成功を確認します。取得と計算のサービスも起動時に migrate を実行します。
 5. nixos-desktop でタイマーと、更新前に動いていた frames を再開します。nixos-oci で検索サーバーを再開します。
@@ -171,15 +171,27 @@ nixos-desktop の pomu ユーザーは linger を有効化しているため、�
 ```bash
 systemctl --user list-timers 'xsaved-*'
 journalctl --user -u xsaved-sync -u xsaved-process -u xsaved-frames -u xsaved-db-tunnel
+journalctl --user -t xsaved -t xsaved-process   # GPU の計算の出力も含む
 xsaved status
 ```
 
-新規取り込み件数が多い場合、`xsaved-process` の完了までに数時間かかることがあります。
-GPU を使用する他のアプリケーションと競合した場合は、途中で停止しても問題ありません。
-OCR や埋め込み計算は 1 件ごとに進捗が記録されるため、次回実行時は中断した箇所から再開されます。
+GPU の計算はサービスの外の scope で動くので、その出力は `-u` では出ません。
 
-Steam のゲーム、Prism Launcher で起動した Minecraft、Blender、GameMode を検出すると、GPU キューが計算を中断します。ゲームごとの起動オプションは不要です。終了後に自動で再開します。
-手動の `xsaved frames --limit 10` など、件数を指定した処理と `mimikopi-env` は中断時に終了します。必要ならもう一度実行してください。
+新規取り込み件数が多い場合、`xsaved-process` の完了までに数時間かかることがあります。
+OCR や埋め込み計算は 1 件ごとに進捗が記録されるため、途中で止めても、次回実行時は中断した箇所から再開されます。
+
+GPU の計算は、[ほかの GPU の処理と順番に](local-llm.md#gpu-の共用) 動きます。`--limit` を付けずに実行した計算は、短い区切りごとに列に並び直して、ほかの処理に順番を譲ります。`--limit` か `--chunk` を付けた計算は 1 回だけ並び、指定した件数が終わるまで譲りません。
+
+### GPU を空ける
+
+ゲームや Blender を起動しても、計算は自動では止まりません。GPU を空けるときは、タイマーと計算を止めます。`xsaved-process` は毎時起動するので、サービスだけを止めても計算が再開します。
+
+```bash
+systemctl --user stop xsaved-process.timer xsaved-frames.timer xsaved-process xsaved-frames
+systemctl --user start xsaved-process.timer xsaved-frames.timer   # 再開する
+```
+
+サービスを止めると、そのサービスが列に並べた計算も止まります。端末から実行した `xsaved` の計算は、その端末で `Ctrl+C` を押して止めます。
 
 ## バックアップ
 
@@ -211,6 +223,7 @@ nixos-desktop の `@xsaved` だけが壊れたときは、nixos-oci の写しか
 
 ```bash
 systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-frames.timer xsaved-sync xsaved-process xsaved-frames
+gpu-queue status   # xsaved- のタスクが残っていないことを確かめる
 rsync -a oci-ts:.local/share/xsaved/tweets/ ~/.local/share/xsaved/tweets/
 systemctl --user start xsaved-sync.timer xsaved-process.timer xsaved-frames.timer
 ```
@@ -222,6 +235,7 @@ nixos-oci の DB まで失われたときは、nixos-oci で restic から戻し
 ```bash
 # nixos-desktop
 systemctl --user stop xsaved-sync.timer xsaved-process.timer xsaved-frames.timer xsaved-sync xsaved-process xsaved-frames
+gpu-queue status   # xsaved- のタスクが残っていないことを確かめる
 # nixos-oci（上の restic の環境変数を設定したうえで）
 systemctl --user stop xsaved-backup.timer xsaved-web-server
 nix shell nixpkgs#restic nixpkgs#rclone -c restic restore latest --target /
@@ -260,4 +274,4 @@ xsaved-env: /home/pomu/.local/share/xsaved がマウントされていません�
 
 `registered media files are missing or changed` で止まった場合は、nixos-desktop の登録済みのメディアが欠けたか変わっています。エラーに表示される `rsync` のコマンドで nixos-oci の写しから戻してください。
 
-計算が進まないときは `systemctl --user status gpu-queue xsaved-process xsaved-frames` と `journalctl --user -u gpu-queue` で確認します。
+計算が進まないときは `systemctl --user status xsaved-process xsaved-frames` と `gpu-queue status` で確認します。`gpu-queue status` は、列に並んだ処理と、待っている理由を表示します。

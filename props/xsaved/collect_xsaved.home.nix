@@ -14,7 +14,7 @@ let
   socketDir = "xsaved-db";
   # ssh -F の設定ファイルで使う接続名。
   server = "xsaved-server";
-  gpu_queue = import ../system/gpu_queue.nix { inherit pkgs; };
+  gpu-queue = pkgs.callPackage ../../projects/gpu-queue { };
   xsaved_base = import ./xsaved_base.nix { inherit inputs pkgs database cookies_from_browser hsa_override ml_extra check_mount; home = config.home.homeDirectory; };
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
@@ -65,7 +65,7 @@ let
     name = "xsaved";
     runtimeInputs = [
       env
-      gpu_queue.cli
+      gpu-queue
       pkgs.util-linux
     ];
     runtimeEnv = {
@@ -73,6 +73,17 @@ let
       XSAVED_ML_EXTRA = xsaved_base.ml_extra;
       XSAVED_ROLE = "collect";
       XSAVED_COOKIES_FROM_BROWSER = xsaved_base.cookies_from_browser;
+      XSAVED_GPU_TASKS = config.xdg.configFile."gpu-queue/config.json".source;
+    };
+    text = builtins.readFile ./xsaved.sh;
+  };
+  # タスクのコマンド。cli は宣言のファイルを参照するので、宣言には書けない。
+  compute = pkgs.writeShellApplication {
+    name = "xsaved-compute";
+    runtimeInputs = [ env ];
+    runtimeEnv = {
+      XSAVED_PROJECT_DIR = xsaved_base.project_dir;
+      XSAVED_ROLE = "compute";
     };
     text = builtins.readFile ./xsaved.sh;
   };
@@ -105,7 +116,7 @@ let
       description,
       type,
       start,
-      priority ? { },
+      service ? { },
     }:
     {
       Unit = {
@@ -123,11 +134,16 @@ let
         ];
         ExecStart = start;
       }
-      // priority;
+      // service;
     };
   background = {
     Nice = 19;
     IOSchedulingClass = "idle";
+    # GPU の計算はサービスの外の scope で動くので、サービスを止めても残る。
+    Environment = "GPU_QUEUE_CALLER=%n";
+    ExecStopPost = "${lib.getExe pkgs.python3} ${../system/gpu_queue_stop_caller.py}";
+    # scope が止まるまでの上限（90 秒）より長くする。
+    TimeoutStopSec = 120;
   };
 in
 {
@@ -136,6 +152,33 @@ in
     cli
     publish
   ];
+  # requiredVramMiB は仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+  # tag と frames を 6000 にしたのは、RX 6600 で合成データを最初に測ったとき、使用量が最大で 5826 MiB（写真 64 枚）と
+  # 5851 MiB（動画の 24 フレーム）増えたため。実際のデータでの最大値は分かっていない。
+  local.gpuQueue.tasks = lib.mapAttrs (_: task: task // { command = [ (lib.getExe compute) ] ++ task.command; }) {
+    xsaved-embed-text = {
+      command = [
+        "embed"
+        "text"
+      ];
+      requiredVramMiB = 5200;
+    };
+    xsaved-embed-images = {
+      command = [
+        "embed"
+        "images"
+      ];
+      requiredVramMiB = 5200;
+    };
+    xsaved-tag = {
+      command = [ "tag" ];
+      requiredVramMiB = 6000;
+    };
+    xsaved-frames = {
+      command = [ "frames" ];
+      requiredVramMiB = 6000;
+    };
+  };
   systemd.user.services = {
     xsaved-db-tunnel = {
       Unit = {
@@ -160,13 +203,13 @@ in
       description = "保存したツイートの OCR と埋め込みを計算する";
       type = "oneshot";
       start = "${process}/bin/xsaved-process";
-      priority = background;
+      service = background;
     };
     xsaved-frames = job {
       description = "動画のフレームを、粗い間隔から順に埋め込み、タグを付ける";
       type = "exec";
       start = "${cliExe} frames";
-      priority = background;
+      service = background;
     };
   };
   # 使うときだけ起動する PC なので、起動の数分後に 1 回、その後は毎時動かす。

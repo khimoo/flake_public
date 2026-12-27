@@ -1,3 +1,4 @@
+# 手段: 宣言した GPU のタスクを、VRAM の空きを確かめて一つずつ実行する（projects/gpu-queue/README.md）。
 {
   config,
   lib,
@@ -5,40 +6,86 @@
   ...
 }:
 let
-  gpu_queue = import ./gpu_queue.nix { inherit pkgs; };
-  # PolyStrata が動いていないホストでは、GPU は空いていると答える。
-  release = pkgs.callPackage ../agents/polystrata/release.nix { };
+  inherit (lib) mkOption types;
+  cfg = config.local.gpuQueue;
+  gpu-queue = pkgs.callPackage ../../projects/gpu-queue { };
+  argv = types.nonEmptyListOf types.str;
+  requirement =
+    task:
+    if cfg.guard == [ ] then
+      task.requiredVramMiB
+    else
+      cfg.guard
+      ++ (
+        if builtins.isInt task.requiredVramMiB then
+          [
+            (lib.getExe' pkgs.coreutils "echo")
+            (toString task.requiredVramMiB)
+          ]
+        else
+          task.requiredVramMiB
+      );
+  declarations =
+    tasks:
+    pkgs.writeText "gpu-queue-declarations.json" (
+      builtins.toJSON {
+        inherit (cfg) device providers;
+        inherit tasks;
+      }
+    );
+  guarded = lib.mapAttrs (_: task: task // { requiredVramMiB = requirement task; }) cfg.tasks;
+  # 二つのモジュールの宣言を混ぜると、どちらも書いていないコマンドができる。
+  records =
+    options:
+    mkOption {
+      type = types.attrsOf (types.uniq (types.submodule { inherit options; }));
+      default = { };
+    };
 in
 {
-  # デーモンに渡す翻訳サーバのコマンド。書けるのは1つの機能だけ（plamo_server）。
-  options.local.gpu_queue.server = lib.mkOption {
-    type = lib.types.nullOr (lib.types.uniq lib.types.path);
-    default = null;
-  };
-  config = {
-    home.packages = [ gpu_queue.cli ];
-    systemd.user.services.gpu-queue = {
-      Unit = {
-        Description = "GPU の計算を受け付け順に実行する";
+  options.local.gpuQueue = {
+    device = mkOption {
+      type = types.uniq types.externalPath;
+      description = "GPU の sysfs のディレクトリ。";
+      example = "/sys/bus/pci/devices/0000:03:00.0";
+    };
+    guard = mkOption {
+      type = types.uniq (types.listOf types.str);
+      default = [ ];
+      description = ''
+        どのタスクを始める前にも実行するコマンド。後ろに付くコマンド（必要な VRAM を出力する）を、GPU の計算が列の外に
+        残っていないときだけ exec する。失敗している間は、どのタスクも始まらない。
+      '';
+    };
+    tasks = records {
+      command = mkOption {
+        type = argv;
+        description = "タスクのコマンド。呼び出しの引数は後ろに付く。";
       };
-      Service = {
-        ExecStart = lib.concatStrings (
-          [
-            gpu_queue.cli
-            "/bin/gpu-queue daemon --release "
-            release
-            "/bin/polystrata-release"
-          ]
-          ++ lib.optional (config.local.gpu_queue.server != null) " ${config.local.gpu_queue.server}"
-        );
-        Restart = "on-failure";
-        KillMode = "control-group";
-        TimeoutStopSec = 5;
-        UMask = "0077";
+      requiredVramMiB = mkOption {
+        type = types.either types.ints.unsigned argv;
+        description = "始めるときに空いている必要がある VRAM。または、それを出力するコマンド。";
       };
-      Install = {
-        WantedBy = [ "default.target" ];
+      provider = mkOption {
+        type = types.nullOr (types.enum (lib.attrNames cfg.providers));
+        default = null;
+        description = "タスクが使う常駐サーバ。このタスクのためには release を実行しない。";
       };
     };
+    providers = records {
+      release = mkOption {
+        type = argv;
+        description = "常駐サーバに VRAM を空けさせるコマンド。";
+      };
+    };
+  };
+  config = {
+    home.packages = [ gpu-queue ];
+    xdg.configFile."gpu-queue/config.json".source = pkgs.runCommand "gpu-queue-config.json" { } ''
+      # guard を付けると、必要な VRAM を出力するコマンドは guard の引数になり、検査されない。
+      ${lib.getExe gpu-queue} --config ${declarations cfg.tasks} check
+      cp ${declarations guarded} "$out"
+      ${lib.getExe gpu-queue} --config "$out" check
+    '';
   };
 }

@@ -1,0 +1,11 @@
+--- a/terminal/serve/server.py
++++ b/terminal/serve/server.py
+@@ -11807,7 +11807,7 @@
+             freed = self.free_vram_mib() if debug else None
+             try:
+                 cfg = apply_vision_defaults(with_component_engine(cfg))   # as _main() does before the first start
+-                engine, vision, sampling_defaults, effort_end, groups = start_model(cfg, tok)
++                engine, vision, sampling_defaults, effort_end, groups = start_model(cfg, tok, lazy=True)
+             except (Exception, SystemExit) as e:
+                 print(f"[strata] {target['id']} did not start ({e}); starting {old_name} again ...", flush=True)
+                 try:

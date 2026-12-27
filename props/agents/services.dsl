@@ -49,7 +49,12 @@ local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
   ```,
-  nixos.hardware.graphics.enable(m) = true
+  home.unsafe(m, service_user(local_llm)) ```nix
+    import ./local_llm.home.nix
+  ```,
+  nixos.hardware.graphics.enable(m) = true,
+  account.linger(m, service_user(local_llm)) = true,
+  gpu_queue(m, service_user(local_llm))
 }
 llm_router(m, u) <= {
   home.unsafe(m, u) ```nix
@@ -121,6 +126,7 @@ translate_claude(m, u) <= {
   ```,
   claude_code(m, u),
   agent_sync(m, u),
+  local_llm(m),
   plamo_server(m, u)
 }
 translate_desktop(m, u) <= {

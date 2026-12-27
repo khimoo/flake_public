@@ -4,14 +4,26 @@ import io
 import json
 import os
 from pathlib import Path
-import socketserver
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 from unittest import mock
 
 from plamo_translate import __main__ as hook, markdown, queue_client
+
+# gpu-queue as this package uses it: `try plamo-8b` runs the script of the test, or the task until its stdin closes.
+QUEUE = """#!{python}
+import sys
+from pathlib import Path
+log = Path({log!r}).open("a", buffering=1)
+print(*sys.argv[1:], file=log)
+{script}
+print("started", flush=True)
+sys.stdin.read()
+print("end", file=log)
+"""
 
 
 class MarkdownTest(unittest.TestCase):
@@ -40,10 +52,10 @@ class HookTest(unittest.TestCase):
         self.enterContext(mock.patch.dict("os.environ", {"XDG_RUNTIME_DIR": str(self.runtime)}))
         self.claude("cli")
         self.enterContext(mock.patch.object(queue_client, "_STARTUP_TIMEOUT", 0.6))
-        self.enterContext(mock.patch.object(queue_client, "_GPU_WAIT", 0.2))
-        self.lease = []
+        self.enterContext(mock.patch.object(queue_client, "_GPU_WAIT", 1))
+        self.enterContext(mock.patch.object(queue_client, "GPU_QUEUE", "/nonexistent"))
+        self.calls = self.runtime / "calls"
         self.requests = []
-        self.released = threading.Event()
 
     def claude(self, entrypoint, **started_with):
         """Run the next hooks as children of a Claude Code process that was started with these variables."""
@@ -61,8 +73,10 @@ class HookTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-    def llama(self, port_name, translate, healthy=True, size=8192):
-        """Run a llama-server on the port that the client reads from port_name. Return the texts it was given."""
+    def llama(self, port_name, translate, healthy=True, size=8192, props=None):
+        """Run a llama-server on the port that the client reads from port_name. Return the texts it was given.
+
+        props replaces the whole HTTP answer to GET /props."""
         texts = []
         test = self
 
@@ -76,6 +90,9 @@ class HookTest(unittest.TestCase):
                 self.wfile.write(json.dumps(body).encode())
 
             def do_GET(self):
+                if props and self.path == "/props":
+                    self.wfile.write(props)
+                    return
                 self.reply(200 if healthy else 503, {"status": "ok", "default_generation_settings": {"n_ctx": size}})
 
             def do_POST(self):
@@ -94,20 +111,11 @@ class HookTest(unittest.TestCase):
         self.enterContext(mock.patch.object(queue_client, port_name, server.server_port))
         return texts
 
-    def queue(self, grant=True):
-        test = self
-
-        class Handler(socketserver.StreamRequestHandler):
-            def handle(self):
-                test.lease.append(self.rfile.readline())
-                if grant:
-                    # A stream may split even a short frame across reads.
-                    self.wfile.write(b"re")
-                    self.wfile.write(b"ady\n")
-                test.lease.append(self.rfile.readline())
-                test.released.set()
-
-        self.serve(socketserver.ThreadingUnixStreamServer(str(self.runtime / "gpu-queue.sock"), Handler))
+    def queue(self, script=""):
+        path = self.runtime / "gpu-queue"
+        path.write_text(QUEUE.format(python=sys.executable, log=str(self.calls), script=script))
+        path.chmod(0o755)
+        self.enterContext(mock.patch.object(queue_client, "GPU_QUEUE", str(path)))
 
     def run_hook(self, **event):
         event |= {"session_id": "session"}
@@ -143,27 +151,65 @@ class HookTest(unittest.TestCase):
         self.llama("CPU_PORT", lambda text: "できました。")
         self.assertEqual(self.show("Done.", agent_id="agent"), "Done.")
 
-    def test_reply_is_translated_on_one_gpu_lease(self):
+    def test_reply_is_translated_by_one_gpu_task(self):
         self.queue()
         self.llama("_GPU_PORT", lambda text: text.replace("Open", "開く").replace("Then run it.", "次に実行します。"))
         shown = self.show("Open `a.toml`.\n\n```sh\n# Open it\n```\n\nThen run it.\n")
         self.assertEqual(shown, "開く `a.toml`.\n\n```sh\n# Open it\n```\n\n次に実行します。\n")
-        self.assertTrue(self.released.wait(1))
-        self.assertEqual(self.lease, [b"lease\n", b"done\n"])
+        self.assertEqual(self.calls.read_text(), "try plamo-8b\nend\n")
 
     def test_cpu_translates_when_the_gpu_is_unavailable(self):
         self.llama("CPU_PORT", lambda text: "できました。")
         with self.subTest("no queue"):
             self.assertEqual(self.show("Done."), "できました。")
-        self.queue(grant=False)
-        with self.subTest("busy"):
-            self.assertEqual(self.show("Done."), "できました。")
+        for name, script, level in (
+            ("busy", "sys.exit(75)", "INFO"),
+            ("wrong declaration", "sys.exit('no task plamo-8b')", "WARNING"),
+            ("no answer", "import time; time.sleep(60)", "INFO"),
+        ):
+            with self.subTest(name):
+                self.queue(script)
+                with self.assertLogs(queue_client.logger, "INFO") as logs:
+                    self.assertEqual(self.show("Done."), "できました。")
+                self.assertEqual(logs.records[0].levelname, level)
 
     def test_cpu_translates_when_the_gpu_server_does_not_start(self):
-        self.queue()
         self.llama("_GPU_PORT", lambda text: "", healthy=False)
         self.llama("CPU_PORT", lambda text: "できました。")
-        self.assertEqual(self.show("Done."), "できました。")
+        for name, script in (("hangs", ""), ("ends", "print('started'); sys.exit(75)")):
+            with self.subTest(name):
+                self.queue(script)
+                self.assertEqual(self.show("Done."), "できました。")
+
+    def test_server_that_does_not_tell_its_size_is_not_used(self):
+        ok = b"HTTP/1.0 200 OK\r\n"
+        sized = ok + b'\r\n{"default_generation_settings": {"n_ctx": %s}}'
+        for name, props in (
+            ("no HTTP", b"junk\r\n\r\n"),
+            ("cut off", ok + b"Content-Length: 99\r\n\r\n{}"),
+            ("no JSON", ok + b"\r\n{"),
+            ("no size", ok + b"\r\n{}"),
+            ("no number", sized % b'"8192"'),
+            ("true", sized % b"true"),
+            ("false", sized % b"false"),
+            ("zero", sized % b"0"),
+            ("negative", sized % b"-1"),
+        ):
+            with self.subTest(name):
+                self.queue()
+                self.llama("_GPU_PORT", lambda text: "", props=props)
+                self.llama("CPU_PORT", lambda text: "できました。")
+                self.assertEqual(self.show("Done."), "できました。")
+                self.assertTrue(self.calls.read_text().endswith("end\n"))
+                self.llama("CPU_PORT", lambda text: "", props=props)
+                self.assertEqual(self.show("Done."), "Done.")
+
+    def test_failed_translation_is_not_sent_to_the_other_server(self):
+        self.queue()
+        self.llama("_GPU_PORT", lambda text: None)
+        texts = self.llama("CPU_PORT", lambda text: "できました。")
+        self.assertEqual(self.show("Done."), "Done.")
+        self.assertEqual(texts, [])
 
     def test_english_stays_when_no_server_answers(self):
         self.llama("CPU_PORT", lambda text: "", healthy=False)
@@ -181,7 +227,7 @@ class HookTest(unittest.TestCase):
     def test_japanese_reply_does_not_wait_for_a_server(self):
         self.queue()
         self.assertEqual(self.show("終わりました。"), "終わりました。")
-        self.assertEqual(self.lease, [])
+        self.assertFalse(self.calls.exists())
 
     def test_code_block_that_spans_the_parts_of_a_streamed_message(self):
         texts = self.llama("CPU_PORT", lambda text: "訳文")

@@ -13,6 +13,8 @@ sync_env() {
   xsaved-env uv sync --project "$XSAVED_PROJECT_DIR" --frozen --inexact --no-install-project "${extra[@]}"
 }
 case "$XSAVED_ROLE:${1-}" in
+  # GPU Queue のタスクの中。依存は、列に並ぶ前に collect が揃える。
+  compute:*) exec "${command[@]}" "$@" ;;
   # サーバーの tweets/ は collect_xsaved のホストから受け取る写しで、DB のスキーマもそちらが上げる。
   # ここで書くと、写しと DB が送り手の知らない状態になる。
   server:doctor | server:status | server:search | server:similar | server:serve | server:-h | server:--help) sync_env; exec "${command[@]}" "$@" ;;
@@ -26,19 +28,29 @@ case "$XSAVED_ROLE:${1-}" in
     exec "${command[@]}" "$@"
     ;;
   collect:embed | collect:tag | collect:frames)
+    case "$1:${2-}" in
+      embed:text | embed:images)
+        task=xsaved-embed-$2 size=32
+        shift
+        ;;
+      tag:*) task=xsaved-tag size=64 ;;
+      frames:*) task=xsaved-frames size=24 ;;
+      *)
+        echo "usage: xsaved embed text|images [--limit N | --chunk N]" >&2
+        exit 2
+        ;;
+    esac
+    shift
     sync_env
+    # 世代の切り替えを越えて動くので、呼び出しのたびに宣言を読み直さず、起動したときのタスクを使い続ける。
+    queue=(gpu-queue --config "$XSAVED_GPU_TASKS" run "$task" "$@")
     for arg in "$@"; do
       case "$arg" in
-        --limit | --limit=* | --chunk | --chunk=*) exec gpu-queue run "${command[@]}" "$@" ;;
+        --limit | --limit=* | --chunk | --chunk=*) exec "${queue[@]}" ;;
       esac
     done
-    case "$1" in
-      frames) size=24 ;;
-      tag) size=64 ;;
-      embed) size=32 ;;
-    esac
     while true; do
-      if gpu-queue batch "${command[@]}" "$@" --chunk "$size"; then exit 0; else status=$?; fi
+      if "${queue[@]}" --chunk "$size"; then exit 0; else status=$?; fi
       if [[ $status != 75 ]]; then exit "$status"; fi
     done
     ;;

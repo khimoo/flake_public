@@ -3,6 +3,8 @@
   stdenvNoCC,
   python3,
   makeWrapper,
+  callPackage,
+  gpu-queue ? callPackage ../gpu-queue { },
 }:
 stdenvNoCC.mkDerivation {
   pname = "plamo-translate";
@@ -22,6 +24,8 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     install -Dm644 -t "$out/lib/plamo_translate" plamo_translate/*.py
+    substituteInPlace "$out/lib/plamo_translate/queue_client.py" \
+      --replace-fail 'GPU_QUEUE = "gpu-queue"' 'GPU_QUEUE = "${lib.getExe gpu-queue}"'
     makeWrapper ${python3.interpreter} "$out/bin/plamo-translate-hook" \
       --set PYTHONPATH "$out/lib" --add-flags "-B -P -m plamo_translate"
     runHook postInstall

@@ -5,6 +5,7 @@
   python,
   mockPaths,
   package,
+  inputs,
   agentsHome,
   fixtureUsers,
   real,
@@ -33,6 +34,28 @@
         touch "$out"
       '';
 
+  claudish-hook =
+    let
+      plamo-translate = pkgs.callPackage ../../../projects/plamo-translate { };
+      claudish = pkgs.callPackage ../claudish {
+        inherit plamo-translate;
+        model = "model";
+        port = 0;
+      };
+    in
+    pkgs.runCommand "claudish-hook"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.jq
+          pkgs.curl
+        ];
+      }
+      ''
+        python3 -B ${./claudish-hook.py} ${../claudish/hook.py} ${claudish.src} ${plamo-translate}
+        touch "$out"
+      '';
+
   alook-open = python "alook-open" ./alook-open.py {
     tools = [
       pkgs.bash
@@ -42,6 +65,115 @@
     args = [ ../alook-open.sh ];
     env.packages = named "alook-open";
   };
+
+  # The GPU tasks of the agents and their callers, with the real queue, fake model servers and a fake GPU.
+  gpu-queue-agents =
+    let
+      plamo-translate = pkgs.callPackage ../../../projects/plamo-translate { };
+      local_llm = import ../local_llm.nix { };
+      polystrata = pkgs.callPackage ../polystrata {
+        qwenModel = local_llm.model;
+        gemmaModel = local_llm.gemma_model;
+        loadVramMib = local_llm.load_vram_mib;
+      };
+    in
+    pkgs.testers.runNixOSTest {
+      name = "gpu-queue-agents";
+      nodes.machine =
+        { lib, pkgs, ... }:
+        {
+          imports = [ inputs.home-manager.nixosModules.home-manager ];
+          environment.systemPackages = [ pkgs.python3 ];
+          security.sudo.wheelNeedsPassword = false;
+          users.users = {
+            alice = {
+              isNormalUser = true;
+              uid = 1000;
+              extraGroups = [ "wheel" ];
+              linger = true;
+            };
+            polystrata = {
+              isSystemUser = true;
+              group = "polystrata";
+            };
+          };
+          users.groups.polystrata = { };
+          systemd.tmpfiles.rules = [
+            "d /run/gpu"
+            "f /run/gpu/mem_info_vram_total 0644 - - - ${toString (8176 * 1024 * 1024)}"
+            "f /run/gpu/mem_info_vram_used 0666 - - - 0"
+            "d /run/fake 0777"
+            "f /run/fake/events 0666"
+          ];
+          systemd.services.polystrata = {
+            wantedBy = [ "multi-user.target" ];
+            preStart = ''
+              echo download >>/run/fake/events
+              while [ -e /run/fake/hold-download ]; do sleep 0.02; done
+            '';
+            serviceConfig = {
+              User = "polystrata";
+              ExecStart = lib.escapeShellArgs [
+                (lib.getExe polystrata.pyEnv)
+                "-B"
+                ./gpu_queue/polystrata_engine.py
+                polystrata.terminal
+                local_llm.engine_port
+                local_llm.model
+                "qwen4exp"
+                local_llm.gemma_model
+                "gemma4"
+              ];
+            };
+          };
+          home-manager = {
+            useGlobalPkgs = true;
+            useUserPackages = true;
+            users.alice = {
+              imports = [
+                ../local_llm.home.nix
+                ../../system/gpu_queue.home.nix
+              ];
+              home.stateVersion = "25.11";
+              local.gpuQueue = {
+                device = "/run/gpu";
+                tasks = {
+                  batch = {
+                    command = [
+                      (lib.getExe pkgs.bash)
+                      "-c"
+                    ];
+                    requiredVramMiB = 4000;
+                  };
+                  plamo-8b = {
+                    command = [
+                      (lib.getExe (
+                        pkgs.callPackage ../plamo_8b.nix {
+                          server = pkgs.writeShellScript "llama-server" "exec ${lib.getExe pkgs.python3} ${./gpu_queue/llama_server.py} 18080 GPUで訳しました。";
+                        }
+                      ))
+                    ];
+                    requiredVramMiB = 4000;
+                  };
+                };
+              };
+            };
+          };
+        };
+      testScript = ''
+        machine.wait_for_unit("user@1000.service")
+        machine.wait_for_unit("home-manager-alice.service")
+        machine.wait_for_unit("polystrata.service")
+        alice = "su - alice -c 'export XDG_RUNTIME_DIR=/run/user/1000; {}'".format
+        # At the first boot, the user manager can start before Home Manager has linked the units.
+        machine.succeed(alice("systemctl --user daemon-reload; systemctl --user start polystrata-gate"))
+        machine.succeed(alice("python3 -B ${./gpu_queue}/plamo.py ${pkgs.lib.getExe plamo-translate}"), timeout=60)
+        machine.succeed(
+            alice("python3 -B ${./gpu_queue}/polystrata.py ${toString local_llm.port} ${toString local_llm.engine_port} ${local_llm.model} ${local_llm.gemma_model}"),
+            timeout=120,
+        )
+      '';
+    };
 
   gemini-decide = python "gemini-decide" ./gemini-decide.py {
     env.GEMINI_DECIDE_UNDER_TEST = ../gemini-decide.py;
@@ -120,7 +252,10 @@
 
   # The generated ~/.pi/agent, loaded by the pi that is installed with it.
   pi = python "pi" ./pi.py {
-    tools = [ pkgs.bash ] ++ builtins.filter (p: pkgs.lib.getName p == "pi") fixtureUsers.carol.home.packages;
+    tools = [
+      pkgs.bash
+    ]
+    ++ builtins.filter (p: pkgs.lib.getName p == "pi") fixtureUsers.carol.home.packages;
     env = {
       PI_MODELS_JSON = fixtureUsers.carol.home.file.".pi/agent/models.json".source;
       PI_LOOP_GUARD = fixtureUsers.carol.home.file.".pi/agent/extensions/local-loop-guard.ts".source;

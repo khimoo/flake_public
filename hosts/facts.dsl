@@ -12,6 +12,9 @@ build_features(nixos-desktop) = ["benchmark", "big-parallel", "kvm", "nixos-test
 backup_dir(nixos-desktop) = "/mnt/backup"
 data_device(nixos-desktop) = "/dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18"
 
+# GPU Queue が VRAM の空きを読む GPU の PCI デバイス。cardN の番号は起動ごとに変わりうる。
+gpu_device(nixos-desktop) = "/sys/bus/pci/devices/0000:43:00.0"
+
 # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる（iio_niri）。
 internal_output(nixos-spin713) = "eDP-1"
 

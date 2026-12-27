@@ -1,5 +1,5 @@
-# Checks that belong to no single feature: the repository's documents and commands (scripts/), the
-# projects, and the test between two projects.
+# Checks that belong to no single feature: the repository's documents and commands (scripts/), and the
+# projects.
 {
   pkgs,
   inputs,
@@ -26,17 +26,6 @@
   };
 
   gpu-queue = pkgs.callPackage ../projects/gpu-queue { };
-
-  # Two PLaMo hooks share one GPU queue daemon and one translation server.
-  gpu-queue-translation =
-    pkgs.runCommand "gpu-queue-translation"
-      { nativeBuildInputs = [ pkgs.python3 ]; }
-      ''
-        export HOME="$TMPDIR"
-        python3 -B ${./gpu-queue-translation.py} \
-          ${pkgs.callPackage ../projects/gpu-queue { }} ${pkgs.callPackage ../projects/plamo-translate { }}
-        touch "$out"
-      '';
 
   plamo-lens = pkgs.callPackage ../projects/plamo-lens { };
 

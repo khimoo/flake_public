@@ -49,6 +49,15 @@ let
       value = system configurations "test-remote-build-self";
       message = "remote_build: this host is the home server";
     };
+    gpu-task-declared-twice = {
+      value = system configurations "test-gpu-task-twice";
+      message = "is defined multiple times while it's expected to be unique";
+    };
+    # Each user has a queue of their own, and two queues would start tasks on the same GPU at once.
+    gpu-queue-of-two-users = {
+      value = system configurations "test-gpu-queue-two-users";
+      message = "conflicting requirements for test-gpu-queue-two-users.local.gpuQueue.owner";
+    };
     two-xsaved-servers-on-a-host = {
       value = system configurations "test-xsaved-two-users";
       message = "conflicting requirements for test-xsaved-two-users.local.xsaved.owner";
