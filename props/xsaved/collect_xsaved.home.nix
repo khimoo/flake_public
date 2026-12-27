@@ -152,7 +152,9 @@ in
     cli
     publish
   ];
-  # requiredVramMiB は実測していない仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+  # requiredVramMiB は仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。embed の 2 つは実測していない。
+  # tag と frames は、RX 6600 で合成データを 1 回ずつ計算したときの増加量（写真 64 枚で 5826 MiB、動画の 24 フレームで
+  # 5851 MiB）に余裕を足した。実際のデータでの最大値は確かめていない。
   local.gpuQueue.tasks = lib.mapAttrs (_: task: task // { command = [ (lib.getExe compute) ] ++ task.command; }) {
     xsaved-embed-text = {
       command = [
@@ -170,11 +172,11 @@ in
     };
     xsaved-tag = {
       command = [ "tag" ];
-      requiredVramMiB = 5300;
+      requiredVramMiB = 6000;
     };
     xsaved-frames = {
       command = [ "frames" ];
-      requiredVramMiB = 5400;
+      requiredVramMiB = 6000;
     };
   };
   systemd.user.services = {
