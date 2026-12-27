@@ -152,9 +152,9 @@ in
     cli
     publish
   ];
-  # requiredVramMiB は仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。embed の 2 つは実測していない。
-  # tag と frames は、RX 6600 で合成データを 1 回ずつ計算したときの増加量（写真 64 枚で 5826 MiB、動画の 24 フレームで
-  # 5851 MiB）に余裕を足した。実際のデータでの最大値は確かめていない。
+  # requiredVramMiB は仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+  # tag と frames を 6000 にしたのは、RX 6600 で合成データを最初に測ったとき、使用量が最大で 5826 MiB（写真 64 枚）と
+  # 5851 MiB（動画の 24 フレーム）増えたため。実際のデータでの最大値は分かっていない。
   local.gpuQueue.tasks = lib.mapAttrs (_: task: task // { command = [ (lib.getExe compute) ] ++ task.command; }) {
     xsaved-embed-text = {
       command = [
