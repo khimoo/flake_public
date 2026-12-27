@@ -14,7 +14,8 @@ in
 {
   local.gpuQueue.tasks.mimikopi = {
     command = [ "${env}/bin/mimikopi-env" ];
-    # 実測していない仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+    # 仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。RX 6600 で 4 秒か 10 秒の合成音を渡したときは、最大の
+    # yourmt3 で 2583 MiB 増えた。長い音源での最大値は分かっていない。
     requiredVramMiB = 6000;
   };
   home.packages = [

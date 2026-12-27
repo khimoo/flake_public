@@ -8,7 +8,8 @@
   model = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
   # 返信を日本語に書き直す（translate_claude）。要求の model で切り替わる。
   gemma_model = "gemma-4-26b-a4b-qat-ud-q4_k_xl";
-  # モデルを読み込むときに空いている必要がある VRAM（MiB）。実測していない仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+  # モデルを読み込むときに空いている必要がある VRAM（MiB）。仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+  # RX 6600 でこの値で動いたが、これより小さい空きで動くかは分かっていない。
   load_vram_mib = 6000;
   # クライアントに知らせる長さ。Colab の L4 で動く Glimmer の --ctx-size で、これより大きいと、クライアントが圧縮せずに送り、
   # HTTP 400 を繰り返す。ローカルのモデルも、3 ビット量子化のため長いプロンプトで指示を見失うので、同じ値に揃える

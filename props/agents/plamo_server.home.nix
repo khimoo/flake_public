@@ -14,7 +14,8 @@ in
     command = [
       (lib.getExe (pkgs.callPackage ./plamo_8b.nix { server = plamoServer "8b" plamo.gpu_port ""; }))
     ];
-    # 実測していない仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
+    # 仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。RX 6600 で 2 回訳したときは、どちらも 5055 MiB 増えた。
+    # 長い文での最大値は分かっていない。
     requiredVramMiB = 6200;
   };
   # GPU をすぐに使えないときに使う。
