@@ -130,12 +130,7 @@
             ./hosts/common.nix
             ./hosts/${name}/default.nix
             (plans.${system}.nixos name)
-            {
-              nixpkgs = {
-                hostPlatform = system;
-                inherit overlays;
-              };
-            }
+            { nixpkgs.overlays = overlays; }
           ];
         };
     in

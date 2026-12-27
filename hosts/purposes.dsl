@@ -44,6 +44,8 @@ xsaved_check_mount(nixos-desktop, pomu) = true
 # 複数ホストで共有する上位の目的。
 
 base_nixos(m) <= {
+  # nixpkgs.hostPlatform そのものは属性集合に展開され、文字列の要求と一致しない。
+  nixos.nixpkgs.hostPlatform.system(m) = architecture(m)
   japanese_environment(m)
   maintain_nix_store(m)
   low_priority_nix(m)
