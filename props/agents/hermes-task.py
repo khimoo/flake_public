@@ -246,9 +246,19 @@ class Queue:
             self.enqueue(task["id"], "pinboard_remove", {"path": task["ref_path"]})
 
 
+TASKS_TAIL = re.compile(
+    r"(?:\s+(?:#[^\s#]+|[📅📆🗓⏳⌛🛫➕✅❌]\ufe0f?\s*\d{4}-\d{2}-\d{2}"
+    r"|🔁\ufe0f?\s*[a-zA-Z0-9, !]+|[🏁🆔]\ufe0f?\s*\S+|⛔\ufe0f?\s*[\w,-]+|[⏫🔼🔽⏬🔺]\ufe0f?))+$"
+)
+
+
 def with_reason(raw_line: str, reason: str) -> str:
+    m = TASKS_TAIL.search(raw_line)
+    head, tail = (raw_line[: m.start()], raw_line[m.start() :]) if m else (raw_line, "")
     suffix = f"({reason})"
-    return raw_line if raw_line.endswith(suffix) else f"{raw_line} {suffix}"
+    if head.endswith(suffix):
+        return raw_line
+    return f"{head} {suffix}{tail}" if head else f"{suffix}{tail}"
 
 
 def ingest_notes(queue: Queue, notes: list[dict[str, Any]]) -> None:
