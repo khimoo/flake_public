@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import fcntl
 import hashlib
 import json
@@ -296,29 +295,12 @@ def remove_card(board_json: Path, pinboard: str, payload: dict[str, Any]) -> Non
         return
     if all(card["path"] != path for card in json.loads(board_json.read_text(encoding="utf-8"))["cards"]):
         return
-    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
     try:
-        proc = subprocess.run([pinboard, "--remove", path], env=env, capture_output=True, text=True, timeout=30)
+        proc = subprocess.run([pinboard, "--remove", path], capture_output=True, text=True, timeout=30)
     except subprocess.TimeoutExpired as error:
         raise Postponed(str(error)) from error
-    if proc.returncode == 0:
-        return
-    if "Unknown option" not in proc.stderr:
+    if proc.returncode != 0:
         raise Postponed(f"{pinboard}: {proc.stderr.strip()}")
-    remove_card_from_unlocked_board_file(board_json, path)
-
-
-def remove_card_from_unlocked_board_file(board_json: Path, path: str) -> None:
-    lock_path = board_json.with_name("board.lock")
-    with lock_path.open("rb") if lock_path.exists() else contextlib.nullcontext() as lock:
-        if lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise Postponed("the open board would overwrite the change; it needs --remove") from None
-        board = json.loads(board_json.read_text(encoding="utf-8"))
-        board["cards"] = [card for card in board["cards"] if card["path"] != path]
-        replace_file(board_json, json.dumps(board, ensure_ascii=False, indent=4))
 
 
 def apply_writebacks(
