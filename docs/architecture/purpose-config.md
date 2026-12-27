@@ -2,7 +2,7 @@
 
 [利用目的を変更する](../howtouse/purpose-config.md) · [ホストとユーザーの境界](configuration.md)
 
-[利用目的の選択と環境の事実](../../hosts/purposes.dsl)は、全ホストと各ユーザーの利用目的、および単一母艦サービスの所在を選ぶ。[flake.nix](../../flake.nix) は [props/](../../props/) と [hosts/purposes.dsl](../../hosts/purposes.dsl)、[hosts/facts.dsl](../../hosts/facts.dsl) を [purposes](https://github.com/khimoo/purposes) で host が動く system ごとにコンパイルし、得られた各ホスト向けのモジュール（`plan.nixos <ホスト名>`）を NixOS 構成へ渡す。単独のホームには同じ plan の `plan.standalone` を使います（[ホームだけの構成](#ホームだけの構成)）。設定値の合成には NixOS と Home Manager のモジュールを使う。
+[利用目的の選択と環境の事実](../../hosts/purposes.dsl)は、全ホストと各ユーザーの利用目的、および単一母艦サービスの所在を選ぶ。[flake.nix](../../flake.nix) は [props/](../../props/) と [hosts/purposes.dsl](../../hosts/purposes.dsl)、[hosts/facts.dsl](../../hosts/facts.dsl) を [purposes](https://github.com/khimoo/purposes) で一度にコンパイルし、得られた各ホスト向けのモジュール（`plan.nixos <ホスト名>`）を NixOS 構成へ渡す。単独のホームには同じ plan の `plan.standalone` を使います（[ホームだけの構成](#ホームだけの構成)）。設定値の合成には NixOS と Home Manager のモジュールを使う。
 
 ## 選択と適用範囲
 
@@ -24,7 +24,7 @@ select {
 
 1. `props/` の規則は、対象のマシン `m` やユーザー `u` を引数で受け取る。具体的なホスト名やユーザー名は書かない。
 2. 要求の先頭（`nixos`・`home`・`account`）と先頭の引数で適用先が決まる。
-3. 全ホストの DSL を、host が動く system ごとに `(inputs.purposes.lib.forSystem system).compile { from; }` へ渡す。purposes が規則を展開し、ホストごとの具体的な Nix option に落として重複除去と矛盾検出を行う。`forSystem` の system はコンパイラを実行する機械の system で、このリポジトリでは構成対象の system と同じにする（nixos-oci は auto_upgrade で aarch64-linux 上で自身を評価するので、そのコンパイラも native に aarch64-linux で動く）。
+3. 全ホストの DSL を、`inputs.purposes.lib.compile { from; }` へ一度に渡す。purposes が規則を展開し、ホストごとの具体的な Nix option に落として重複除去と矛盾検出を行う。ホストが動く system も規則で決まり、`base_nixos(m)` が事実 `architecture(m)` を `nixpkgs.hostPlatform.system` に要求する。
 4. 得られた `plan.nixos <ホスト名>` を、[hosts/common.nix](../../hosts/common.nix) とホストの `default.nix` と一緒に `nixosConfigurations` へ読み込む。単独のホームは同じ plan の `plan.standalone <マシン名> <ユーザー名>` を Home Manager の構成へ渡す。
 
 | 書き方 | 適用先 |
@@ -43,7 +43,7 @@ select {
 
 ## コンパイラの実行環境
 
-[flake.nix](../../flake.nix) の各 system の plan は、その system のコンパイラ（`forSystem`）で native にコンパイルされます。nixos-oci は auto_upgrade で aarch64-linux 上で自身を評価するので、そのコンパイラも native に aarch64-linux で動きます。aarch64 の構成を x86_64 の環境から評価するときは、対象の system と同じプラットフォームでコンパイラを動かす必要があります。実際のビルドには、対象のパッケージをキャッシュから取得するか、ビルドできる環境が要ります。
+purposes のコンパイラは Nix で書かれた関数で、評価中に何もビルドしません（IFD を使いません）。構成対象の system も受け取らないので、[flake.nix](../../flake.nix) は全ホストで 1 つの plan を使います。x86_64 の機械でも、エミュレーションなしで nixos-oci（aarch64-linux）の構成を評価できます。実際のビルドには、対象のパッケージをキャッシュから取得するか、ビルドできる環境が要ります。
 
 ```sh
 nix eval --raw .#nixosConfigurations.nixos-oci.config.system.build.toplevel.drvPath

@@ -16,18 +16,17 @@ select { development(desktop) }
 
 ```nix
 let
-  system = "x86_64-linux";
-  plan = (inputs.purposes.lib.forSystem system).compile {
+  plan = inputs.purposes.lib.compile {
     from = [ ./standalone.dsl ];
   };
 in
 nixpkgs.lib.nixosSystem {
-  inherit system;
+  system = "x86_64-linux";
   modules = [ ./configuration.nix (plan.nixos "desktop") ];
 }
 ```
 
-- `forSystem` には、コンパイラを実行する機械の system を渡します。構成対象の system と違ってもかまいません。
+- `compile` は system を受け取りません。構成対象の system は `nixosSystem` に渡します。
 - `from` には、DSL ファイルかディレクトリを並べます。`unsafe` が import するファイルも `from` に含めます。ディレクトリを指定すれば、中のファイルはすべて含まれます。
 - `select { }` が空なら、どのマシンにも何も設定しません。
 
@@ -50,7 +49,7 @@ select {
 ```
 
 ```nix
-plan = (inputs.purposes.lib.forSystem system).compile {
+plan = inputs.purposes.lib.compile {
   from = [ ./standalone.dsl ];
   facts = {
     address.desktop = "desktop.example";

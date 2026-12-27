@@ -124,7 +124,7 @@ flake は全 NixOS ホストで有効です。`~/home-config` に次の3つの�
     let
       system = "x86_64-linux";
       # このリポジトリの規則（props/）と自分の規則を同じ名前でコンパイルする。
-      plan = (purposes.lib.forSystem system).compile {
+      plan = purposes.lib.compile {
         from = [ "${flake_public}/props" ./mine.dsl ];
       };
     in {
@@ -169,7 +169,7 @@ select { my_cli(local, mase) }
 
 | 引数 | 内容 |
 |---|---|
-| `system` | ホームを使う機械の system。コンパイラとパッケージはこの system で評価する |
+| `system` | ホームを使う機械の system。パッケージはこの system のものを使う |
 | `from` | 規則と選択の source。このリポジトリの規則を使うなら `"${flake_public}/props"` と自分の DSL ファイルを並べる。`unsafe` が import するファイルも、ここに並べるか、指定したディレクトリの中に置く。両者は一つの名前空間になり、同じ名前を定義するとエラー |
 | `facts` | DSL に渡す追加の事実（文字列・整数・真偽値の入れ子。省略可）。DSL ファイルとして `from` に並べてもよい |
 | `modules` | 通常の Home Manager モジュール。`plan.standalone <マシン名> <ユーザー名>` のマシン名とユーザー名は `select` で使う名前と揃える |
