@@ -250,6 +250,7 @@
     env = {
       TASK_UNDER_TEST = ../hermes-task.py;
       COLLECT_UNDER_TEST = ../hermes-task-collect.py;
+      FORMAT_UNDER_TEST = ../hermes_memex_format.py;
     };
   };
 

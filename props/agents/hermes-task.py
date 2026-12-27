@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
-"""Keep the user's tasks in one queue, offer one prepared action at a time, and record the answers.
-
-This program is the only writer of tasks.db. hermes-task-collect on the workstation reaches the queue
-over ssh: it feeds snapshots to `ingest` and applies the changes that `pending-writebacks` lists.
-"""
+"""Keep the user's tasks in one queue, offer one prepared action at a time, and record the answers."""
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -15,12 +10,13 @@ import sqlite3
 import subprocess
 import sys
 import uuid
-from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+from hermes_memex_format import CLOSED_DATE, memex_keys, with_waiting_reason
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -41,7 +37,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   wait_reason TEXT,
   snooze_until TEXT,
   prep TEXT,
-  offered_at TEXT,
+  delivered_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -67,20 +63,19 @@ CREATE TABLE IF NOT EXISTS writebacks (
 STATUSES = ("inbox", "ready", "offered", "waiting", "snoozed", "done", "dismissed")
 CLOSED = ("done", "dismissed")
 MEMEX_SYMBOL = {"done": "x", "waiting": "w", "dismissed": "-"}
+LINE_GONE = "gone"
+UNTRACKED = "untracked"
 
-# What the checkbox of a Memex line (None: the line is gone) makes of a task in each status (None: not
-# in the queue yet). A status that is not listed stays as it is.
-ON_MEMEX_LINE: dict[str | None, dict[str | None, str]] = {
-    " ": {None: "inbox", "waiting": "ready", "done": "ready", "dismissed": "ready"},
-    "w": dict.fromkeys((None, "inbox", "ready", "offered", "snoozed", *CLOSED), "waiting"),
+ON_MEMEX_LINE: dict[str, dict[str, str]] = {
+    " ": {UNTRACKED: "inbox", "waiting": "ready", "done": "ready", "dismissed": "ready"},
+    "w": dict.fromkeys((UNTRACKED, "inbox", "ready", "offered", "snoozed", *CLOSED), "waiting"),
     "s": dict.fromkeys(("inbox", "ready", "offered", "waiting", "snoozed"), "dismissed"),
-    None: dict.fromkeys(("inbox", "ready", "offered", "waiting", "snoozed"), "done"),
+    LINE_GONE: dict.fromkeys(("inbox", "ready", "offered", "waiting", "snoozed"), "done"),
 }
 ON_MEMEX_LINE["/"] = ON_MEMEX_LINE[" "]
 
 NOTE_DIRS = ("LifeState/Action", "LifeState/Admin")
 QUICK_ON_PHONE = re.compile(r"返信|連絡|電話|振込|支払|予約|確認|購入|送付|メール|LINE")
-CLOSED_DATE = re.compile(r"\s*[✅❌]\s*\d{4}-\d{2}-\d{2}\s*$")
 DATED_EMOJI = re.compile(r"\s*[📅⏳🛫➕]\s*\d{4}-\d{2}-\d{2}")
 
 PREP_LIMIT = 5
@@ -104,7 +99,7 @@ NOTHING_LEFT = {
 
 
 class Refused(Exception):
-    """The request does not fit the state of the queue. The message tells the caller why."""
+    pass
 
 
 def now() -> str:
@@ -113,19 +108,6 @@ def now() -> str:
 
 def one_line(text: str) -> str:
     return " ".join(text.split())
-
-
-# hermes-task-collect computes the same keys from the Memex files; tests/hermes-task.py compares them.
-def memex_keys(rel_path: str, bodies: list[str]) -> list[str]:
-    """Identify each task line of a note by its text, so that moving the line keeps its identity."""
-    seen: Counter[str] = Counter()
-    keys = []
-    for body in bodies:
-        normalized = one_line(CLOSED_DATE.sub("", body))
-        key = f"memex:{rel_path}:{hashlib.sha256(normalized.encode()).hexdigest()}"
-        seen[key] += 1
-        keys.append(key if seen[key] == 1 else f"{key}#{seen[key]}")
-    return keys
 
 
 def initial_context(bucket: str, title: str, has_life_tag: bool) -> str:
@@ -231,34 +213,18 @@ class Queue:
             )
 
     def settle(self, task: sqlite3.Row, status: str, reason: str | None = None) -> None:
-        """Give the task the status that the user reported, and queue the same change for its origin."""
         self.update(task["id"], status=status, wait_reason=reason)
         if task["origin"] == "memex":
             payload = {"rel_path": task["ref_path"], "raw_line": task["raw_line"], "new_status": MEMEX_SYMBOL[status]}
             if status == "done":
                 payload["done_date"] = date.today().isoformat()
-            if status == "waiting":
+            if status == "waiting" and reason is not None:
                 payload["wait_reason"] = reason
-                # The line will read like this once the writeback is applied, and later changes look for it.
-                self.update(task["id"], raw_line=with_reason(task["raw_line"], reason))
+                expected_line = with_waiting_reason(task["raw_line"], reason)
+                self.update(task["id"], raw_line=expected_line)
             self.enqueue(task["id"], "memex_status", payload)
         elif task["origin"] == "pinboard" and status in CLOSED:
             self.enqueue(task["id"], "pinboard_remove", {"path": task["ref_path"]})
-
-
-TASKS_TAIL = re.compile(
-    r"(?:\s+(?:#[^\s#]+|[📅📆🗓⏳⌛🛫➕✅❌]\ufe0f?\s*\d{4}-\d{2}-\d{2}"
-    r"|🔁\ufe0f?\s*[a-zA-Z0-9, !]+|[🏁🆔]\ufe0f?\s*\S+|⛔\ufe0f?\s*[\w,-]+|[⏫🔼🔽⏬🔺]\ufe0f?))+$"
-)
-
-
-def with_reason(raw_line: str, reason: str) -> str:
-    m = TASKS_TAIL.search(raw_line)
-    head, tail = (raw_line[: m.start()], raw_line[m.start() :]) if m else (raw_line, "")
-    suffix = f"({reason})"
-    if head.endswith(suffix):
-        return raw_line
-    return f"{head} {suffix}{tail}" if head else f"{suffix}{tail}"
 
 
 def ingest_notes(queue: Queue, notes: list[dict[str, Any]]) -> None:
@@ -311,7 +277,7 @@ def ingest_memex(queue: Queue, items: list[dict[str, Any]]) -> None:
     for item in items:
         task = by_key.get(item["origin_key"])
         if task is None:
-            status = ON_MEMEX_LINE[item["status"]].get(None)
+            status = ON_MEMEX_LINE[item["status"]].get(UNTRACKED)
             if status is not None:
                 queue.insert(
                     origin="memex",
@@ -334,13 +300,12 @@ def ingest_memex(queue: Queue, items: list[dict[str, Any]]) -> None:
             queue.update(task["id"], status=status, raw_line=item["raw_line"])
 
     for task in known:
-        status = ON_MEMEX_LINE[None].get(task["status"])
+        status = ON_MEMEX_LINE[LINE_GONE].get(task["status"])
         if status and task["id"] not in present and task["ref_path"] not in unwritten_notes:
             queue.update(task["id"], status=status)
 
 
 def ingest(queue: Queue, args: argparse.Namespace) -> int:
-    """Take over a snapshot of the workstation. A source that the snapshot leaves out was not observed."""
     snapshot = read_json(args.file)
     with queue.write():
         for source, take in (("notes", ingest_notes), ("pinboard", ingest_pinboard), ("memex", ingest_memex)):
@@ -367,7 +332,6 @@ def ack_writebacks(queue: Queue, args: argparse.Namespace) -> int:
 
 
 def sync_workstation() -> str | None:
-    """Let the workstation apply the writebacks and send a new snapshot. Return why it did not."""
     host = os.environ.get("WORKSTATION_HOST", "")
     if not host:
         return None
@@ -501,7 +465,6 @@ def message(task: sqlite3.Row) -> str:
 
 
 def best_prepared(queue: Queue, context: str, *, llm: bool) -> sqlite3.Row | None:
-    """Prepare tasks only until the best one is ready, because each preparation asks a model."""
     chats = PREP_LIMIT if llm else 0
     while candidates := ranked(queue, ("inbox", "ready"), context):
         if candidates[0]["status"] == "ready":
@@ -511,15 +474,14 @@ def best_prepared(queue: Queue, context: str, *, llm: bool) -> sqlite3.Row | Non
     return None
 
 
-def offer(queue: Queue, task: sqlite3.Row, replaced: sqlite3.Row | None, *, seen: bool) -> bool:
-    """Make the task the offered one. Return False when the queue changed since the task was chosen."""
+def offer(queue: Queue, task: sqlite3.Row, replaced: sqlite3.Row | None, *, delivered: bool) -> bool:
     with queue.write():
         current = queue.offered()
         if (current and current["id"]) != (replaced and replaced["id"]) or queue.task(task["id"])["status"] != "ready":
             return False
         if current:
-            queue.update(current["id"], status="ready", offered_at=None)
-        queue.update(task["id"], status="offered", offered_at=now() if seen else None)
+            queue.update(current["id"], status="ready", delivered_at=None)
+        queue.update(task["id"], status="offered", delivered_at=now() if delivered else None)
     return True
 
 
@@ -531,23 +493,22 @@ def push(queue: Queue, task: sqlite3.Row) -> int:
         raise Refused(f"通知を送れませんでした: {error}") from error
     if proc.returncode != 0:
         raise Refused(f"通知を送れませんでした: {proc.stderr.strip()}")
-    # An offered task without this time never reached the phone, so the next run sends it again.
     with queue.write():
-        queue.update(task["id"], offered_at=now())
+        queue.update(task["id"], delivered_at=now())
     return 0
 
 
 def next_task(queue: Queue, args: argparse.Namespace) -> int:
     queue.wake()
     current = queue.offered()
-    if args.push and current and current["offered_at"] and not args.force_remind:
+    if args.push and current and current["delivered_at"] and not args.force_remind:
         return 0
     if current and (args.push or not args.offer or args.context in ("any", current["context"])):
         task = current
     else:
         task = best_prepared(queue, args.context, llm=not args.no_llm)
         if task and args.offer:
-            if not offer(queue, task, current, seen=not args.push):
+            if not offer(queue, task, current, delivered=not args.push):
                 return next_task(queue, args)
             task = queue.offered()
     if args.push and not args.dry_run:

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Sync the task queue of the Hermes host with qml-media-pinboard and memex on this workstation.
-
-First it applies the changes that hermes-task queued, and then it sends what the board and the notes hold.
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,11 +12,12 @@ import shlex
 import shutil
 import subprocess
 import sys
-from collections import Counter
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from hermes_memex_format import CLOSED_DATE, memex_keys, normalize_task_body, with_waiting_reason
 
 SUPPORTED_EXTS = {
     ".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif", ".gif", ".bmp", ".tiff", ".tif",
@@ -57,7 +54,6 @@ QUESTIONS = {
 }
 
 TASK_RE = re.compile(r"^(?P<bullet>\s*-\s*)\[(?P<symbol>.)\]\s+(?P<body>.*\S)")
-CLOSED_DATE = re.compile(r"\s*[✅❌]\s*\d{4}-\d{2}-\d{2}\s*$")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
 START_RE = re.compile(r"🛫\s*(\d{4}-\d{2}-\d{2})")
@@ -68,11 +64,11 @@ NOTE_MAX_CHARS = 32768
 
 
 class Conflict(Exception):
-    """The change no longer fits the files, so a person has to decide."""
+    pass
 
 
 class Postponed(Exception):
-    """The change cannot be applied now, so it stays queued for the next run."""
+    pass
 
 
 def replace_file(path: Path, text: str) -> None:
@@ -81,10 +77,6 @@ def replace_file(path: Path, text: str) -> None:
     if path.exists():
         shutil.copymode(path, tmp)
     tmp.replace(path)
-
-
-def normalize(body: str) -> str:
-    return " ".join(CLOSED_DATE.sub("", body).split())
 
 
 def sha256_file(path: Path) -> str:
@@ -177,14 +169,22 @@ def collect_pinboard(board_json: Path, state_dir: Path, gemini_decide: str) -> l
     return list(items.values())
 
 
-def memex_files(memex_dir: Path, rel_dirs: tuple[str, ...]) -> Iterator[tuple[str, str, str]]:
-    """Yield the scanned directory, the path below the vault and the text of every note.
+def raise_walk_error(error: OSError) -> None:
+    raise error
 
-    A note that is left out counts as finished on the Hermes host, so an unreadable one stops the run.
-    """
+
+def memex_files(memex_dir: Path, rel_dirs: tuple[str, ...]) -> Iterator[tuple[str, str, str]]:
     vault = memex_dir.resolve()
     for rel_dir in rel_dirs:
-        for path in sorted((memex_dir / rel_dir).rglob("*.md")):
+        root = memex_dir / rel_dir
+        if not root.exists():
+            continue
+        found: list[Path] = []
+        for dirpath, _, filenames in os.walk(root, onerror=raise_walk_error):
+            for name in filenames:
+                if name.endswith(".md"):
+                    found.append(Path(dirpath) / name)
+        for path in sorted(found):
             if path.is_file() and path.resolve().is_relative_to(vault):
                 yield rel_dir, path.relative_to(memex_dir).as_posix(), path.read_bytes().decode("utf-8", "ignore")
 
@@ -192,25 +192,23 @@ def memex_files(memex_dir: Path, rel_dirs: tuple[str, ...]) -> Iterator[tuple[st
 def collect_memex(memex_dir: Path) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for bucket, rel_path, text in memex_files(memex_dir, MEMEX_SCAN_DIRS):
-        seen: Counter[str] = Counter()
-        for line in text.splitlines():
-            m = TASK_RE.match(line)
-            if not m or m["symbol"] not in OPEN_SYMBOLS:
-                continue
-            body = m["body"]
-            # hermes-task computes the same keys for the tasks that it creates.
-            key = f"memex:{rel_path}:{hashlib.sha256(normalize(body).encode()).hexdigest()}"
-            seen[key] += 1
+        open_lines = [
+            (m["symbol"], m["body"])
+            for line in text.splitlines()
+            if (m := TASK_RE.match(line)) and m["symbol"] in OPEN_SYMBOLS
+        ]
+        keys = memex_keys(rel_path, [body for _, body in open_lines])
+        for (symbol, body), origin_key in zip(open_lines, keys):
             due_m = DUE_RE.search(body)
             sched_m = SCHED_RE.search(body)
             start_m = START_RE.search(body)
             items.append({
-                "origin_key": key if seen[key] == 1 else f"{key}#{seen[key]}",
+                "origin_key": origin_key,
                 "ref_path": rel_path,
                 "raw_line": body,
                 "title": body,
                 "bucket": bucket,
-                "status": m["symbol"],
+                "status": symbol,
                 "urgency": "soon" if due_m else "later",
                 "due": due_m.group(1) if due_m else None,
                 "scheduled": sched_m.group(1) if sched_m else None,
@@ -245,21 +243,6 @@ def read_note(memex_dir: Path, rel_path: str) -> tuple[Path, str]:
         raise Conflict("the note is not UTF-8") from None
 
 
-TASKS_TAIL = re.compile(
-    r"(?:\s+(?:#[^\s#]+|[📅📆🗓⏳⌛🛫➕✅❌]\ufe0f?\s*\d{4}-\d{2}-\d{2}"
-    r"|🔁\ufe0f?\s*[a-zA-Z0-9, !]+|[🏁🆔]\ufe0f?\s*\S+|⛔\ufe0f?\s*[\w,-]+|[⏫🔼🔽⏬🔺]\ufe0f?))+$"
-)
-
-
-def with_reason(raw_line: str, reason: str) -> str:
-    m = TASKS_TAIL.search(raw_line)
-    head, tail = (raw_line[: m.start()], raw_line[m.start() :]) if m else (raw_line, "")
-    suffix = f"({reason})"
-    if head.endswith(suffix):
-        return raw_line
-    return f"{head} {suffix}{tail}" if head else f"{suffix}{tail}"
-
-
 def set_status(memex_dir: Path, payload: dict[str, Any]) -> None:
     target, text = read_note(memex_dir, payload["rel_path"])
     symbol, raw_line = payload["new_status"], payload["raw_line"]
@@ -267,13 +250,13 @@ def set_status(memex_dir: Path, payload: dict[str, Any]) -> None:
     if symbol == "x":
         new_body = f"{CLOSED_DATE.sub('', raw_line)} ✅ {payload['done_date']}"
     elif symbol == "w":
-        new_body = with_reason(raw_line, payload["wait_reason"])
+        new_body = with_waiting_reason(raw_line, payload["wait_reason"])
 
     lines = text.splitlines(keepends=True)
     tasks = [(index, m) for index, line in enumerate(lines) if (m := TASK_RE.match(line))]
     open_matches = [
         (index, m) for index, m in tasks
-        if m["symbol"] in OPEN_SYMBOLS and normalize(m["body"]) == normalize(raw_line)
+        if m["symbol"] in OPEN_SYMBOLS and normalize_task_body(m["body"]) == normalize_task_body(raw_line)
     ]
     if len(open_matches) == 1:
         index, m = open_matches[0]
@@ -282,14 +265,14 @@ def set_status(memex_dir: Path, payload: dict[str, Any]) -> None:
         replace_file(target, "".join(lines))
     elif open_matches:
         raise Conflict("ambiguous duplicate task lines")
-    elif not any(m["symbol"] == symbol and normalize(m["body"]) == normalize(new_body) for _, m in tasks):
+    elif not any(m["symbol"] == symbol and normalize_task_body(m["body"]) == normalize_task_body(new_body) for _, m in tasks):
         raise Conflict("no matching open task line")
 
 
 def append_task(memex_dir: Path, payload: dict[str, Any]) -> None:
     target, text = read_note(memex_dir, payload["rel_path"])
-    wanted = normalize(payload["raw_line"])
-    if any(normalize(m["body"]) == wanted for line in text.splitlines() if (m := TASK_RE.match(line))):
+    wanted = normalize_task_body(payload["raw_line"])
+    if any(normalize_task_body(m["body"]) == wanted for line in text.splitlines() if (m := TASK_RE.match(line))):
         return
     separator = "\n" if text and not text.endswith("\n") else ""
     replace_file(target, f"{text}{separator}- [ ] {payload['raw_line']}\n")
@@ -313,7 +296,6 @@ def remove_card(board_json: Path, pinboard: str, payload: dict[str, Any]) -> Non
         return
     if all(card["path"] != path for card in json.loads(board_json.read_text(encoding="utf-8"))["cards"]):
         return
-    # Without a display (over ssh), the Wayland platform aborts before the program reads its arguments.
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
     try:
         proc = subprocess.run([pinboard, "--remove", path], env=env, capture_output=True, text=True, timeout=30)
@@ -323,11 +305,10 @@ def remove_card(board_json: Path, pinboard: str, payload: dict[str, Any]) -> Non
         return
     if "Unknown option" not in proc.stderr:
         raise Postponed(f"{pinboard}: {proc.stderr.strip()}")
-    remove_card_from_file(board_json, path)
+    remove_card_from_unlocked_board_file(board_json, path)
 
 
-def remove_card_from_file(board_json: Path, path: str) -> None:
-    """Stand in for a qml-media-pinboard without --remove. Delete this once flake.lock has one with it."""
+def remove_card_from_unlocked_board_file(board_json: Path, path: str) -> None:
     lock_path = board_json.with_name("board.lock")
     with lock_path.open("rb") if lock_path.exists() else contextlib.nullcontext() as lock:
         if lock:
@@ -390,7 +371,6 @@ def main() -> int:
 
     if not memex_dir.is_dir():
         parser.error(f"MEMEX_DIR is not a directory: {memex_dir}")
-    # An ssh command has no session environment, and the running board listens in this directory.
     runtime_dir = Path(f"/run/user/{os.getuid()}")
     if runtime_dir.is_dir():
         os.environ.setdefault("XDG_RUNTIME_DIR", str(runtime_dir))
