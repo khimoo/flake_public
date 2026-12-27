@@ -256,18 +256,22 @@ class SyncTest(TaskTest):
         self.assertIn("先生に電話", self.listed())
 
     def test_a_waiting_task_stays_the_same_task_while_its_line_changes(self):
-        self.note("Action/卒論.md", "- [ ] 先生に返信\n")
+        self.note("Action/卒論.md", "- [ ] 先生に返信 #生活 📅 2026-12-30\n")
         self.collect()
-        number = self.listed()["先生に返信"]["id"]
+        number = self.listed()["先生に返信 #生活 📅 2026-12-30"]["id"]
         self.task("wait", str(number), "--reason", "日程待ち")
-        self.assertEqual(self.note("Action/卒論.md"), "- [w] 先生に返信 (日程待ち)\n")
-        for line in ("- [ ] 先生に返信 (日程待ち)\n", "- [w] 先生に返信\n", "- [ ] 先生に返信\n"):
+        self.assertEqual(self.note("Action/卒論.md"), "- [w] 先生に返信 (日程待ち) #生活 📅 2026-12-30\n")
+        for line in (
+            "- [ ] 先生に返信 (日程待ち) #生活 📅 2026-12-30\n",
+            "- [w] 先生に返信 #生活 📅 2026-12-30\n",
+            "- [ ] 先生に返信 #生活 📅 2026-12-30\n",
+        ):
             self.note("Action/卒論.md", line)
             self.collect()
             (task,) = self.listed().values()
             self.assertEqual((task["id"], task["status"]), (number, "waiting" if "[w]" in line else "ready"))
         self.task("done", str(number))
-        self.assertEqual(self.note("Action/卒論.md"), f"- [x] 先生に返信 ✅ {in_days(0)}\n")
+        self.assertEqual(self.note("Action/卒論.md"), f"- [x] 先生に返信 #生活 📅 2026-12-30 ✅ {in_days(0)}\n")
 
     def test_answers_wait_for_the_workstation(self):
         self.note("Action/卒論.md", "- [ ] 先生に返信\n")
