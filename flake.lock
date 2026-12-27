@@ -625,11 +625,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796609752,
-        "narHash": "sha256-eJXSmDEK8sFam6kO7MhauE82/fUvBfhUGGxjwsvaXVk=",
+        "lastModified": 1798393778,
+        "narHash": "sha256-qOrPq78LTtHbduGaq8++9wDKhhrL6oAsrTLNckfLYXo=",
         "owner": "khimoo",
         "repo": "qml-media-pinboard",
-        "rev": "33ba417b88d5715b64861bd5e003a6daf0990795",
+        "rev": "bb08b8594d749516a9215c6a9d619e81694b1477",
         "type": "github"
       },
       "original": {
