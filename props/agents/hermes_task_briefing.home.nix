@@ -1,5 +1,6 @@
-# 手段: 常駐する Hermes のホストで収集済みタスク候補（pinboard / memex / mail）を名寄せし、
-# 朝・夕・週次でスマホの Hermes アプリへ 1 画面ブリーフィングを送る。
+# 手段: 常駐する Hermes のホストにタスクの待ち行列（hermes-task）を置き、朝と夕方に 1 件だけスマホの Hermes アプリへ差し出す。
+# 返事の扱い方は、スキル task-pacemaker で Hermes に教える。
+workspace:
 {
   config,
   lib,
@@ -7,46 +8,39 @@
   ...
 }:
 let
-  hermes = import ./hermes.nix { inherit lib; };
+  ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
-  decide = pkgs.writeShellApplication {
-    name = "gemini-decide";
-    runtimeInputs = [ pkgs.python3 ];
-    runtimeEnv = {
-      GEMINI_DECISIONS_DEFAULT_KEY_FILE = "${config.xdg.configHome}/${hermes.google_api_key}";
-    };
-    text = ''
-      exec python3 "${./gemini-decide.py}" "$@"
-    '';
-  };
-  briefing = pkgs.writeShellApplication {
-    name = "hermes-task-briefing";
+  hermes_home = "${config.home.homeDirectory}/.hermes";
+  hermes_task = pkgs.writeShellApplication {
+    name = "hermes-task";
     runtimeInputs = [
       pkgs.hermes-agent
+      pkgs.openssh
       pkgs.python3
     ];
     runtimeEnv = {
-      HERMES_HOME = "${config.home.homeDirectory}/.hermes";
-      HERMES_BIN = "${lib.getExe pkgs.hermes-agent}";
+      HERMES_HOME = hermes_home;
+      HERMES_BIN = lib.getExe pkgs.hermes-agent;
       TRIAGE_STATE_DIR = "${config.xdg.stateHome}/hermes-task-triage";
+      WORKSTATION_HOST = ssh.tailnet workspace;
     };
     text = ''
-      exec python3 "${./hermes-task-briefing.py}" "$@"
+      exec python3 "${./hermes-task.py}" "$@"
     '';
   };
-  mkService = mode: desc: {
+  service = part: {
     Unit = {
-      Description = desc;
+      Description = "${part}のタスクを 1 件、Hermes push へ差し出す";
       OnFailure = failure_notify.on_failure;
     };
     Service = {
       Type = "oneshot";
-      ExecStart = "${lib.getExe briefing} --mode ${mode}";
+      ExecStart = "${lib.getExe hermes_task} next --context mobile --offer --push";
       UMask = "0077";
     };
   };
-  mkTimer = calendar: desc: {
-    Unit.Description = desc;
+  timer = part: calendar: {
+    Unit.Description = "${part}にタスクを 1 件差し出す";
     Timer = {
       OnCalendar = calendar;
       Persistent = true;
@@ -55,20 +49,26 @@ let
   };
 in
 {
-  home.packages = [
-    briefing
-    decide
-  ];
+  home.packages = [ hermes_task ];
+
+  # store の時刻（1970 年）のままだと hermes backup が失敗し、リンクだと Hermes が自分で直せないので、写しを置く。
+  # ~/.hermes/skills を別の checkout へのリンクにするホスト（agent_links）では、リンクができた後に、その先へリンクを置く。
+  home.activation.hermesTaskSkill = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    skills_dir=${lib.escapeShellArg "${hermes_home}/skills"}
+    if [ ! -L "$skills_dir" ]; then
+      run install -Dm0644 ${./hermes-task-skill.md} "$skills_dir/task-pacemaker/SKILL.md"
+    elif [ -d "$skills_dir" ]; then
+      run mkdir -p "$skills_dir/task-pacemaker"
+      run ln -sfn ${./hermes-task-skill.md} "$skills_dir/task-pacemaker/SKILL.md"
+    fi
+  '';
 
   systemd.user.services = {
-    hermes-task-briefing-morning = mkService "morning" "朝のタスクブリーフィングを Hermes push へ送る";
-    hermes-task-briefing-evening = mkService "evening" "夕方の当日締切・緊急タスク確認を Hermes push へ送る";
-    hermes-task-briefing-weekly = mkService "weekly" "週次のタスク棚卸しを Hermes push へ送る";
+    hermes-task-pacemaker-morning = service "朝";
+    hermes-task-pacemaker-evening = service "夕方";
   };
-
   systemd.user.timers = {
-    hermes-task-briefing-morning = mkTimer "*-*-* 08:00:00" "毎朝 8 時にタスクブリーフィングを送る";
-    hermes-task-briefing-evening = mkTimer "*-*-* 18:00:00" "毎夕 18 時に緊急タスクを確認する";
-    hermes-task-briefing-weekly = mkTimer "Sun *-*-* 20:00:00" "毎週日曜 20 時に週次棚卸しを送る";
+    hermes-task-pacemaker-morning = timer "朝" "*-*-* 08:30:00";
+    hermes-task-pacemaker-evening = timer "夕方" "*-*-* 18:30:00";
   };
 }
