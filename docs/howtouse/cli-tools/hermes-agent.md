@@ -67,6 +67,36 @@ journalctl -u hermes-watch -u hermes-watch-investigate
 
 「自動調査」の文は Web から集めた未確認の情報なので、直させる前に中身を確かめる（[設計](../../architecture/hermes-architecture.md#122-見張りhermes_watch)）。
 
+### タスクを 1 件ずつ受け取る
+
+サーバで `hermes_task_briefing`、手元の PC で `hermes_task_collect` を選ぶと、Hermes が Memex と Media Pinboard のタスクを預かり、毎日 8:30 と 18:30 に、次の一手まで下ごしらえした 1 件だけをスマホへ通知する。返事をするまで、次の通知は来ない。通知の会話で答えると、続けて次の 1 件が出る。
+
+| 返事 | 起きること |
+|---|---|
+| やった | Memex の行を `- [x] … ✅ 日付` にする。ボードのカードは外す |
+| 待ち:理由 | Memex の行を `- [w] … (理由)` にする。行を `- [ ]` に戻すと、また順番に入る |
+| あとで | 4 時間後（言った日時があればその時）に戻る |
+| PCで | スマホには出さない。「PC の前にいる」と言うと出る |
+| タスクじゃない | Memex の行を `- [-]` にする。ボードのカードは外す |
+
+Memex で直接チェックした行と、手で外したカードも、済んだものとして扱う。やることを会話で話すと、単発の用事は Hermes だけが覚え、手順のあるものは `LifeState/Action/` か `LifeState/Admin/` のノートになる。
+
+PC とは 1 時間ごとと、答えた直後に揃える。PC が眠っていても答えられ、起きたときに反映する。
+
+```bash
+hermes-task list                                # サーバで実行する。残りのタスクと、書き戻せなかった変更
+hermes-task next --offer --push --force-remind  # サーバで実行する。返事を待っている 1 件をもう一度送る
+systemctl --user start hermes-task-collect      # PC で実行する。すぐに揃える
+journalctl --user -u hermes-task-collect        # PC で実行する。揃えられなかった理由
+```
+
+- 新しく使うときは、サーバを先に switch する。PC の収集は、サーバの `hermes-task` が無いと失敗する。
+- 答える前に Memex の行を書き換えたときや、同じ文の行が 2 つあるときは、書き戻さずに、1 週間のあいだ `hermes-task list` の最後に出す。その行は手で直す。
+- `🔁` の付いた繰り返しのタスクは Obsidian で完了にする。Hermes から完了にすると、次回の行ができない。
+- `LifeState/Action/` と `LifeState/Admin/` のノートは、下ごしらえと相談に使うため、本文の写しをサーバの `~/.local/state/hermes-task-triage/` に置き、Hermes が使うモデルに渡す。
+
+動作は [hermes-task.py](../../../props/agents/hermes-task.py) と [hermes-task-collect.py](../../../props/agents/hermes-task-collect.py)、返事の扱い方はスキル [hermes-task-skill.md](../../../props/agents/hermes-task-skill.md) が決める。
+
 ### 控え
 
 `hermes-backup.timer` が毎日 5 時に `~/.local/state/hermes-backup/` へ 7 日分を残す。同じディスクにあるので、`nixos-oci` を失うと一緒に失う。戻すときは、Gateway を止めて入れ直す。
@@ -99,6 +129,12 @@ nix flake update llm-agents
 設定・認証情報・記憶は `~/.hermes/` に留め、スキル（`~/.hermes/skills/`）だけを [agent_links.nix](../../../props/agents/agent_links.nix) で `agents-private/hermes-skills/` へリンクする。
 Claude Code と Codex が live symlink で読んでいる `shared/skills/` とはディレクトリを分けているため、Hermes が自動でスキルを書き足しても Claude Code や Codex の挙動には即座に影響せず、かつ他環境（Web 版 Gemini の Tasks VM 等）から `agents-private` 経由で Hermes のスキルを参照できる。
 他のエージェントへ正式に展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
+
+### タスクの待ち行列はサーバだけが書く
+
+待ち行列（`tasks.db`）はサーバの `hermes-task` だけが書き、Memex とボードは PC の `hermes-task-collect` だけが書く。互いの変更は ssh で渡し、PC が眠っている間の変更は待ち行列に残す。`hermes-task-collect` は、残った変更を反映してから写しを送る。順を逆にすると、答えたばかりのタスクが未完了として戻る。
+
+Memex のタスクは、行番号ではなくパスと文のハッシュで見分ける。ノートに段落を足しても同じタスクのままで、文を書き換えると、前のタスクは済み、新しいタスクが入ったものとして扱う。
 
 ### 共通 input で版を固定する
 
