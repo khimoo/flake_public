@@ -26,7 +26,7 @@ hermes_hands(m, u) <= {
 hermes_task_briefing(m, u) <= {
   serve_hermes(m, u),
   failure_notify(m, u),
-  home.unsafe(m, u) ```nix
+  home.unsafe(m, u, service_host(workspace)) ```nix
     import ./hermes_task_briefing.home.nix
   ```
 }
