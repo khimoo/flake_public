@@ -1,0 +1,806 @@
+#!/usr/bin/env python3
+"""Keep the user's tasks in one queue, offer one prepared action at a time, and record the answers.
+
+This program is the only writer of tasks.db. hermes-task-collect on the workstation reaches the queue
+over ssh: it feeds snapshots to `ingest` and applies the changes that `pending-writebacks` lists.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import uuid
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  origin TEXT NOT NULL CHECK(origin IN ('memex', 'pinboard', 'hermes')),
+  origin_key TEXT NOT NULL UNIQUE,
+  ref_path TEXT,
+  raw_line TEXT,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('inbox', 'ready', 'offered', 'waiting', 'snoozed', 'done', 'dismissed')),
+  context TEXT NOT NULL DEFAULT 'mobile' CHECK(context IN ('mobile', 'pc')),
+  urgency TEXT NOT NULL DEFAULT 'soon' CHECK(urgency IN ('immediate', 'soon', 'later', 'unsure')),
+  source_type TEXT NOT NULL DEFAULT 'other',
+  due TEXT,
+  scheduled TEXT,
+  start_date TEXT,
+  has_life_tag INTEGER NOT NULL DEFAULT 0,
+  wait_reason TEXT,
+  snooze_until TEXT,
+  prep TEXT,
+  offered_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_single_offered ON tasks((1)) WHERE status = 'offered';
+CREATE TABLE IF NOT EXISTS notes (
+  rel_path TEXT PRIMARY KEY,
+  sha256 TEXT NOT NULL,
+  content TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS writebacks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER REFERENCES tasks(id),
+  kind TEXT NOT NULL CHECK(kind IN ('memex_status', 'memex_append_task', 'memex_create_note', 'pinboard_remove')),
+  payload_json TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'applied', 'conflict')),
+  detail TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+"""
+
+STATUSES = ("inbox", "ready", "offered", "waiting", "snoozed", "done", "dismissed")
+CLOSED = ("done", "dismissed")
+MEMEX_SYMBOL = {"done": "x", "waiting": "w", "dismissed": "-"}
+
+# What the checkbox of a Memex line (None: the line is gone) makes of a task in each status (None: not
+# in the queue yet). A status that is not listed stays as it is.
+ON_MEMEX_LINE: dict[str | None, dict[str | None, str]] = {
+    " ": {None: "inbox", "waiting": "ready", "done": "ready", "dismissed": "ready"},
+    "w": dict.fromkeys((None, "inbox", "ready", "offered", "snoozed", *CLOSED), "waiting"),
+    "s": dict.fromkeys(("inbox", "ready", "offered", "waiting", "snoozed"), "dismissed"),
+    None: dict.fromkeys(("inbox", "ready", "offered", "waiting", "snoozed"), "done"),
+}
+ON_MEMEX_LINE["/"] = ON_MEMEX_LINE[" "]
+
+NOTE_DIRS = ("LifeState/Action", "LifeState/Admin")
+QUICK_ON_PHONE = re.compile(r"返信|連絡|電話|振込|支払|予約|確認|購入|送付|メール|LINE")
+CLOSED_DATE = re.compile(r"\s*[✅❌]\s*\d{4}-\d{2}-\d{2}\s*$")
+DATED_EMOJI = re.compile(r"\s*[📅⏳🛫➕]\s*\d{4}-\d{2}-\d{2}")
+
+PREP_LIMIT = 5
+PREP_LINES = 5
+DEFAULT_SNOOZE_H = 4.0
+CONFLICT_SHOWN_DAYS = 7
+FLUSH_TIMEOUT_S = 45
+CHAT_TIMEOUT_S = 120
+SEND_TIMEOUT_S = 120
+
+REPLY_CUE = "返答例: 「やった」「待ち:理由」「あとで」「PCで」「タスクじゃない」"
+FALLBACK_PREP = {
+    "mobile": "内容を開き、最初の一手だけ片づける。",
+    "pc": "PC で開き、最初の 15 分だけ進める。",
+}
+NOTHING_LEFT = {
+    "mobile": "スマホで今やるタスクはゼロです。",
+    "pc": "PC で今やるタスクはゼロです。",
+    "any": "今やるタスクはゼロです。",
+}
+
+
+class Refused(Exception):
+    """The request does not fit the state of the queue. The message tells the caller why."""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+# hermes-task-collect computes the same keys from the Memex files; tests/hermes-task.py compares them.
+def memex_keys(rel_path: str, bodies: list[str]) -> list[str]:
+    """Identify each task line of a note by its text, so that moving the line keeps its identity."""
+    seen: Counter[str] = Counter()
+    keys = []
+    for body in bodies:
+        normalized = one_line(CLOSED_DATE.sub("", body))
+        key = f"memex:{rel_path}:{hashlib.sha256(normalized.encode()).hexdigest()}"
+        seen[key] += 1
+        keys.append(key if seen[key] == 1 else f"{key}#{seen[key]}")
+    return keys
+
+
+def initial_context(bucket: str, title: str, has_life_tag: bool) -> str:
+    desk_work = bucket == "LifeState/Action" and not has_life_tag and not QUICK_ON_PHONE.search(title)
+    return "pc" if desk_work else "mobile"
+
+
+def note_path(raw: str) -> str:
+    path = PurePosixPath(raw)
+    if ".." in path.parts or path.suffix != ".md" or not any(path.is_relative_to(d) for d in NOTE_DIRS):
+        raise argparse.ArgumentTypeError(f"{' か '.join(NOTE_DIRS)} の下の .md を相対パスで指定してください: {raw}")
+    return path.as_posix()
+
+
+def iso_date(raw: str) -> str:
+    return date.fromisoformat(raw).isoformat()
+
+
+def read_json(path: Path | None) -> Any:
+    return json.loads(path.read_text(encoding="utf-8") if path else sys.stdin.read())
+
+
+def nonempty(raw: str) -> str:
+    if not one_line(raw):
+        raise argparse.ArgumentTypeError("空にできません")
+    return one_line(raw)
+
+
+class Queue:
+    def __init__(self, path: Path, *, dry_run: bool = False) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.db = self.connect(path)
+        self.db.execute("PRAGMA journal_mode = WAL")
+        self.db.executescript(SCHEMA)
+        if dry_run:
+            copy = self.connect(":memory:")
+            self.db.backup(copy)
+            self.db = copy
+
+    @staticmethod
+    def connect(path: Path | str) -> sqlite3.Connection:
+        db = sqlite3.connect(path, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout = 5000")
+        return db
+
+    @contextmanager
+    def write(self) -> Iterator[None]:
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
+
+    def rows(self, sql: str, *params: Any) -> list[sqlite3.Row]:
+        return self.db.execute(sql, params).fetchall()
+
+    def row(self, sql: str, *params: Any) -> sqlite3.Row | None:
+        return self.db.execute(sql, params).fetchone()
+
+    def task(self, task_id: int) -> sqlite3.Row:
+        row = self.row("SELECT * FROM tasks WHERE id = ?", task_id)
+        if row is None:
+            raise Refused(f"[#{task_id}] というタスクはありません。")
+        return row
+
+    def offered(self) -> sqlite3.Row | None:
+        return self.row("SELECT * FROM tasks WHERE status = 'offered'")
+
+    def named_or_offered(self, task_id: int | None) -> sqlite3.Row:
+        if task_id is not None:
+            return self.task(task_id)
+        task = self.offered()
+        if task is None:
+            raise Refused("差し出し中のタスクがありません。番号を指定してください。")
+        return task
+
+    def insert(self, **columns: Any) -> int:
+        columns |= {"created_at": now(), "updated_at": now()}
+        names = ", ".join(columns)
+        marks = ", ".join("?" for _ in columns)
+        return self.db.execute(f"INSERT INTO tasks ({names}) VALUES ({marks})", tuple(columns.values())).lastrowid
+
+    def update(self, task_id: int, **columns: Any) -> None:
+        columns["updated_at"] = now()
+        assignments = ", ".join(f"{name} = ?" for name in columns)
+        self.db.execute(f"UPDATE tasks SET {assignments} WHERE id = ?", (*columns.values(), task_id))
+
+    def enqueue(self, task_id: int, kind: str, payload: dict[str, Any]) -> None:
+        self.db.execute(
+            "INSERT INTO writebacks (task_id, kind, payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (task_id, kind, json.dumps(payload, ensure_ascii=False), now(), now()),
+        )
+
+    def wake(self) -> None:
+        with self.write():
+            self.db.execute(
+                "UPDATE tasks SET status = 'ready', snooze_until = NULL, updated_at = ?"
+                " WHERE status = 'snoozed' AND snooze_until <= ?",
+                (now(), now()),
+            )
+
+    def settle(self, task: sqlite3.Row, status: str, reason: str | None = None) -> None:
+        """Give the task the status that the user reported, and queue the same change for its origin."""
+        self.update(task["id"], status=status, wait_reason=reason)
+        if task["origin"] == "memex":
+            payload = {"rel_path": task["ref_path"], "raw_line": task["raw_line"], "new_status": MEMEX_SYMBOL[status]}
+            if status == "done":
+                payload["done_date"] = date.today().isoformat()
+            if status == "waiting":
+                payload["wait_reason"] = reason
+                # The line will read like this once the writeback is applied, and later changes look for it.
+                self.update(task["id"], raw_line=with_reason(task["raw_line"], reason))
+            self.enqueue(task["id"], "memex_status", payload)
+        elif task["origin"] == "pinboard" and status in CLOSED:
+            self.enqueue(task["id"], "pinboard_remove", {"path": task["ref_path"]})
+
+
+def with_reason(raw_line: str, reason: str) -> str:
+    suffix = f"({reason})"
+    return raw_line if raw_line.endswith(suffix) else f"{raw_line} {suffix}"
+
+
+def ingest_notes(queue: Queue, notes: list[dict[str, Any]]) -> None:
+    queue.db.execute("DELETE FROM notes")
+    queue.db.executemany(
+        "INSERT INTO notes (rel_path, sha256, content, updated_at) VALUES (?, ?, ?, ?)",
+        [(note["rel_path"], note["sha256"], note["content"], now()) for note in notes],
+    )
+
+
+def ingest_pinboard(queue: Queue, items: list[dict[str, Any]]) -> None:
+    known = {row["origin_key"]: row for row in queue.rows("SELECT * FROM tasks WHERE origin = 'pinboard'")}
+    for item in items:
+        if item["is_task"] == "no":
+            continue
+        task = known.pop(item["origin_key"], None)
+        if task is not None:
+            if task["ref_path"] != item["ref_path"]:
+                queue.update(task["id"], ref_path=item["ref_path"])
+            continue
+        queue.insert(
+            origin="pinboard",
+            origin_key=item["origin_key"],
+            ref_path=item["ref_path"],
+            title=item["title"],
+            status="inbox",
+            urgency=item["urgency"],
+            source_type=item["source_type"],
+        )
+    for task in known.values():
+        if task["status"] not in CLOSED:
+            queue.update(task["id"], status="done")
+
+
+def ingest_memex(queue: Queue, items: list[dict[str, Any]]) -> None:
+    known = queue.rows("SELECT * FROM tasks WHERE origin = 'memex'")
+    by_key = {memex_keys(task["ref_path"], [task["raw_line"]])[0]: task for task in known}
+    by_key |= {task["origin_key"]: task for task in known}
+
+    unsettled = queue.rows("SELECT task_id, kind, payload_json, state FROM writebacks WHERE state != 'applied'")
+    pending = {row["task_id"] for row in unsettled if row["state"] == "pending"}
+    refused = {row["task_id"] for row in unsettled if row["state"] == "conflict"}
+    unwritten_notes = {
+        json.loads(row["payload_json"])["rel_path"]
+        for row in unsettled
+        if row["kind"] in ("memex_append_task", "memex_create_note")
+    }
+
+    present = set()
+    for item in items:
+        task = by_key.get(item["origin_key"])
+        if task is None:
+            status = ON_MEMEX_LINE[item["status"]].get(None)
+            if status is not None:
+                queue.insert(
+                    origin="memex",
+                    status=status,
+                    context=initial_context(item["bucket"], item["title"], item["has_life_tag"]),
+                    **{
+                        name: item[name]
+                        for name in (
+                            "origin_key", "ref_path", "raw_line", "title", "urgency",
+                            "due", "scheduled", "start_date", "has_life_tag",
+                        )
+                    },
+                )
+            continue
+        present.add(task["id"])
+        if task["id"] in pending or (task["status"] in CLOSED and task["id"] in refused):
+            continue
+        status = ON_MEMEX_LINE[item["status"]].get(task["status"], task["status"])
+        if (status, item["raw_line"]) != (task["status"], task["raw_line"]):
+            queue.update(task["id"], status=status, raw_line=item["raw_line"])
+
+    for task in known:
+        status = ON_MEMEX_LINE[None].get(task["status"])
+        if status and task["id"] not in present and task["ref_path"] not in unwritten_notes:
+            queue.update(task["id"], status=status)
+
+
+def ingest(queue: Queue, args: argparse.Namespace) -> int:
+    """Take over a snapshot of the workstation. A source that the snapshot leaves out was not observed."""
+    snapshot = read_json(args.file)
+    with queue.write():
+        for source, take in (("notes", ingest_notes), ("pinboard", ingest_pinboard), ("memex", ingest_memex)):
+            if source in snapshot:
+                take(queue, snapshot[source])
+    return 0
+
+
+def pending_writebacks(queue: Queue, args: argparse.Namespace) -> int:
+    rows = queue.rows("SELECT id, kind, payload_json FROM writebacks WHERE state = 'pending' ORDER BY id")
+    writebacks = [{"id": r["id"], "kind": r["kind"], "payload": json.loads(r["payload_json"])} for r in rows]
+    print(json.dumps({"writebacks": writebacks}, ensure_ascii=False))
+    return 0
+
+
+def ack_writebacks(queue: Queue, args: argparse.Namespace) -> int:
+    results = read_json(args.file)["results"]
+    with queue.write():
+        queue.db.executemany(
+            "UPDATE writebacks SET state = ?, detail = ?, updated_at = ? WHERE id = ? AND state = 'pending'",
+            [(r["state"], r.get("detail"), now(), r["id"]) for r in results],
+        )
+    return 0
+
+
+def sync_workstation() -> str | None:
+    """Let the workstation apply the writebacks and send a new snapshot. Return why it did not."""
+    host = os.environ.get("WORKSTATION_HOST", "")
+    if not host:
+        return None
+    command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "hermes-task-collect"]
+    try:
+        proc = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=FLUSH_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return str(error)
+    return None if proc.returncode == 0 else proc.stderr.strip() or f"exit status {proc.returncode}"
+
+
+def flush(queue: Queue, args: argparse.Namespace) -> int:
+    problem = sync_workstation()
+    if problem and not args.quiet:
+        print(f"PC に届きませんでした。残りは PC の次の収集で反映します: {problem}", file=sys.stderr)
+    return 0
+
+
+def flush_if_needed(queue: Queue, args: argparse.Namespace) -> None:
+    if not args.no_flush and queue.row("SELECT 1 FROM writebacks WHERE state = 'pending'"):
+        sync_workstation()
+
+
+def rank(task: sqlite3.Row) -> tuple[Any, ...]:
+    today = date.today()
+
+    def by(column: str, days: int) -> bool:
+        return task[column] is not None and task[column] <= (today + timedelta(days=days)).isoformat()
+
+    preferences = (
+        by("due", 3) or task["urgency"] == "immediate",
+        by("scheduled", 0) or by("due", 14),
+        task["has_life_tag"] == 1 or task["origin"] == "pinboard",
+        task["urgency"] == "soon",
+    )
+    return (*(not preferred for preferred in preferences), task["created_at"], task["id"])
+
+
+def ranked(queue: Queue, statuses: tuple[str, ...], context: str = "any") -> list[sqlite3.Row]:
+    marks = ", ".join("?" for _ in statuses)
+    return sorted(
+        queue.rows(
+            f"SELECT * FROM tasks WHERE status IN ({marks}) AND (? = 'any' OR context = ?)"
+            " AND (start_date IS NULL OR start_date <= ?)",
+            *statuses, context, context, date.today().isoformat(),
+        ),
+        key=rank,
+    )
+
+
+def related_notes(queue: Queue, task: sqlite3.Row) -> str:
+    notes = {row["rel_path"]: row["content"] for row in queue.rows("SELECT rel_path, content FROM notes")}
+    excerpts = []
+    own = notes.pop(task["ref_path"], None)
+    if own is not None:
+        excerpts.append(f"## {task['ref_path']}（このタスクのあるノート）\n{own[:6000]}")
+    title = one_line(task["title"])
+    pairs = {title[i : i + 2] for i in range(len(title) - 1)}
+    shared = {path: sum(pair in path + content for pair in pairs) for path, content in notes.items()}
+    for path in sorted(notes, key=shared.__getitem__, reverse=True)[:3]:
+        if shared[path]:
+            excerpts.append(f"## {path}\n{notes[path][:800]}")
+    return "\n\n".join(excerpts)
+
+
+def parse_triage(text: str) -> dict[str, str] | None:
+    for start in (match.start() for match in re.finditer(r"\{", text)):
+        try:
+            answer, _ = json.JSONDecoder().raw_decode(text, start)
+        except json.JSONDecodeError:
+            continue
+        if (
+            answer.get("context") in ("mobile", "pc")
+            and answer.get("urgency") in ("immediate", "soon", "later")
+            and isinstance(answer.get("prep"), str)
+            and answer["prep"].strip()
+        ):
+            return {name: answer[name].strip() for name in ("context", "urgency", "prep")}
+    return None
+
+
+def ask_hermes(queue: Queue, task: sqlite3.Row) -> dict[str, str] | None:
+    prompt = (
+        f"今日は {date.today().isoformat()} です。次のタスクを、本人がすぐ動ける 1 手に下ごしらえしてください。\n"
+        "次の JSON だけを出力してください。\n"
+        '{"context": "mobile" か "pc", "urgency": "immediate" か "soon" か "later", "prep": "..."}\n'
+        "- context: スマホだけで終えられるなら mobile、PC が要るなら pc。\n"
+        "- urgency: 3 日以内に要るなら immediate、2 週間以内なら soon、ほかは later。\n"
+        f"- prep: 次にする具体的な動作を 1 つだけ、{PREP_LINES} 行以内で書く。"
+        "返信ならそのまま貼れる文面、支払いなら金額と期限、大きな作業なら最初の 15 分の一歩にする。"
+        "資料に無い金額・日付・宛先は作らず、確かめる場所を書く。\n\n"
+        f"# タスク\n{task['title']}\n種類: {task['origin']} / {task['source_type']}\n期限: {task['due'] or 'なし'}\n\n"
+        f"# 資料\n{related_notes(queue, task) or 'なし'}"
+    )
+    command = [hermes_bin(), "chat", "-Q", "--oneshot", "--max-turns", "3", "-q", prompt]
+    try:
+        proc = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=CHAT_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return parse_triage(proc.stdout) if proc.returncode == 0 else None
+
+
+def prepare(queue: Queue, task: sqlite3.Row, *, llm: bool) -> None:
+    triage = ask_hermes(queue, task) if llm else None
+    with queue.write():
+        if queue.task(task["id"])["status"] == "inbox":
+            queue.update(task["id"], status="ready", **(triage or {"prep": FALLBACK_PREP[task["context"]]}))
+
+
+def prep(queue: Queue, args: argparse.Namespace) -> int:
+    queue.wake()
+    for task in ranked(queue, ("inbox",))[: args.limit]:
+        prepare(queue, task, llm=not args.no_llm)
+    return 0
+
+
+def hermes_bin() -> str:
+    return os.environ.get("HERMES_BIN", "hermes")
+
+
+def message(task: sqlite3.Row) -> str:
+    due = f"（期限 {task['due']}）" if task["due"] else ""
+    lines = [f"[#{task['id']}] {one_line(DATED_EMOJI.sub('', task['title']))}{due}"]
+    steps = [line for line in (task["prep"] or FALLBACK_PREP[task["context"]]).splitlines() if line.strip()]
+    lines += steps[:PREP_LINES]
+    if len(steps) > PREP_LINES:
+        lines[-1] += " …"
+    if task["ref_path"] and os.path.isabs(task["ref_path"]) and os.path.isfile(task["ref_path"]):
+        lines.append(f"MEDIA:{task['ref_path']}")
+    return "\n".join([*lines, REPLY_CUE])
+
+
+def best_prepared(queue: Queue, context: str, *, llm: bool) -> sqlite3.Row | None:
+    """Prepare tasks only until the best one is ready, because each preparation asks a model."""
+    chats = PREP_LIMIT if llm else 0
+    while candidates := ranked(queue, ("inbox", "ready"), context):
+        if candidates[0]["status"] == "ready":
+            return candidates[0]
+        prepare(queue, candidates[0], llm=chats > 0)
+        chats -= 1
+    return None
+
+
+def offer(queue: Queue, task: sqlite3.Row, replaced: sqlite3.Row | None, *, seen: bool) -> bool:
+    """Make the task the offered one. Return False when the queue changed since the task was chosen."""
+    with queue.write():
+        current = queue.offered()
+        if (current and current["id"]) != (replaced and replaced["id"]) or queue.task(task["id"])["status"] != "ready":
+            return False
+        if current:
+            queue.update(current["id"], status="ready", offered_at=None)
+        queue.update(task["id"], status="offered", offered_at=now() if seen else None)
+    return True
+
+
+def push(queue: Queue, task: sqlite3.Row) -> int:
+    command = [hermes_bin(), "send", "--quiet", "--to", "push", "--file", "-"]
+    try:
+        proc = subprocess.run(command, input=message(task), text=True, capture_output=True, timeout=SEND_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refused(f"通知を送れませんでした: {error}") from error
+    if proc.returncode != 0:
+        raise Refused(f"通知を送れませんでした: {proc.stderr.strip()}")
+    # An offered task without this time never reached the phone, so the next run sends it again.
+    with queue.write():
+        queue.update(task["id"], offered_at=now())
+    return 0
+
+
+def next_task(queue: Queue, args: argparse.Namespace) -> int:
+    queue.wake()
+    current = queue.offered()
+    if args.push and current and current["offered_at"] and not args.force_remind:
+        return 0
+    if current and (args.push or not args.offer or args.context in ("any", current["context"])):
+        task = current
+    else:
+        task = best_prepared(queue, args.context, llm=not args.no_llm)
+        if task and args.offer:
+            if not offer(queue, task, current, seen=not args.push):
+                return next_task(queue, args)
+            task = queue.offered()
+    if args.push and not args.dry_run:
+        return push(queue, task) if task else 0
+    if task is None and args.push:
+        return 0
+    text = message(task) if task else NOTHING_LEFT[args.context]
+    print(json.dumps({"task": task and dict(task), "message": text}, ensure_ascii=False) if args.json else text)
+    return 0
+
+
+def answered(queue: Queue, args: argparse.Namespace, task: sqlite3.Row, report: str) -> int:
+    print(f"{report}: [#{task['id']}] {one_line(DATED_EMOJI.sub('', task['title']))}")
+    flush_if_needed(queue, args)
+    if not args.next:
+        return 0
+    print()
+    following = argparse.Namespace(
+        context=args.context or task["context"],
+        no_llm=args.no_llm,
+        offer=True,
+        push=False,
+        force_remind=False,
+        dry_run=False,
+        json=False,
+    )
+    return next_task(queue, following)
+
+
+def require_open(task: sqlite3.Row) -> None:
+    if task["status"] in CLOSED:
+        raise Refused(f"[#{task['id']}] はすでに閉じています（{task['status']}）。")
+
+
+def close(status: str, report: str) -> Any:
+    def run(queue: Queue, args: argparse.Namespace) -> int:
+        with queue.write():
+            task = queue.named_or_offered(args.id)
+            if task["status"] != status:
+                require_open(task)
+                queue.settle(task, status)
+        return answered(queue, args, task, report)
+
+    return run
+
+
+def wait(queue: Queue, args: argparse.Namespace) -> int:
+    with queue.write():
+        task = queue.named_or_offered(args.id)
+        require_open(task)
+        queue.settle(task, "waiting", args.reason)
+    return answered(queue, args, task, f"待ち（{args.reason}）")
+
+
+def snooze(queue: Queue, args: argparse.Namespace) -> int:
+    with queue.write():
+        task = queue.named_or_offered(args.id)
+        require_open(task)
+        if args.to_pc:
+            queue.update(task["id"], status="ready", context="pc")
+            report = "PC に回しました"
+        else:
+            until = args.until or datetime.now(timezone.utc) + timedelta(hours=args.hours)
+            stored = until.astimezone(timezone.utc).isoformat(timespec="seconds")
+            queue.update(task["id"], status="snoozed", snooze_until=stored)
+            report = f"{until.astimezone():%m-%d %H:%M} まで後回し"
+    return answered(queue, args, task, report)
+
+
+def insert_memex(queue: Queue, rel_path: str, raw_line: str, key: str, **columns: Any) -> int:
+    bucket = "/".join(PurePosixPath(rel_path).parts[:2])
+    has_life_tag = "#生活" in raw_line
+    return queue.insert(
+        origin="memex",
+        origin_key=key,
+        ref_path=rel_path,
+        raw_line=raw_line,
+        has_life_tag=has_life_tag,
+        **{"context": initial_context(bucket, raw_line, has_life_tag), "status": "inbox", **columns},
+    )
+
+
+def add(queue: Queue, args: argparse.Namespace) -> int:
+    columns = {name: value for name in ("context", "urgency", "due", "prep") if (value := getattr(args, name))}
+    columns |= {"title": args.title, "status": "ready" if args.prep else "inbox"}
+    with queue.write():
+        if args.memex_file is None:
+            task_id = queue.insert(origin="hermes", origin_key=f"hermes:{uuid.uuid4()}", **columns)
+        else:
+            raw_line = f"{args.title} 📅 {args.due}" if args.due else args.title
+            (key,) = memex_keys(args.memex_file, [raw_line])
+            existing = queue.row("SELECT * FROM tasks WHERE origin_key = ?", key)
+            if existing and existing["status"] in CLOSED:
+                raise Refused(f"同じ文のタスク [#{existing['id']}] が閉じています。日付を入れるなど、文を変えてください。")
+            if existing:
+                task_id = existing["id"]
+            else:
+                task_id = insert_memex(queue, args.memex_file, raw_line, key, **columns)
+                queue.enqueue(task_id, "memex_append_task", {"rel_path": args.memex_file, "raw_line": raw_line})
+    print(f"追加: [#{task_id}] {args.title}")
+    flush_if_needed(queue, args)
+    return 0
+
+
+def project(queue: Queue, args: argparse.Namespace) -> int:
+    sections = [f"# {args.title}", (args.body or "").strip(), "## タスク", "\n".join(f"- [ ] {s}" for s in args.step)]
+    payload = {"rel_path": args.file, "content": "\n\n".join(filter(None, sections)) + "\n"}
+    keys = memex_keys(args.file, args.step)
+    with queue.write():
+        same = queue.row(
+            "SELECT 1 FROM writebacks WHERE kind = 'memex_create_note' AND payload_json = ? AND state != 'conflict'",
+            json.dumps(payload, ensure_ascii=False),
+        )
+        if not same:
+            mirrored = queue.row("SELECT 1 FROM notes WHERE rel_path = ?", args.file)
+            if mirrored or queue.row("SELECT 1 FROM tasks WHERE ref_path = ?", args.file):
+                raise Refused(f"{args.file} はすでにあります。別の名前にするか、add --memex-file で足してください。")
+            ids = [insert_memex(queue, args.file, step, key, title=step) for step, key in zip(args.step, keys)]
+            queue.enqueue(ids[0], "memex_create_note", payload)
+        if args.from_task is not None:
+            source = queue.task(args.from_task)
+            if source["status"] not in CLOSED:
+                queue.settle(source, "done")
+    print(f"ノートを作ります: {args.file}（{len(args.step)} 手）")
+    flush_if_needed(queue, args)
+    return 0
+
+
+def list_tasks(queue: Queue, args: argparse.Namespace) -> int:
+    statuses = tuple(args.status or (s for s in STATUSES if s not in CLOSED))
+    marks = ", ".join("?" for _ in statuses)
+    tasks = sorted(queue.rows(f"SELECT * FROM tasks WHERE status IN ({marks})", *statuses), key=rank)
+    since = (datetime.now(timezone.utc) - timedelta(days=CONFLICT_SHOWN_DAYS)).isoformat(timespec="seconds")
+    conflicts = queue.rows(
+        "SELECT task_id, kind, payload_json, detail, updated_at FROM writebacks"
+        " WHERE state = 'conflict' AND updated_at >= ? ORDER BY id",
+        since,
+    )
+    if args.json:
+        print(json.dumps({"tasks": [dict(t) for t in tasks], "conflicts": [dict(c) for c in conflicts]}, ensure_ascii=False))
+        return 0
+    for task in tasks:
+        due = f" 期限 {task['due']}" if task["due"] else ""
+        reason = f" 待ち: {task['wait_reason']}" if task["status"] == "waiting" and task["wait_reason"] else ""
+        print(f"[#{task['id']}] {task['status']}/{task['context']}{due}{reason} {task['title']}")
+    for conflict in conflicts:
+        print(f"書き戻せなかった変更: [#{conflict['task_id']}] {conflict['kind']} {conflict['detail']}")
+    return 0
+
+
+def notes(queue: Queue, args: argparse.Namespace) -> int:
+    if args.path is None:
+        for row in queue.rows("SELECT rel_path FROM notes ORDER BY rel_path"):
+            print(row["rel_path"])
+        return 0
+    note = queue.row("SELECT content FROM notes WHERE rel_path = ?", args.path)
+    if note is None:
+        raise Refused(f"写しにありません: {args.path}")
+    print(note["content"])
+    return 0
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(required=True, metavar="COMMAND")
+
+    def command(name: str, run: Any, help_: str) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, help=help_, description=help_)
+        sub.set_defaults(run=run)
+        return sub
+
+    def context_flag(sub: argparse.ArgumentParser, default: str | None, help_: str) -> None:
+        sub.add_argument("--context", choices=("mobile", "pc", "any"), default=default, help=help_)
+
+    def no_llm_flag(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--no-llm", action="store_true", help="Prepare tasks without asking a model.")
+
+    def no_flush_flag(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--no-flush", action="store_true", help="Leave the changes for the workstation's next run.")
+
+    def answer(name: str, run: Any, help_: str) -> argparse.ArgumentParser:
+        sub = command(name, run, help_)
+        sub.add_argument("id", type=int, nargs="?", help="Default: the offered task.")
+        sub.add_argument("--next", action="store_true", help="Then offer the next task.")
+        context_flag(sub, None, "Context of the next task. Default: the context of this task.")
+        no_llm_flag(sub)
+        return sub
+
+    def json_input(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--file", type=Path, metavar="PATH", help="Default: stdin.")
+
+    json_input(command("ingest", ingest, "Take over a snapshot from the workstation."))
+
+    sub = command("pending-writebacks", pending_writebacks, "Print the changes that the workstation has to apply.")
+    sub.add_argument("--json", action="store_true", help="The only output format.")
+
+    json_input(command("ack-writebacks", ack_writebacks, "Record what the workstation did with the changes."))
+
+    sub = command("prep", prep, "Prepare inbox tasks.")
+    sub.add_argument("--limit", type=int, default=PREP_LIMIT)
+    no_llm_flag(sub)
+
+    sub = command("next", next_task, "Show the offered task, or the best one.")
+    context_flag(sub, "mobile", "Default: mobile.")
+    sub.add_argument("--offer", action="store_true", help="Mark the task as offered until it is answered.")
+    sub.add_argument("--push", action="store_true", help="Send it to the phone, unless a task still waits for an answer.")
+    sub.add_argument("--force-remind", action="store_true", help="With --push, send the offered task again.")
+    sub.add_argument("--dry-run", action="store_true", help="Print the message, and change and send nothing.")
+    sub.add_argument("--json", action="store_true")
+    no_llm_flag(sub)
+
+    no_flush_flag(answer("done", close("done", "完了"), "Complete a task."))
+    no_flush_flag(answer("dismiss", close("dismissed", "取り下げ"), "Drop something that is not a task."))
+
+    sub = answer("wait", wait, "Park a task until someone else acts.")
+    sub.add_argument("--reason", type=nonempty, required=True)
+    no_flush_flag(sub)
+
+    sub = answer("snooze", snooze, "Put a task off.")
+    sub.set_defaults(no_flush=True)
+    how = sub.add_mutually_exclusive_group()
+    how.add_argument("--hours", type=float, default=DEFAULT_SNOOZE_H, help=f"Default: {DEFAULT_SNOOZE_H:g}.")
+    how.add_argument("--until", type=datetime.fromisoformat, metavar="ISO")
+    how.add_argument("--to-pc", action="store_true", help="Keep it for the next time the user is at the PC.")
+
+    sub = command("add", add, "Add a task.")
+    sub.add_argument("--title", type=nonempty, required=True)
+    sub.add_argument("--context", choices=("mobile", "pc"))
+    sub.add_argument("--urgency", choices=("immediate", "soon", "later"))
+    sub.add_argument("--due", type=iso_date, metavar="YYYY-MM-DD")
+    sub.add_argument("--prep", help="The single next action, ready to do.")
+    sub.add_argument("--memex-file", type=note_path, metavar="PATH", help="Also append the task to this Memex note.")
+    no_flush_flag(sub)
+
+    sub = command("project", project, "Turn something with several steps into a Memex note.")
+    sub.add_argument("--file", type=note_path, required=True, metavar="PATH")
+    sub.add_argument("--title", type=nonempty, required=True)
+    sub.add_argument("--body")
+    sub.add_argument("--step", type=nonempty, action="append", required=True)
+    sub.add_argument("--from-task", type=int, metavar="ID", help="The task that this note replaces.")
+    no_flush_flag(sub)
+
+    sub = command("flush", flush, "Sync with the workstation now.")
+    sub.add_argument("--quiet", action="store_true")
+
+    sub = command("list", list_tasks, "List the open tasks and the recent changes that could not be applied.")
+    sub.add_argument("--status", choices=STATUSES, action="append")
+    sub.add_argument("--json", action="store_true")
+
+    command("notes", notes, "List or print the mirrored Memex notes.").add_argument("--path", metavar="PATH")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    state_dir = Path(os.environ.get("TRIAGE_STATE_DIR") or Path.home() / ".local/state/hermes-task-triage")
+    queue = Queue(state_dir / "tasks.db", dry_run=getattr(args, "dry_run", False))
+    try:
+        return args.run(queue, args)
+    except Refused as refusal:
+        print(refusal, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

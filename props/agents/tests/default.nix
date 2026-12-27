@@ -246,6 +246,10 @@
     };
   };
 
+  hermes-task = python "hermes-task" ./hermes-task.py {
+    env.TASK_UNDER_TEST = ../hermes-task.py;
+  };
+
   hermes-watch = python "hermes-watch" ./hermes-watch.py {
     env.WATCH_UNDER_TEST = ../hermes-watch.py;
   };
