@@ -4,10 +4,10 @@
 
 ## 目的
 
-自分用サーバの Web UI（aiboard、xsaved）を、次の形で使う。ローカルモデルの API（`http://llm.home.arpa/v1`、`use_local_llm`）も同じ経路で届けるが、使うのはブラウザではなく Hermes で、サーバ自身は通す端末に入らない。
+自分用サーバの Web UI（aiboard、xsaved）を、次の形で使う。ローカルモデルの API（`http://llm.home.arpa/v1`、`use_local_llm`）も同じ経路で届けるが、使うのはブラウザではなく Hermes と T3 Code で、それらを動かすホストが自動で通す端末に入る。
 
 - 本体は 1 台だけで動く（所在は [hosts/purposes.dsl](../../hosts/purposes.dsl) の `service_host` / `service_user` で 1 度だけ宣言する）。
-- 使う端末を、`hosts/purposes.dsl` で `use_*` を選んで列挙する。ほかの利用目的から自動では入らない。
+- 使う端末を、`hosts/purposes.dsl` で `use_*` を選んで列挙する。`use_local_llm` のほかは、別の利用目的から自動では入らない。
 - 列挙した端末はどれも対等で、サーバ自身も含めて同じ URL（`http://aiboard.home.arpa/`、`http://xsaved.home.arpa/`）をブックマークして開く。サーバを別のホストへ移しても URL は変わらない。
 - 列挙していない端末からは、SSH の鍵を持っていても届かない。
 

@@ -4,7 +4,7 @@
 
 [PolyStrata](https://github.com/simplexai-labs/PolyStrata)（`v0.2.20-poly.18` Linux x64 HIP RDNA2）で **Qwen4-35B-A3B GSQ-RCO IQ3_XXS** と **Gemma 4 26B-A4B QAT UD-Q4_K_XL** を動かし、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します。[hosts/purposes.dsl](../../hosts/purposes.dsl) で `local_llm(<ホスト>)` を選んだマシンで、システムサービス `polystrata` として動きます。8080 番で要求を受け、[GPU の順番](#gpu-の共用) に並べるのは、`service_user(local_llm)` のユーザーサービス `polystrata-gate` です。
 
-あわせて [規則 llm_router](../../props/agents/services.dsl)（`t3code` と `serve_local_llm` が要求する）がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が止まっているときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
+あわせて [規則 llm_router](../../props/agents/services.dsl)（`serve_local_llm` が要求する）がユーザーサービス `llm-fallback-router`（`http://127.0.0.1:8082/v1`）と `colab-glimmer` CLI を入れます。Google Colab 上で動かした Muse Glimmer 1.5 を最優先で使い、Colab が止まっているときは自動でローカルの PolyStrata Qwen4（`127.0.0.1:8080`）へフォールバックします。
 
 ## 有効にする
 
@@ -221,14 +221,14 @@ model:
 
 ## ほかのホストから使う
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) で `use_local_llm(<ホスト>)` を選び、そのホストと `service_host(local_llm)` のホストを switch すると、`http://llm.home.arpa/v1` で PolyStrata を、`http://llm.home.arpa/router/v1` でルーターを使えます。選んでいないホストは門番が 403 で断ります（[tailnet-web](../architecture/tailnet-web.md)）。通すのは `/v1/chat/completions` と `/v1/models` だけです。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) で `use_local_llm(<ホスト>)` を選び（`t3code` と `serve_hermes` は自動で要求します）、そのホストと `service_host(local_llm)` のホストを switch すると、`http://llm.home.arpa/v1` で PolyStrata を、`http://llm.home.arpa/router/v1` でルーターを使えます。選んでいないホストは門番が 403 で断ります（[tailnet-web](../architecture/tailnet-web.md)）。通すのは `/v1/chat/completions` と `/v1/models` だけです。
 
 ## T3 Code から使う
 
-[t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。
+[t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。どのホストの T3 Code も、[`service_host(local_llm)` のホスト](#ほかのホストから使う)のモデルを使います。そのホストが止まっている間は使えません。
 
-- `polystrata`（`http://127.0.0.1:8080/v1`）: `qwen4-35b-a3b-gsq-rco-iq3_xxs`（ローカル PolyStrata 直接）
-- `local-router`（`http://127.0.0.1:8082/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）と `colab-glimmer`（Colab だけ。止まっていれば起動する）
+- `polystrata`（`http://llm.home.arpa/v1`）: `qwen4-35b-a3b-gsq-rco-iq3_xxs`（PolyStrata 直接）
+- `local-router`（`http://llm.home.arpa/router/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）と `colab-glimmer`（Colab だけ。止まっていれば起動する）
 
 [T3 Code](t3code.md) の `pstack-t3`（`$poteto-mode`）で作業者ロールに `local-router` のモデルを割り当てておくと、Colab 稼働中は Glimmer 1.5、Colab 停止時はローカル Qwen4 が自動で作業者として動きます。Pi を有効にする手順は [Pi でローカルモデルを使う](t3code.md#pi-でローカルモデルを使う) にあります。OpenCode の定義は、Pi への移行が終わるまで残しています。プロバイダ定義を変えた後は `systemctl --user restart t3code` で T3 Code に再読み込みさせます。
 
@@ -254,7 +254,7 @@ model:
 
 ### フォールバックをルーター層で吸収する
 
-`pstack-t3` の `roles.json` の `backups` は usage limit エラー時かつ別プロバイダ間でのみ動作するため、Colab ランタイム切断や同一 OpenCode プロバイダ内での切替には使えません。ローカルの `llm-fallback-router`（`127.0.0.1:8082`）で Colab → ローカル Qwen4 の優先順位を吸収することで、T3 Code を再起動せずに安全に切り替えられます。
+`pstack-t3` の `roles.json` の `backups` は usage limit エラー時かつ別プロバイダ間でのみ動作するため、Colab ランタイム切断や同一 OpenCode プロバイダ内での切替には使えません。`llm-fallback-router` で Colab → ローカル Qwen4 の優先順位を吸収することで、T3 Code を再起動せずに安全に切り替えられます。
 
 ### Colab のセッションを systemd のサービスにする
 

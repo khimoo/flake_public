@@ -13,8 +13,9 @@ let
     home = config.home.homeDirectory;
   };
   local_llm = import ./local_llm.nix { };
-  polystrataPort = local_llm.port;
-  routerPort = local_llm.router.port;
+  tailnet_web = import ../network/tailnet_web.nix { inherit lib; };
+  polystrataApi = "http://${tailnet_web.names.local_llm}/v1";
+  routerApi = "http://${tailnet_web.names.local_llm}${local_llm.router.path}/v1";
   polystrataModel = local_llm.model;
   polystrataName = "Qwen4 35B-A3B GSQ-RCO IQ3_XXS (local)";
   routerModels = {
@@ -23,8 +24,8 @@ let
   };
   contextWindow = local_llm.context_length;
   maxOutputTokens = 16384;
-  openAiCompatSettings = port: {
-    baseURL = "http://127.0.0.1:${toString port}/v1";
+  openAiCompatSettings = baseURL: {
+    inherit baseURL;
     timeout = false;
     headerTimeout = false;
     chunkTimeout = false;
@@ -56,20 +57,20 @@ let
       polystrata = {
         name = "PolyStrata (local)";
         package = "@ai-sdk/openai-compatible";
-        settings = openAiCompatSettings polystrataPort;
+        settings = openAiCompatSettings polystrataApi;
         models.${polystrataModel} = localModelSpec polystrataName;
       };
       local-router = {
         name = "Colab Glimmer -> Local Qwen4 Router";
         package = "@ai-sdk/openai-compatible";
-        settings = openAiCompatSettings routerPort;
+        settings = openAiCompatSettings routerApi;
         models = lib.mapAttrs (_: localModelSpec) routerModels;
       };
     };
     agents.title.model = "polystrata/${polystrataModel}#low";
   };
-  piProvider = port: models: {
-    baseUrl = "http://127.0.0.1:${toString port}/v1";
+  piProvider = baseUrl: models: {
+    inherit baseUrl;
     api = "openai-completions";
     # 認証の無いサーバーでも、apiKey が無いモデルは Pi の一覧に出ない。
     apiKey = "local";
@@ -86,8 +87,8 @@ let
     }) models;
   };
   piModels.providers = {
-    local-router = piProvider routerPort routerModels;
-    polystrata = piProvider polystrataPort { ${polystrataModel} = polystrataName; };
+    local-router = piProvider routerApi routerModels;
+    polystrata = piProvider polystrataApi { ${polystrataModel} = polystrataName; };
   };
 in
 {
@@ -100,7 +101,7 @@ in
   xdg.configFile.pstack-t3.source = config.lib.file.mkOutOfStoreSymlink (
     agent_links.root + "/pstack-t3"
   );
-  # OpenCode が読むローカルプロバイダ定義（PolyStrata 直接 / Colab 優先フォールバックルーター）。
+  # OpenCode が読む、service_host(local_llm) のモデルの定義（PolyStrata 直接 / Colab 優先フォールバックルーター）。
   xdg.configFile."opencode/opencode.json".text = builtins.toJSON opencodeConfig;
   # Pi はモデル定義と拡張を ~/.pi/agent から読む。認証や設定は Pi 自身が同じディレクトリに書くので、ファイル単位で置く。
   home.file.".pi/agent/models.json".text = builtins.toJSON piModels;

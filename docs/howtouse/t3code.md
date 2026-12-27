@@ -16,8 +16,8 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 - `~/.local/share/pstack-t3`：flake の入力 `pstack-t3` へのリンク
 - `~/.config/pstack-t3` → 設定 repo の `pstack-t3/`：`$setup-pstack` が書く役割ごとのモデルの表（`roles.json`）を全ホストで共有する
 - `pi`（llm-agents.nix の `pi`）と、`~/.pi/agent/` の `models.json`（`local-router` と `polystrata` の定義）、`extensions/local-loop-guard.ts`（[ループ防止](#pi-のループ防止)）
-- `~/.config/opencode/opencode.json`：ローカル PolyStrata（`8080`）とフォールバックルーター（`8082`）の OpenCode プロバイダ定義
-- `llm-fallback-router.service`（`127.0.0.1:8082`）と `colab-glimmer` CLI（[ローカル LLM](./local-llm.md)）
+- `~/.config/opencode/opencode.json`：PolyStrata とフォールバックルーターの OpenCode プロバイダ定義
+- `http://llm.home.arpa`：`service_host(local_llm)` のホストで動く PolyStrata とルーターへの経路（[ほかのホストから使う](./local-llm.md#ほかのホストから使う)）。`colab-glimmer` CLI は、そのホストにだけ入る
 
 リポジトリごとの準備は要らない。pstack-t3 の `install.py` は使わない。
 
@@ -44,7 +44,7 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 ## Pi でローカルモデルを使う
 
-同じマシンの PolyStrata（Qwen4）と、Colab の Muse Glimmer 1.5 を優先する[フォールバックルーター](./local-llm.md)は、Pi から使う。
+`service_host(local_llm)` のホストで動く PolyStrata（Qwen4）と、Colab の Muse Glimmer 1.5 を優先する[フォールバックルーター](./local-llm.md)は、Pi から使う。
 
 1. switch した後、`pi --list-models` に `local-router` と `polystrata` が出ることを確かめる。
 2. `systemctl --user restart t3code` で T3 Code を再起動する。動いているスレッドは止まる。

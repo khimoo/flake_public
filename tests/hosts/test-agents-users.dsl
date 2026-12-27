@@ -1,3 +1,6 @@
+service_host(local_llm) = test-llm-server
+service_user(local_llm) = alice
+gpu_device(test-llm-server) = "/sys/gpu"
 select {
   codex_policy(test-agents-users)
   nix_ld(test-agents-users)

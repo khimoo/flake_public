@@ -36,7 +36,7 @@ class PiTest(unittest.TestCase):
         self.work.mkdir()
         agent = self.home / ".pi/agent"
         (agent / "extensions").mkdir(parents=True)
-        shutil.copy(os.environ["PI_MODELS_JSON"], agent / "models.json")
+        shutil.copyfile(os.environ["PI_MODELS_JSON"], agent / "models.json")
         shutil.copy(os.environ["PI_LOOP_GUARD"], agent / "extensions/local-loop-guard.ts")
 
     def pi(self, *args):
@@ -51,13 +51,14 @@ class PiTest(unittest.TestCase):
     def play(self, calls, provider="local-router"):
         """The tool outputs the model received for the calls, one call per turn."""
         config = MODELS["providers"][provider]
-        requests = []
+        requests, paths = [], []
 
         class Provider(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
             def do_POST(self):
+                paths.append(self.path)
                 requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
                 turn = len(requests) - 1
                 if turn < len(calls):
@@ -75,8 +76,10 @@ class PiTest(unittest.TestCase):
                     self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
-        url = urlparse(config["baseUrl"])
-        server = ThreadingHTTPServer((url.hostname, url.port), Provider)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+        path = urlparse(config["baseUrl"]).path
+        here = {**config, "baseUrl": f"http://127.0.0.1:{server.server_port}{path}"}
+        (self.home / ".pi/agent/models.json").write_text(json.dumps({"providers": {provider: here}}))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             self.pi("--mode", "json", "--model", f"{provider}/{config['models'][0]['id']}", "go")
@@ -84,6 +87,7 @@ class PiTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
         self.assertEqual(len(requests), len(calls) + 1)
+        self.assertEqual(set(paths), {f"{path}/chat/completions"})
         self.assertEqual(requests[0]["model"], config["models"][0]["id"])
         outputs = [m["content"] for m in requests[-1]["messages"] if m["role"] == "tool"]
         return [o if isinstance(o, str) else "\n".join(b["text"] for b in o) for o in outputs]
