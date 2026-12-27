@@ -15,6 +15,9 @@ data_device(nixos-desktop) = "/dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3
 # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる（iio_niri）。
 internal_output(nixos-spin713) = "eDP-1"
 
+# ペンタブレット（液タブ）の描画先の出力名。ペンの座標をこの出力に合わせる（niri_tablet_output）。
+tablet_output(nixos-desktop) = "DP-2"
+
 # ビルドはデスクトップに回す。このマシンは 4 スレッドで、/nix も SD カード上にある。
 # デスクトップに繋がらないときに黙って手元でビルドさせず、失敗させて人が判断する（remote_build）。
 local_builds(nixos-spin713) = false

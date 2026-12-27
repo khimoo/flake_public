@@ -70,3 +70,9 @@ niri_overlay(m, u) <= {
   ```,
   quickshell_hub_base(m, u), niri_config(m, u), gui_apps(m, u), ng(m, u), twindesk(m, u), slack(m, u)
 }
+niri_tablet_output(m, u) <= {
+  home.unsafe(m, u, tablet_output(m)) ```nix
+    import ./niri_tablet_output.home.nix
+  ```,
+  niri_config(m, u)
+}

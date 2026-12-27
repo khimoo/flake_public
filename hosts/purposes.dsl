@@ -96,6 +96,7 @@ select {
 
   admin_user(nixos-desktop, pomu)
   personal_workstation_user(nixos-desktop, pomu)
+  niri_tablet_output(nixos-desktop, pomu)
   use_hermes(nixos-desktop, pomu)
   # nixos-oci の Hermes に、このアカウントでのコマンド実行とファイルの編集を許す。
   hermes_hands(nixos-desktop, pomu)
