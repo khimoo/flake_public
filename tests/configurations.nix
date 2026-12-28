@@ -32,31 +32,18 @@ let
       specialArgs = { inherit inputs; };
       modules = [
         {
-          nixpkgs = {
-            hostPlatform = "x86_64-linux";
-            inherit overlays;
-          };
+          nixpkgs.hostPlatform = "x86_64-linux";
           networking.hostName = name;
         }
         (./hosts + "/${name}.nix")
-        ../hosts/owner-options.nix
-        { local.owner = owner; }
-        ../lib/systemd-ordering.nix
+        ../hosts/common.nix
         ./fixtures/new-host.nix
-        home-manager.nixosModules.home-manager
         {
-          home-manager = {
-            backupFileExtension = "bak";
-            useGlobalPkgs = true;
-            useUserPackages = true;
-            extraSpecialArgs = { inherit inputs; };
-            # The owner option reaches every managed account's home, where the selected modules read it.
-            sharedModules = [
-              ../hosts/owner-options.nix
-              { local.owner = owner; }
-              { home.stateVersion = lib.mkDefault "25.11"; }
-            ];
-          };
+          local.owner = owner;
+          home-manager.sharedModules = [
+            { local.owner = owner; }
+            { home.stateVersion = lib.mkDefault "25.11"; }
+          ];
         }
         ((planOf name).nixos name)
       ];
