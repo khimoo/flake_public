@@ -4,14 +4,18 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -52,6 +56,53 @@ QUESTIONS = {
     },
 }
 
+MAIL_QUESTIONS = {
+    "is_task": {
+        "type": "noul",
+        "instructions": (
+            "Does this email require an action, reply, payment, administrative procedure, or scheduling "
+            "from the user (as opposed to a newsletter, promotion, receipt, or automatic notice)?"
+        ),
+    },
+    "urgency": QUESTIONS["urgency"],
+}
+
+GLODA_THREADS = """
+WITH targets AS (
+  SELECT id FROM folderLocations
+  WHERE indexingPriority = 50 OR name IN (SELECT value FROM json_each(:action_folders))
+)
+SELECT
+  m.id, m.conversationID, m.date, m.headerMessageID, m.jsonAttributes,
+  f.name AS folder,
+  m.folderID IN (SELECT id FROM targets) AS in_target,
+  f.indexingPriority = 60 OR EXISTS (
+    SELECT 1 FROM messageAttributes a WHERE a.messageID = m.id AND a.attributeID = 54
+  ) AS from_me,
+  coalesce(t.c1subject, c.subject) AS subject,
+  t.c3author AS author, t.c2attachmentNames AS attachments, t.c0body AS body
+FROM messages m
+JOIN folderLocations f ON f.id = m.folderID
+JOIN conversations c ON c.id = m.conversationID
+LEFT JOIN messagesText_content t ON t.docid = m.id
+WHERE m.deleted = 0 AND f.name NOT IN ('Drafts', '下書き') AND m.conversationID IN (
+  SELECT conversationID FROM messages
+  WHERE deleted = 0 AND date >= :since AND folderID IN (SELECT id FROM targets)
+)
+ORDER BY m.conversationID, m.date, m.id
+"""
+ACTION_FOLDERS = "要対応,学校,選考,金"
+AUTOMATIC_SENDER = re.compile(
+    r"""(?i)(^|[<\s"'])(mailer-daemon|postmaster|noreply@github\.com|notifications@github\.com|no-reply@accounts\.google\.com)@?"""
+)
+DAY_US = 86_400 * 1_000_000
+MAIL_ACTIVE_US = 180 * DAY_US
+MAIL_NEW_US = 7 * DAY_US
+MAIL_DECIDE_LIMIT = 15
+MAIL_BODY_CHARS = 1600
+MAIL_DETAIL_CHARS = 1500
+MAIL_TITLE_CHARS = 140
+
 TASK_RE = re.compile(r"^(?P<bullet>\s*-\s*)\[(?P<symbol>.)\]\s+(?P<body>.*\S)")
 DUE_RE = re.compile(r"📅\s*(\d{4}-\d{2}-\d{2})")
 SCHED_RE = re.compile(r"⏳\s*(\d{4}-\d{2}-\d{2})")
@@ -86,16 +137,13 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def classify_card(path: Path, gemini_decide: str) -> dict[str, Any]:
-    cmd = [
-        gemini_decide,
-        "batch",
-        "--file",
-        str(path),
-        "--questions",
-        json.dumps(QUESTIONS, ensure_ascii=False),
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+def classify_input(
+    gemini_decide: str, *, questions: dict[str, Any], file_path: Path | None = None, text: str | None = None
+) -> dict[str, Any]:
+    cmd = [gemini_decide, "batch", "--questions", json.dumps(questions, ensure_ascii=False)]
+    if file_path is not None:
+        cmd += ["--file", str(file_path)]
+    proc = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=90)
     if proc.returncode != 0:
         return {
             "is_task": "unsure",
@@ -129,9 +177,17 @@ def card_title(path: Path) -> str:
     return path.name
 
 
+def load_seen(state_dir: Path) -> dict[str, dict[str, Any]]:
+    path = state_dir / "seen.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def save_seen(state_dir: Path, seen: dict[str, dict[str, Any]]) -> None:
+    replace_file(state_dir / "seen.json", json.dumps(seen, ensure_ascii=False, indent=2))
+
+
 def collect_pinboard(board_json: Path, state_dir: Path, gemini_decide: str) -> list[dict[str, Any]]:
-    seen_path = state_dir / "seen.json"
-    seen: dict[str, dict[str, Any]] = json.loads(seen_path.read_text(encoding="utf-8")) if seen_path.exists() else {}
+    seen = load_seen(state_dir)
     board = json.loads(board_json.read_text(encoding="utf-8"))
 
     items: dict[str, dict[str, Any]] = {}
@@ -144,7 +200,7 @@ def collect_pinboard(board_json: Path, state_dir: Path, gemini_decide: str) -> l
         digest = sha256_file(path)
         entry = seen.get(digest)
         if entry is None:
-            result = classify_card(path, gemini_decide)
+            result = classify_input(gemini_decide, questions=QUESTIONS, file_path=path)
             entry = {
                 "id": digest,
                 "first_seen": datetime.now(timezone.utc).isoformat(),
@@ -163,9 +219,136 @@ def collect_pinboard(board_json: Path, state_dir: Path, gemini_decide: str) -> l
         }
 
     if dirty:
-        replace_file(seen_path, json.dumps(seen, ensure_ascii=False, indent=2))
+        save_seen(state_dir, seen)
 
     return list(items.values())
+
+
+def gloda_files(thunderbird_dir: Path, chosen: str | None) -> list[Path]:
+    if chosen:
+        path = Path(chosen).expanduser()
+        return [path] if path.is_file() else []
+    root = thunderbird_dir.resolve()
+    return [
+        path for path in thunderbird_dir.glob("*/global-messages-db.sqlite")
+        if path.is_file() and path.resolve().is_relative_to(root)
+    ]
+
+
+def open_gloda(path: Path) -> sqlite3.Connection:
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=5.0, isolation_level=None)
+
+
+def has_messages(gloda: sqlite3.Connection) -> bool:
+    return gloda.execute("SELECT EXISTS (SELECT 1 FROM messages)").fetchone()[0] == 1
+
+
+def copy_gloda(paths: list[Path]) -> sqlite3.Connection | None:
+    used = []
+    for path in paths:
+        with closing(open_gloda(path)) as gloda:
+            if has_messages(gloda):
+                used.append((path.stat().st_mtime, path.stat().st_size, path))
+    if not used:
+        return None
+    copy = sqlite3.connect(":memory:")
+    with closing(open_gloda(max(used)[-1])) as gloda:
+        # Connection.backup waits for a locked database forever. A read before it takes the lock, or fails after the timeout.
+        gloda.execute("BEGIN")
+        has_messages(gloda)
+        gloda.backup(copy)
+    copy.row_factory = sqlite3.Row
+    copy.text_factory = lambda raw: raw.decode("utf-8", "replace")
+    return copy
+
+
+def mail_threads(gloda: sqlite3.Connection, action_folders: list[str], since: int) -> Iterator[list[sqlite3.Row]]:
+    rows = gloda.execute(GLODA_THREADS, {"action_folders": json.dumps(action_folders), "since": since})
+    for _, messages in itertools.groupby(rows, key=lambda message: message["conversationID"]):
+        yield list(messages)
+
+
+def unanswered(thread: list[sqlite3.Row]) -> sqlite3.Row | None:
+    for message in reversed(thread):
+        attributes = json.loads(message["jsonAttributes"] or "{}")
+        from_me, replied_to = message["from_me"] or attributes.get("54"), attributes.get("60")
+        if from_me:
+            return None
+        if message["in_target"]:
+            return None if replied_to else message
+    return None
+
+
+def printable_line(text: str | None) -> str:
+    return " ".join("".join(char if char.isprintable() else " " for char in text or "").split())
+
+
+def mail_text(message: sqlite3.Row) -> str:
+    head = {
+        "From": printable_line(message["author"]),
+        "Date": datetime.fromtimestamp(message["date"] / 1_000_000).date().isoformat(),
+        "Folder": message["folder"],
+        "Subject": printable_line(message["subject"]),
+        "Attachments": printable_line(message["attachments"]),
+    }
+    body = "\n".join(line for raw in (message["body"] or "").splitlines() if (line := printable_line(raw)))
+    return "\n".join(f"{name}: {value}" for name, value in head.items() if value) + f"\n\n{body[:MAIL_BODY_CHARS]}"
+
+
+def collect_mail(
+    gloda: sqlite3.Connection, action_folders: list[str], state_dir: Path, gemini_decide: str
+) -> dict[str, list[Any]]:
+    seen = load_seen(state_dir)
+    now_us = int(time.time() * 1_000_000)
+    unanswered_messages = [
+        message
+        for thread in mail_threads(gloda, action_folders, now_us - MAIL_ACTIVE_US)
+        if (message := unanswered(thread)) is not None
+    ]
+    active_keys = [f"mail:{message['conversationID']}" for message in unanswered_messages]
+    items: list[dict[str, Any]] = []
+    budget = MAIL_DECIDE_LIMIT
+    for message in sorted(unanswered_messages, key=lambda message: (message["date"], message["id"]), reverse=True):
+        origin_key = f"mail:{message['conversationID']}"
+        if message["date"] < seen.get(origin_key, {}).get("newest", 0):
+            continue
+
+        uid = message["headerMessageID"] or f"gloda:{message['id']}"
+        entry = seen.get(f"mail-msg:{uid}")
+        if entry is None:
+            if message["date"] < now_us - MAIL_NEW_US:
+                continue
+            if AUTOMATIC_SENDER.search(message["author"] or ""):
+                verdict = {"is_task": "no", "urgency": "later"}
+            elif budget == 0:
+                continue
+            else:
+                budget -= 1
+                verdict = classify_input(gemini_decide, questions=MAIL_QUESTIONS, text=mail_text(message))
+                if "error" in verdict:
+                    print(f"a mail stays unclassified until the next run: {verdict['error']}", file=sys.stderr)
+                    budget = 0
+                    continue
+            entry = {**verdict, "source_type": "email", "first_seen": datetime.now(timezone.utc).isoformat()}
+            seen[f"mail-msg:{uid}"] = entry
+            seen[origin_key] = {"newest": message["date"]}
+            save_seen(state_dir, seen)
+        if entry["is_task"] == "no":
+            continue
+
+        author = printable_line(message["author"])
+        sender = author.partition("<")[0].strip(" \"'") or author.strip("<>")
+        items.append({
+            "origin_key": origin_key,
+            "raw_line": uid,
+            "ref_path": f"mid:{uid}" if message["headerMessageID"] else f"folder:{message['folder']}",
+            "title": f"{sender}: {printable_line(message['subject'])}"[:MAIL_TITLE_CHARS],
+            "detail": mail_text(message)[:MAIL_DETAIL_CHARS],
+            "is_task": entry["is_task"],
+            "urgency": entry["urgency"],
+            "source_type": entry["source_type"],
+        })
+    return {"mail": items, "mail_active_keys": active_keys}
 
 
 def raise_walk_error(error: OSError) -> None:
@@ -334,7 +517,7 @@ def call_remote(host: str, *command: str, payload: Any = None) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync the pinboard and memex with the task queue of the Hermes host.")
+    parser = argparse.ArgumentParser(description="Sync the pinboard, memex and mail with the task queue of the Hermes host.")
     parser.add_argument("--no-sync", action="store_true", help="Write the local snapshot only, without ssh.")
     parser.add_argument(
         "--apply-writebacks-file",
@@ -347,6 +530,8 @@ def main() -> int:
     state_dir = Path(os.environ.get("STATE_DIR", Path.home() / ".local/state/hermes-task-collector")).expanduser()
     board_json = Path(os.environ.get("BOARD_JSON", Path.home() / ".local/state/qml-media-pinboard/board.json")).expanduser()
     memex_dir = Path(os.environ.get("MEMEX_DIR", Path.home() / "sagyo/memex")).expanduser()
+    thunderbird_dir = Path(os.environ.get("THUNDERBIRD_DIR", Path.home() / ".thunderbird")).expanduser()
+    action_folders = os.environ.get("THUNDERBIRD_ACTION_FOLDERS", ACTION_FOLDERS).split(",")
     gemini_decide = os.environ.get("GEMINI_DECIDE_BIN", "gemini-decide")
     pinboard = os.environ.get("PINBOARD_BIN", "qml-media-pinboard")
     remote_host = "" if args.no_sync else os.environ.get("REMOTE_HOST", "").strip()
@@ -384,6 +569,11 @@ def main() -> int:
         }
         if board_json.is_file():
             snapshot["pinboard"] = collect_pinboard(board_json, state_dir, gemini_decide)
+        try:
+            if gloda := copy_gloda(gloda_files(thunderbird_dir, os.environ.get("THUNDERBIRD_GLODA_DB"))):
+                snapshot |= collect_mail(gloda, action_folders, state_dir, gemini_decide)
+        except sqlite3.Error as error:
+            print(f"the mail tasks stay as they are: {error}", file=sys.stderr)
         replace_file(state_dir / "snapshot.json", json.dumps(snapshot, ensure_ascii=False, indent=2))
         if remote_host:
             call_remote(remote_host, "hermes-task", "ingest", payload=snapshot)

@@ -20,6 +20,7 @@ let
       BOARD_JSON = "${config.xdg.stateHome}/qml-media-pinboard/board.json";
       MEMEX_DIR = "${config.home.homeDirectory}/sagyo/memex";
       STATE_DIR = "${config.xdg.stateHome}/hermes-task-collector";
+      THUNDERBIRD_DIR = "${config.home.homeDirectory}/.thunderbird";
       GEMINI_DECIDE_BIN = "/etc/profiles/per-user/${config.home.username}/bin/gemini-decide";
       PINBOARD_BIN = lib.getExe' pinboard "qml-media-pinboard";
       PYTHONPATH = "${pkgs.linkFarm "hermes-memex-format" { "hermes_memex_format.py" = ./hermes_memex_format.py; }}";
@@ -35,7 +36,7 @@ in
 
   systemd.user.services.hermes-task-collect = {
     Unit = {
-      Description = "media-pinboard と memex を Hermes のタスクの待ち行列と揃える";
+      Description = "media-pinboard と memex と Thunderbird のメールを Hermes のタスクの待ち行列と揃える";
       OnFailure = failure_notify.on_failure;
     };
     Service = {
@@ -47,7 +48,7 @@ in
   };
 
   systemd.user.timers.hermes-task-collect = {
-    Unit.Description = "1 時間ごとに media-pinboard と memex を Hermes のタスクの待ち行列と揃える";
+    Unit.Description = "1 時間ごとに media-pinboard と memex と Thunderbird のメールを Hermes のタスクの待ち行列と揃える";
     Timer = {
       OnCalendar = "hourly";
       Persistent = true;

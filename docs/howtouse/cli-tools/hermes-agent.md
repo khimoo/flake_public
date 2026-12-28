@@ -84,7 +84,7 @@ journalctl -u hermes-watch -u hermes-watch-investigate
 
 ### タスクを 1 件ずつ受け取る
 
-サーバで `hermes_task_briefing`、手元の PC で `hermes_task_collect` を選ぶと、Hermes が Memex と Media Pinboard のタスクを預かり、毎日 8:30 と 18:30 に、次の一手まで下ごしらえした 1 件だけをスマホへ通知する。返事をするまで、次の通知は来ない。通知の会話で答えると、続けて次の 1 件が出る。
+サーバで `hermes_task_briefing`、手元の PC で `hermes_task_collect` を選ぶと、Hermes が Memex、Media Pinboard、Thunderbird のメールのタスクを預かり、毎日 8:30 と 18:30 に、次の一手まで下ごしらえした 1 件だけをスマホへ通知する。返事をするまで、次の通知は来ない。通知の会話で答えると、続けて次の 1 件が出る。
 
 | 返事 | 起きること |
 |---|---|
@@ -95,6 +95,13 @@ journalctl -u hermes-watch -u hermes-watch-investigate
 | タスクじゃない | Memex の行を `- [-]` にする。ボードのカードは外す |
 
 Memex で直接チェックした行と、手で外したカードも、済んだものとして扱う。やることを会話で話すと、単発の用事は Hermes だけが覚え、手順のあるものは `LifeState/Action/` か `LifeState/Admin/` のノートになる。
+
+メールは Thunderbird の検索用の索引（Gloda）から読むだけで、Thunderbird の中は変えない。受信トレイと「要対応」「学校」「選考」「金」のフォルダに 7 日以内に届いた未返信のメールを、`gemini-decide` が 1 通につき 1 度だけ判定し、用のありそうなスレッドをタスクにする。
+
+- Thunderbird で返信するか、メールをほかのフォルダへ移す（アーカイブ、削除など）と、次に揃えたときに閉じる。「やった」「タスクじゃない」でも閉じる。
+- 閉じたタスクは、同じスレッドに新しいメールが届くと戻る。
+- 判定は 1 回に 15 通まで、新しいメールから順に進める。判定に失敗したら、その回はそこで止める。残りは次に揃えるときに判定する。
+- Hermes は返信の文面を用意するだけで、送信しない。
 
 PC とは 1 時間ごとと、答えた直後に揃える。PC が眠っていても答えられ、起きたときに反映する。
 
@@ -109,6 +116,8 @@ journalctl --user -u hermes-task-collect        # PC で実行する。揃えら
 - 答える前に Memex の行を書き換えたときや、同じ文の行が 2 つあるときは、書き戻さずに、1 週間のあいだ `hermes-task list` の最後に出す。その行は手で直す。
 - `🔁` の付いた繰り返しのタスクは Obsidian で完了にする。Hermes から完了にすると、次回の行ができない。
 - `LifeState/Action/` と `LifeState/Admin/` のノートは、下ごしらえと相談に使うため、本文の写しをサーバの `~/.local/state/hermes-task-triage/` に置き、Hermes が使うモデルに渡す。
+- メールの差出人、件名、添付の名前、本文の冒頭は、判定のために Gemini API へ送る。タスクになったものはサーバの同じ場所に置き、Hermes が使うモデルに渡す。
+- 読むフォルダを変えるときは、[hermes_task_collect.home.nix](../../../props/agents/hermes_task_collect.home.nix) の `runtimeEnv` に `THUNDERBIRD_ACTION_FOLDERS`（`,` 区切り）を足す。受信トレイは常に読む。
 
 動作は [hermes-task.py](../../../props/agents/hermes-task.py) と [hermes-task-collect.py](../../../props/agents/hermes-task-collect.py)、返事の扱い方はスキル [hermes-task-skill.md](../../../props/agents/hermes-task-skill.md) が決める。
 
@@ -158,6 +167,12 @@ Claude Code と Codex が live symlink で読んでいる `shared/skills/` と�
 待ち行列（`tasks.db`）はサーバの `hermes-task` だけが書き、Memex とボードは PC の `hermes-task-collect` だけが書く。互いの変更は ssh で渡し、PC が眠っている間の変更は待ち行列に残す。`hermes-task-collect` は、残った変更を反映してから写しを送る。順を逆にすると、答えたばかりのタスクが未完了として戻る。
 
 Memex のタスクは、行番号ではなくパスと文のハッシュで見分ける。ノートに段落を足しても同じタスクのままで、文を書き換えると、前のタスクは済み、新しいタスクが入ったものとして扱う。
+
+### メールは読むだけにし、本文はツールのないモデルに渡す
+
+メールの本文は他人が書くので、命令が紛れ込む。下ごしらえをする Hermes にはツールを渡さず（`-t no_mcp`）、本文に従っても下書きを間違えるだけで済むようにする。Hermes 1.0.6 は `none` のような知らない名前を断るので、別の名前に変えるときは、下ごしらえが動くことを確かめる。通知に載る件名と下書きは、ツールを使える会話にも入る。
+
+メールのタスクは、Gloda の会話の番号で見分ける。Thunderbird が索引を作り直すと番号が変わり、開いていたタスクは閉じ、未返信のスレッドは済みにしたものも含めて新しいタスクになる。
 
 ### 共通 input で版を固定する
 
