@@ -45,6 +45,7 @@ class HookTests(unittest.TestCase):
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 test.asked.set()
                 test.gpu_free.wait()
+                test.instructions = request["messages"][0]["content"]
                 message = {"content": test.rewrite(request["messages"][-1]["content"])}
                 try:
                     self.send_response(200)
@@ -102,6 +103,20 @@ class HookTests(unittest.TestCase):
 
     def test_streamed_reply_is_rewritten_whole(self):
         self.assertEqual([self.show("One.\n", 0, False), self.show("Two.", 1, True)], ["", "G:One.\nTwo."])
+
+    def test_model_learns_the_question_of_the_user_and_not_an_automatic_message(self):
+        def user(text, **entry):
+            return json.dumps({"type": "user", "message": {"role": "user", "content": text}} | entry) + "\n"
+
+        transcript = self.home / "transcript.jsonl"
+        summary = user("A summary.", isCompactSummary=True)
+        notice = user("A task ended.", origin={"kind": "task-notification"})
+        transcript.write_text(user("Why?") + summary + notice)
+        self.show("Because.", transcript_path=str(transcript))
+        self.assertIn('the user asked the assistant: "Why?"', self.instructions)
+        transcript.write_text(summary + notice)
+        self.show("Because.", transcript_path=str(transcript))
+        self.assertNotIn("the user asked the assistant", self.instructions)
 
     def test_reply_that_no_person_reads_stays(self):
         self.assertIsNone(self.show("Done.", agent_id="agent"))

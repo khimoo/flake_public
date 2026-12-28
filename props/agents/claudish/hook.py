@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import uuid
 
 from plamo_translate.session import read_by_user
@@ -31,7 +32,33 @@ def _plamo(event: dict) -> dict:
     return _output(done.stdout)
 
 
+def _question(transcript: str | None) -> str:
+    """The transcript, reduced to the last thing that the user wrote."""
+    if not transcript or not Path(transcript).is_file():
+        return ""
+    last = ""
+    with open(transcript) as lines:
+        for line in lines:
+            # Claude Code may still be writing the last line.
+            entry = json.loads(line) if '"user"' in line and line.endswith("\n") else {}
+            # Claude Code writes these as the user, and claudish would tell Gemma that the user asked them.
+            automatic = (entry.get("isMeta") or entry.get("isCompactSummary")
+                         or (entry.get("origin") or {}).get("kind") == "task-notification")
+            if entry.get("type") == "user" and isinstance(entry["message"]["content"], str) and not automatic:
+                last = line
+    return last
+
+
 def _claudish(event: dict, **env: str) -> dict:
+    if not event["final"]:
+        return _run_claudish(event, env)
+    with tempfile.NamedTemporaryFile("w") as question:
+        question.write(_question(event.get("transcript_path")))
+        question.flush()
+        return _run_claudish(event | {"transcript_path": question.name}, env)
+
+
+def _run_claudish(event: dict, env: dict[str, str]) -> dict:
     # A session of its own, so that the signal also reaches the curl that waits for the GPU.
     with subprocess.Popen(["bash", CLAUDISH / "rewrite.sh"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, start_new_session=True, env=os.environ | env) as process:
