@@ -99,7 +99,7 @@ select {
 
   admin_user(nixos-desktop, pomu)
   personal_workstation_user(nixos-desktop, pomu)
-  reading_desk(nixos-desktop, pomu)
+  reading_in_memex(nixos-desktop, pomu)
   reading_backup(nixos-desktop, pomu)
   niri_tablet_output(nixos-desktop, pomu)
   use_hermes(nixos-desktop, pomu)
@@ -142,7 +142,7 @@ select {
 
   admin_user(nixos-spin713, pomu)
   personal_workstation_user(nixos-spin713, pomu)
-  reading_desk(nixos-spin713, pomu)
+  reading_in_memex(nixos-spin713, pomu)
   iio_niri(nixos-spin713, pomu)
   niri_no_animations(nixos-spin713, pomu)
   remote_build(nixos-spin713, pomu)

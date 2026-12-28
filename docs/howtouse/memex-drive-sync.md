@@ -11,8 +11,9 @@ vault の画像や PDF などのバイナリは、中身を git-annex で Google
 - テキスト以外（画像、PDF など）: git-annex に入り、中身は Drive に置かれます。置き場所は関係ありません。
 - テキスト（ノートなど）、空のファイル、`.obsidian/` の中: Git に入ります。
 - `.gitignore` に書いたもの: その PC だけに置かれます。ただし、既に Git で追跡しているファイルには効きません。その場合は `git rm --cached <ファイル>` で追跡から外して commit してください（`memex sync` が該当するファイルを知らせます）。
+- `reading_in_memex` を選んだ PC の `Reading/` と `.Reading-share/`: Git のローカル除外に入り、`memex sync` と `memex backup` の対象になりません。同期と復元は [Reading の手順](./quaderno.md) で行います。`Knowledge/Reading/` は上の規則のままです。
 
-この規則は vault の `.gitattributes` にあります。普通に `git add`（Obsidian の vault backup も同じ）すれば振り分けられます。
+Git と git-annex の振り分けの規則は vault の `.gitattributes` にあります。普通に `git add`（Obsidian の vault backup も同じ）すれば振り分けられます。
 
 ## 新しいマシンでの初期設定手順
 

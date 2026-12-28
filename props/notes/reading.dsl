@@ -8,3 +8,10 @@ reading_backup(m, u) <= {
   reading_desk(m, u),
   home.programs.reading.backup.enable(m, u) = true
 }
+
+reading_in_memex(m, u) <= {
+  memex(m, u), reading_desk(m, u),
+  home.unsafe(m, u) ```nix
+    import ./reading_in_memex.home.nix
+  ```
+}

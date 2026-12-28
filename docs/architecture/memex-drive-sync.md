@@ -31,6 +31,7 @@ bisync は、フィルタを通したファイル一覧を前回と比べて削�
 `mimeencoding=binary` だけを条件にすると、Typst が出す PDF（libmagic の判定は `unknown-8bit`）が Git に入る。空のファイルは libmagic が `binary` と判定するので、`largerthan=0` で除く（2026-11-06 の移行で見つけた）。
 `.obsidian/**` だけは `annex.largefiles=nothing` で Git に入れる。プラグインの wasm などが clone だけで揃わないと、中身が届くまで Obsidian のプラグインが動かない。
 その PC だけに置くものは、今までどおり `.gitignore` に書く。`.gitignore` は「管理しない」、`.gitattributes` は「管理するものの行き先」で、役割が重ならない（1）。
+例外は `reading_in_memex` が置く `Reading` と `.Reading-share` で、Reading が独自に2台の間で同期する。選んだ PC だけの事情なので、共有される `.gitignore` ではなく Git のローカル除外（`.git/info/exclude`）に入れる。詳しくは [Reading の共有範囲とバックアップ](./quaderno.md) を参照。
 
 普通の `git add` で git-annex に入るよう、作業ツリーには普通のファイルとして置く（`annex.addunlocked`）。Obsidian と obsidian-git は何も変えずに使える。
 `annex.thin`（作業ツリーと `.git/annex/objects` を hardlink で共有する設定）は使わない。Drive へ送る前にファイルを上書きすると、古い版の唯一の中身も書き換わり、退避できなくなる。バイナリは各 PC に2部置かれる。
