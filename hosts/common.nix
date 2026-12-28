@@ -16,7 +16,7 @@
     "flakes"
   ];
 
-  nixpkgs.overlays = import ../overlays/all.nix { inherit inputs; };
+  nixpkgs.overlays = import ../overlays { inherit inputs; };
 
   system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
 

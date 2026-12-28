@@ -9,7 +9,7 @@
 let
   inherit (inputs) nixpkgs home-manager;
   inherit (nixpkgs) lib;
-  overlays = import ../overlays/all.nix { inherit inputs; };
+  overlays = import ../overlays { inherit inputs; };
 
   # Assets imported by the repository's modules outside props/, the ones the real hosts compile with too.
   assets = [

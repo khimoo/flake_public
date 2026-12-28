@@ -1,0 +1,39 @@
+# 一時的な overlay 集。不要になったものから削除すること。
+[
+  # TODO: nixpkgs の anki が uv の CA 証明書の設定に対応したら削除する。
+  # 背景: nixpkgs の uv は UV_SYSTEM_CERTS=1 を既定にするラッパーで包まれ、OS の証明書ストアだけを読む。
+  #       uv は UV_OFFLINE=1 でも起動時に HTTP クライアントを作り、証明書の無い build sandbox では
+  #       "No CA certificates were loaded from the system" で終了する。ラッパーは --set-default なので
+  #       ここで渡した値が優先され、uv は組み込みの証明書を使う。
+  # 参照: https://github.com/NixOS/nixpkgs/pull/576558
+  (final: prev: {
+    anki = prev.anki.overrideAttrs (old: {
+      env = (old.env or { }) // {
+        UV_SYSTEM_CERTS = "0";
+      };
+    });
+  })
+
+  # TODO: kitty が Wayland で surrounding text（カーソルの前後の文字）を IME に送るようになったら削除する。
+  # 背景: kitty は macOS だけでカーソルの行を IME に渡し（screen_ime_text_around_cursor）、Wayland の
+  #       text-input-v3 では set_surrounding_text を送らない。Meltype は「キャレットの前」を読めないと
+  #       端末を英数のコードの行として扱い、Claude Code の「> 」などの入力行を見分けられない。
+  #       パッチは同じ関数で取ったカーソルの行を、入ったとき・キーと IME の更新・描き直しのたびに送る（変わったときだけ）。
+  # 参照: https://github.com/kovidgoyal/kitty/issues/10492（macOS 版）
+  (final: prev: {
+    kitty = prev.kitty.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./kitty-ime-surrounding-text.patch ];
+    });
+  })
+
+  # TODO: tinymist が FUSE / ネットワークファイルシステム上のファイルを PollWatcher で監視するようになったら削除する。
+  # 背景: sshfs（FUSE）や 9p / NFS 上では外部ホスト側の書き換えで Linux の inotify が発火しないため、
+  #       RecommendedWatcher のままだとエディタで開いていない #include 先の .typ や図の変更がプレビューに反映されない。
+  #       /proc/self/mountinfo で FUSE 等のマウント上のパスだけ PollWatcher（1 秒周期）に振り分ける。
+  # 参照: https://github.com/Myriad-Dreamin/tinymist/issues/2546
+  (final: prev: {
+    tinymist = prev.tinymist.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./tinymist-poll-watcher.patch ];
+    });
+  })
+]

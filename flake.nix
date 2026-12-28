@@ -96,7 +96,7 @@
   outputs =
     inputs@{ nixpkgs, ... }:
     let
-      overlays = import ./overlays/all.nix { inherit inputs; };
+      overlays = import ./overlays { inherit inputs; };
       # 全ホストが同じ源からコンパイルする: props/ の規則、hosts/ の選択と機械の事実、
       # props/ の外にあるリポジトリのアセット（projects/、暗号化済みファイル、CI スクリプト）。
       sources = [

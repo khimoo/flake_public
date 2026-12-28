@@ -26,7 +26,7 @@ kitty の遠隔操作は、kitty-scrollback.nvim が画面の読み取りとシ�
 
 kitty 0.49.1 は Wayland の text-input-v3 で「端末です」（`CONTENT_PURPOSE_TERMINAL`）しか伝えず、カーソルの前後の文字（surrounding text）を送らない。
 Meltype（[japanese_input.home.nix](../../props/desktop/input/japanese_input.home.nix)）は、キャレットの前が読めない端末を英数のコードの行として扱うので、Claude Code・Codex の「> 」の入力行も日本語にならない。
-そこで [overlays/default.nix](../../overlays/default.nix) で kitty にパッチを当て、macOS 版が使っている `screen_ime_text_around_cursor` の結果を `set_surrounding_text` で送る。
+そこで [overlays/temporary-patches.nix](../../overlays/temporary-patches.nix) で kitty にパッチを当て、macOS 版が使っている `screen_ime_text_around_cursor` の結果を `set_surrounding_text` で送る。
 送るのは、ウィンドウに入ったとき・キーや IME の更新のとき・描き直したとき（TUI が「> 」を描いた後にも届くように）で、前回と同じなら送らない。
 kitty は `delete_surrounding_text` を処理しないので、Meltype のアドオン側で端末では確定し直さない（`props/desktop/input/meltype/terminal-no-delete.patch`）。
 上流の kitty が Wayland でも送るようになったら、overlay を外す。
