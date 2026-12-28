@@ -9,6 +9,17 @@ let
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
   hermes_home = "${config.home.homeDirectory}/.hermes";
+
+  # タスクを差し出す順。上の項目で差が付かないときだけ、下の項目で比べる。
+  order = [
+    "deadline" # 期限が近い順。期限の無いものは後
+    "scheduled" # 予定日（⏳）が来たもの
+    "paperwork" # 事務（LifeState/Admin/、#生活、メール、郵便物の写真）
+    "oldest" # 先に入った順
+  ];
+  # 期限までこの日数以内なら、PC の要るタスクもスマホへ送り、返事があるまで朝夕に送り直す。
+  remind_days = 3;
+
   hermes_task = pkgs.writeShellApplication {
     name = "hermes-task";
     runtimeInputs = [
@@ -22,7 +33,13 @@ let
       PYTHONPATH = "${pkgs.linkFarm "hermes-memex-format" { "hermes_memex_format.py" = ./hermes_memex_format.py; }}";
       TRIAGE_STATE_DIR = "${config.xdg.stateHome}/hermes-task-triage";
       WORKSTATION_HOST = ssh.tailnet workspace;
+      TASK_ORDER = toString order;
+      TASK_REMIND_DAYS = toString remind_days;
     };
+    # order の名前の誤りを、サーバの上ではなく build で止める。
+    derivationArgs.postCheck = ''
+      "$target" --help > /dev/null
+    '';
     text = ''
       exec python3 "${./hermes-task.py}" "$@"
     '';

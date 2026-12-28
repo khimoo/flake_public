@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -99,8 +99,7 @@ FALLBACK_PREP = {
 }
 NOTHING_LEFT = {
     "mobile": "スマホで今やるタスクはゼロです。",
-    "pc": "PC で今やるタスクはゼロです。",
-    "any": "今やるタスクはゼロです。",
+    "pc": "今やるタスクはゼロです。",
 }
 
 
@@ -297,7 +296,7 @@ def ingest_mail(queue: Queue, items: list[dict[str, Any]], active_keys: list[str
         elif task["raw_line"] == item["raw_line"]:
             if any(task[name] != value for name, value in text.items()):
                 queue.update(task["id"], **text)
-        elif task["status"] not in SHOWN_UNANSWERED:
+        elif task["status"] not in SHOWN_UNANSWERED and not (task["status"] == "ready" and task["delivered_at"]):
             queue.update(task["id"], status="inbox", prep=None, wait_reason=None, delivered_at=None, **message)
     if active_keys is not None:
         for task in known.values():
@@ -402,31 +401,57 @@ def flush_if_needed(queue: Queue, args: argparse.Namespace) -> None:
         sync_workstation()
 
 
+def in_days(days: int) -> str:
+    return (date.today() + timedelta(days=days)).isoformat()
+
+
+def deadline(task: sqlite3.Row) -> str | None:
+    if task["due"] is None and task["urgency"] == "immediate":
+        return in_days(REMIND_DAYS)
+    return task["due"]
+
+
+def is_near(task: sqlite3.Row) -> bool:
+    limit = deadline(task)
+    return limit is not None and limit <= in_days(REMIND_DAYS)
+
+
+def is_paperwork(task: sqlite3.Row) -> bool:
+    return (
+        task["has_life_tag"] == 1
+        or task["origin"] == "mail"
+        or task["source_type"] == "paper_mail"
+        or (task["origin"] == "memex" and PurePosixPath(task["ref_path"]).is_relative_to("LifeState/Admin"))
+    )
+
+
+SORT_KEYS: dict[str, Callable[[sqlite3.Row], Any]] = {
+    "deadline": lambda task: deadline(task) or date.max.isoformat(),
+    "scheduled": lambda task: task["scheduled"] is None or task["scheduled"] > in_days(0),
+    "paperwork": lambda task: not is_paperwork(task),
+    "oldest": lambda task: task["id"],
+}
+ORDER = [SORT_KEYS[name] for name in os.environ["TASK_ORDER"].split()]
+REMIND_DAYS = int(os.environ["TASK_REMIND_DAYS"])
+
+
 def rank(task: sqlite3.Row) -> tuple[Any, ...]:
-    today = date.today()
-
-    def by(column: str, days: int) -> bool:
-        return task[column] is not None and task[column] <= (today + timedelta(days=days)).isoformat()
-
-    preferences = (
-        by("due", 3) or task["urgency"] == "immediate",
-        by("scheduled", 0) or by("due", 14),
-        task["has_life_tag"] == 1 or task["origin"] in ("pinboard", "mail"),
-        task["urgency"] == "soon",
-    )
-    return (*(not preferred for preferred in preferences), task["created_at"], task["id"])
+    return tuple(key(task) for key in ORDER)
 
 
-def ranked(queue: Queue, statuses: tuple[str, ...], context: str = "any") -> list[sqlite3.Row]:
+def ranked(
+    queue: Queue, statuses: tuple[str, ...], context: str = "pc", *, near_anywhere: bool = False
+) -> list[sqlite3.Row]:
     marks = ", ".join("?" for _ in statuses)
-    return sorted(
-        queue.rows(
-            f"SELECT * FROM tasks WHERE status IN ({marks}) AND (? = 'any' OR context = ?)"
-            " AND (start_date IS NULL OR start_date <= ?)",
-            *statuses, context, context, date.today().isoformat(),
-        ),
-        key=rank,
+    started = queue.rows(
+        f"SELECT * FROM tasks WHERE status IN ({marks}) AND (start_date IS NULL OR start_date <= ?) ORDER BY id",
+        *statuses, in_days(0),
     )
+    fitting = [
+        task for task in started
+        if context == "pc" or task["context"] == "mobile" or (near_anywhere and is_near(task))
+    ]
+    return sorted(fitting, key=rank)
 
 
 def related_notes(queue: Queue, task: sqlite3.Row) -> str:
@@ -513,10 +538,10 @@ def message(task: sqlite3.Row) -> str:
     return "\n".join([*lines, REPLY_CUE])
 
 
-def best_prepared(queue: Queue, context: str, *, llm: bool) -> sqlite3.Row | None:
+def best_prepared(queue: Queue, context: str, *, llm: bool, near_anywhere: bool) -> sqlite3.Row | None:
     chats = PREP_LIMIT if llm else 0
-    while candidates := ranked(queue, ("inbox", "ready"), context):
-        if candidates[0]["status"] == "ready":
+    while candidates := ranked(queue, ("inbox", "ready", "offered"), context, near_anywhere=near_anywhere):
+        if candidates[0]["status"] != "inbox":
             return candidates[0]
         prepare(queue, candidates[0], llm=chats > 0)
         chats -= 1
@@ -529,7 +554,7 @@ def offer(queue: Queue, task: sqlite3.Row, replaced: sqlite3.Row | None, *, deli
         if (current and current["id"]) != (replaced and replaced["id"]) or queue.task(task["id"])["status"] != "ready":
             return False
         if current:
-            queue.update(current["id"], status="ready", delivered_at=None)
+            queue.update(current["id"], status="ready")
         queue.update(task["id"], status="offered", delivered_at=now() if delivered else None)
     return True
 
@@ -550,20 +575,16 @@ def push(queue: Queue, task: sqlite3.Row) -> int:
 def next_task(queue: Queue, args: argparse.Namespace) -> int:
     queue.wake()
     current = queue.offered()
-    if args.push and current and current["delivered_at"] and not args.force_remind:
-        return 0
-    if current and (args.push or not args.offer or args.context in ("any", current["context"])):
-        task = current
-    else:
-        task = best_prepared(queue, args.context, llm=not args.no_llm)
-        if task and args.offer:
-            if not offer(queue, task, current, delivered=not args.push):
-                return next_task(queue, args)
-            task = queue.offered()
-    if args.push and not args.dry_run:
-        return push(queue, task) if task else 0
-    if task is None and args.push:
-        return 0
+    task = best_prepared(queue, args.context, llm=not args.no_llm, near_anywhere=args.push)
+    if task and args.offer and task["status"] != "offered":
+        if not offer(queue, task, current, delivered=not args.push):
+            return next_task(queue, args)
+        task = queue.offered()
+    if args.push:
+        if task is None or (task["delivered_at"] and not is_near(task) and not args.force_remind):
+            return 0
+        if not args.dry_run:
+            return push(queue, task)
     text = message(task) if task else NOTHING_LEFT[args.context]
     print(json.dumps({"task": task and dict(task), "message": text}, ensure_ascii=False) if args.json else text)
     return 0
@@ -730,7 +751,7 @@ def parse_args() -> argparse.Namespace:
         return sub
 
     def context_flag(sub: argparse.ArgumentParser, default: str | None, help_: str) -> None:
-        sub.add_argument("--context", choices=("mobile", "pc", "any"), default=default, help=help_)
+        sub.add_argument("--context", choices=("mobile", "pc"), default=default, help=help_)
 
     def no_llm_flag(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("--no-llm", action="store_true", help="Prepare tasks without asking a model.")
@@ -760,11 +781,11 @@ def parse_args() -> argparse.Namespace:
     sub.add_argument("--limit", type=int, default=PREP_LIMIT)
     no_llm_flag(sub)
 
-    sub = command("next", next_task, "Show the offered task, or the best one.")
-    context_flag(sub, "mobile", "Default: mobile.")
-    sub.add_argument("--offer", action="store_true", help="Mark the task as offered until it is answered.")
-    sub.add_argument("--push", action="store_true", help="Send it to the phone, unless a task still waits for an answer.")
-    sub.add_argument("--force-remind", action="store_true", help="With --push, send the offered task again.")
+    sub = command("next", next_task, "Show the first task of the order.")
+    context_flag(sub, "mobile", "mobile: what a phone can finish. pc: every task. Default: mobile.")
+    sub.add_argument("--offer", action="store_true", help="Mark the task as offered until it is answered or another one ranks higher.")
+    sub.add_argument("--push", action="store_true", help="Send it to the phone, once, or every time when its deadline is near.")
+    sub.add_argument("--force-remind", action="store_true", help="With --push, send it even when it was sent before.")
     sub.add_argument("--dry-run", action="store_true", help="Print the message, and change and send nothing.")
     sub.add_argument("--json", action="store_true")
     no_llm_flag(sub)

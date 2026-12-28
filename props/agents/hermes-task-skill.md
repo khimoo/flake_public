@@ -23,8 +23,11 @@ Take the number from the `[#12]` that the user answers, and always pass it. A re
 | あとで, 明日 | `hermes-task snooze 12 --next`, with `--hours 3` or `--until 2026-12-30T09:00` when they name a time |
 | PCで | `hermes-task snooze 12 --to-pc --next` |
 | タスクじゃない | `hermes-task dismiss 12 --next` |
-| 次は？ | `hermes-task next --context mobile --offer` |
+| 次は？, 今日のタスク | `hermes-task next --context mobile --offer` on the phone, `--context pc` at the PC |
 | PC の前にいる | `hermes-task next --context pc --offer` |
+
+`--context pc` offers every task, and `--context mobile` only what a phone can finish. While the user is at the PC, add `--context pc` to the answers with `--next` too.
+The queue decides the order. Offer what it prints, even when another task looks easier. A task that ranks higher replaces the offered one, and the answer to the older number still counts.
 
 Send the task that `--next` prints as your whole reply: one task, unchanged. When it prints ゼロです, say that and stop.
 

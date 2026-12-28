@@ -182,6 +182,8 @@ class TaskTest(unittest.TestCase):
             "THUNDERBIRD_DIR": str(self.root / "thunderbird"),
             "REMOTE_HOST": "server",
             "WORKSTATION_HOST": "workstation",
+            "TASK_ORDER": "deadline scheduled paperwork oldest",
+            "TASK_REMIND_DAYS": "3",
         }
 
     def run_tool(self, *command, stdin="", status=0):
@@ -211,7 +213,7 @@ class TaskTest(unittest.TestCase):
 class QueueTest(TaskTest):
     def test_one_task_is_out_at_a_time_until_the_phone_has_none_left(self):
         self.ingest(
-            memex=[memex("書く", context="pc"), memex("家賃", due=in_days(1)), memex("返信")],
+            memex=[memex("書く", context="pc"), memex("家賃", due=in_days(9)), memex("返信")],
             pinboard=[pinboard("bill.png")],
         )
         (message,) = self.tick()
@@ -231,6 +233,42 @@ class QueueTest(TaskTest):
             [(w["kind"], w["payload"].get("raw_line") or w["payload"]["path"]) for w in queued],
             [("memex_status", "家賃"), ("pinboard_remove", "/board/bill.png"), ("memex_status", "返信")],
         )
+
+    def test_the_nearest_deadline_comes_first_wherever_the_user_is(self):
+        self.ingest(
+            memex=[
+                memex("読書", context="pc"),
+                memex("水泳"),
+                memex("様式", due=in_days(15)),
+                memex("勤務表", due=in_days(9)),
+                memex("来月", due=in_days(5), start_date=in_days(1)),
+            ],
+            mail=[mail("面談の件")],
+            mail_active_keys=["mail:1"],
+        )
+        for title in ("勤務表", "様式", "面談の件", "読書", "水泳"):
+            self.assertIn(title, self.task("next", "--context", "pc", "--offer"))
+            self.task("done", "--no-flush")
+
+    def test_an_unanswered_task_does_not_hold_back_a_deadline(self):
+        self.ingest(memex=[memex("読書", context="pc")])
+        self.assertIn("読書", self.task("next", "--context", "pc", "--offer"))
+        number = str(self.listed("offered")["読書"]["id"])
+        self.ingest(memex=[memex("読書", context="pc"), memex("勤務表", due=in_days(9))])
+        self.assertIn("勤務表", self.tick()[0])
+        self.assertEqual(self.tick(), [])
+        self.assertIn("勤務表", self.task("done", number, "--next", "--no-flush"))
+        self.assertEqual(list(self.listed("done")), ["読書"])
+
+    def test_a_near_deadline_is_sent_until_it_is_answered_even_when_it_needs_the_pc(self):
+        self.ingest(memex=[memex("発表", context="pc", due=in_days(3)), memex("水泳")])
+        for _ in range(2):
+            self.assertIn("発表", self.tick()[0])
+        self.assertIn("水泳", self.task("snooze", "--to-pc", "--next", "--context", "mobile"))
+        self.assertIn("発表", self.tick()[0])
+        self.task("done", "--no-flush")
+        self.assertIn("水泳", self.tick()[0])
+        self.assertEqual(self.tick(), [])
 
     def test_a_task_whose_notification_failed_is_sent_by_the_next_run(self):
         self.ingest(memex=[memex("返信")])
@@ -335,6 +373,18 @@ class QueueTest(TaskTest):
         self.ingest(**newer)
         self.assertEqual(list(self.listed("offered")), ["日程の件"])
         self.task("done", "--no-flush")
+        self.ingest(**newer)
+        self.assertEqual(list(self.listed("inbox")), ["Re: 日程の件"])
+
+    def test_a_newer_mail_waits_also_when_another_task_replaced_the_one_they_saw(self):
+        self.ingest(mail=[mail("日程の件")], mail_active_keys=["mail:1"])
+        self.tick()
+        number = str(self.listed("offered")["日程の件"]["id"])
+        self.ingest(memex=[memex("勤務表", due=in_days(9))])
+        self.assertIn("勤務表", self.tick()[0])
+        newer = {"mail": [mail("Re: 日程の件", "2@example.org")], "mail_active_keys": ["mail:1"]}
+        self.ingest(**newer)
+        self.task("done", number, "--no-flush")
         self.ingest(**newer)
         self.assertEqual(list(self.listed("inbox")), ["Re: 日程の件"])
 

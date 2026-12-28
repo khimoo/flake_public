@@ -84,14 +84,21 @@ journalctl -u hermes-watch -u hermes-watch-investigate
 
 ### タスクを 1 件ずつ受け取る
 
-サーバで `hermes_task_briefing`、手元の PC で `hermes_task_collect` を選ぶと、Hermes が Memex、Media Pinboard、Thunderbird のメールのタスクを預かり、毎日 8:30 と 18:30 に、次の一手まで下ごしらえした 1 件だけをスマホへ通知する。返事をするまで、次の通知は来ない。通知の会話で答えると、続けて次の 1 件が出る。
+サーバで `hermes_task_briefing`、手元の PC で `hermes_task_collect` を選ぶと、Hermes が Memex、Media Pinboard、Thunderbird のメールのタスクを預かり、毎日 8:30 と 18:30 に、次の一手まで下ごしらえした 1 件だけをスマホへ通知する。通知の会話で答えると、続けて次の 1 件が出る。
+
+出す順と、送り直しを始める日数は、[hermes_task_briefing.home.nix](../../../props/agents/hermes_task_briefing.home.nix) の `order` と `remind_days` で決める。変えた値は、サーバに適用すると効く。
+
+- `🛫` の日が来るまでは出さない。
+- 期限の無いメールやカードも、判定が「至急」なら `remind_days` 日後が期限のものとして並べる。
+- 返事をしていないタスクは、もう一度は通知しない。順が上のタスクが入ると、そちらを通知する。前の番号への返事も効く。
+- 期限まで `remind_days` 日以内のタスクは、返事をするまで朝夕に通知する。PC が要るものも通知する。
 
 | 返事 | 起きること |
 |---|---|
 | やった | Memex の行を `- [x] … ✅ 日付` にする。ボードのカードは外す |
 | 待ち:理由 | Memex の行を `- [w] … (理由)` にする。行を `- [ ]` に戻すと、また順番に入る |
 | あとで | 4 時間後（言った日時があればその時）に戻る |
-| PCで | スマホには出さない。「PC の前にいる」と言うと出る |
+| PCで | スマホの会話には出さない。PC の前では、スマホで済むものと合わせて、同じ順で出る |
 | タスクじゃない | Memex の行を `- [-]` にする。ボードのカードは外す |
 
 Memex で直接チェックした行と、手で外したカードも、済んだものとして扱う。やることを会話で話すと、単発の用事は Hermes だけが覚え、手順のあるものは `LifeState/Action/` か `LifeState/Admin/` のノートになる。
@@ -107,7 +114,7 @@ PC とは 1 時間ごとと、答えた直後に揃える。PC が眠ってい�
 
 ```bash
 hermes-task list                                # サーバで実行する。残りのタスクと、書き戻せなかった変更
-hermes-task next --offer --push --force-remind  # サーバで実行する。返事を待っている 1 件をもう一度送る
+hermes-task next --offer --push --force-remind  # サーバで実行する。いま一番上の 1 件を、送った後でももう一度送る
 systemctl --user start hermes-task-collect      # PC で実行する。すぐに揃える
 journalctl --user -u hermes-task-collect        # PC で実行する。揃えられなかった理由
 ```
