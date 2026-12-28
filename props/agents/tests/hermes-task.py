@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
@@ -20,7 +21,12 @@ if name == "ssh":
         args = args[2:]
     os.execvp("sh", ["sh", "-c", " ".join(args[1:])])
 if name == "gemini-decide":
-    print(json.dumps({{"answers": {{"is_task": {{"noul": 0.9}}}}}}))
+    text = sys.stdin.read()
+    if (fake / "no-verdict").exists():
+        sys.exit(1)
+    with (fake / "classified").open("a") as f:
+        f.write(json.dumps(text) + "\\n")
+    print(json.dumps({{"answers": {{"is_task": {{"noul": 0.1 if "広告" in text else 0.9}}}}}}))
 if name == "hermes" and args[0] == "send":
     if (fake / "offline").exists():
         sys.exit(1)
@@ -39,6 +45,22 @@ if name == "qml-media-pinboard":
 """
 SCRIPTS = {"hermes-task": "TASK_UNDER_TEST", "hermes-task-collect": "COLLECT_UNDER_TEST"}
 THESIS = "LifeState/Action/卒論.md"
+GLODA = """
+CREATE TABLE folderLocations (id INTEGER PRIMARY KEY, folderURI TEXT NOT NULL, dirtyStatus INTEGER NOT NULL,
+  name TEXT NOT NULL, indexingPriority INTEGER NOT NULL);
+CREATE TABLE conversations (id INTEGER PRIMARY KEY, subject TEXT NOT NULL, oldestMessageDate INTEGER,
+  newestMessageDate INTEGER);
+CREATE TABLE messages (id INTEGER PRIMARY KEY, folderID INTEGER, messageKey INTEGER, conversationID INTEGER NOT NULL,
+  date INTEGER, headerMessageID TEXT, deleted INTEGER NOT NULL default 0, jsonAttributes TEXT,
+  notability INTEGER NOT NULL default 0);
+CREATE TABLE messageAttributes (conversationID INTEGER, messageID INTEGER, attributeID INTEGER, value NUMERIC);
+CREATE TABLE messagesText_content (docid INTEGER PRIMARY KEY, c0body, c1subject, c2attachmentNames, c3author, c4recipients);
+"""
+FOLDERS = {
+    "INBOX": 50, "Sent": 60, "Trash": -1,
+    **dict.fromkeys(("要対応", "学校", "スカウト", "プロモ", "Archive", "下書き"), 20),
+}
+FROM_ME, MAILING_LIST = 54, 56
 TASKS_BEFORE_MAIL = """
 CREATE TABLE tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -157,6 +179,7 @@ class TaskTest(unittest.TestCase):
             "STATE_DIR": str(self.root / "collector"),
             "MEMEX_DIR": str(self.vault),
             "BOARD_JSON": str(self.board),
+            "THUNDERBIRD_DIR": str(self.root / "thunderbird"),
             "REMOTE_HOST": "server",
             "WORKSTATION_HOST": "workstation",
         }
@@ -433,6 +456,117 @@ class SyncTest(TaskTest):
         self.assertFalse((self.root / "外.md").exists())
         for path in outside:
             self.task("project", "--file", path, "--title", "x", "--step", "y", status=2)
+
+
+class MailTest(TaskTest):
+    def setUp(self):
+        super().setUp()
+        self.gloda = self.profile("used.default")
+
+    def profile(self, name):
+        path = self.root / "thunderbird" / name / "global-messages-db.sqlite"
+        path.parent.mkdir(parents=True)
+        db = sqlite3.connect(path, isolation_level=None)
+        self.addCleanup(db.close)
+        db.executescript(GLODA)
+        db.executemany(
+            "INSERT INTO folderLocations (folderURI, dirtyStatus, name, indexingPriority) VALUES ('', 0, ?, ?)",
+            FOLDERS.items(),
+        )
+        return db
+
+    def message(self, subject, folder="INBOX", *, thread=None, days_ago=1.0, author="先生 <sensei@example.org>",
+                body="本文", attribute=None):
+        thread = thread or self.gloda.execute("INSERT INTO conversations (subject) VALUES (?)", (subject,)).lastrowid
+        number = self.gloda.execute(
+            "INSERT INTO messages (folderID, conversationID, date, jsonAttributes) VALUES (NULL, ?, ?, '{}')",
+            (thread, int((time.time() - days_ago * 86400) * 1_000_000)),
+        ).lastrowid
+        self.gloda.execute("UPDATE messages SET headerMessageID = ? WHERE id = ?", (f"{number}@example.org", number))
+        self.gloda.execute(
+            "INSERT INTO messagesText_content VALUES (?, ?, ?, '', ?, '')", (number, body, subject, author)
+        )
+        if attribute:
+            self.gloda.execute("INSERT INTO messageAttributes VALUES (?, ?, ?, 1)", (thread, number, attribute))
+        self.move(number, folder)
+        return thread, number
+
+    def move(self, number, folder):
+        self.gloda.execute(
+            "UPDATE messages SET folderID = (SELECT id FROM folderLocations WHERE name = ?) WHERE id = ?", (folder, number)
+        )
+
+    def collect(self):
+        self.run_tool("hermes-task-collect")
+        return {title.removeprefix("先生: "): task for title, task in self.listed().items()}
+
+    def test_only_mail_that_may_need_something_becomes_a_task(self):
+        self.message("日程の件", body="金曜までに\n\n\u200b\n返信をください")
+        self.message("履修の案内", "要対応", attribute=MAILING_LIST)
+        self.message("新製品の広告")
+        self.message("前からある件", days_ago=8)
+        self.message("PR", author="someone <notifications@github.com>")
+        for folder in ("スカウト", "プロモ", "Archive", "Trash"):
+            self.message(folder, folder)
+        self.profile("installed.default-release")
+
+        for _ in range(2):
+            tasks = self.collect()
+            self.assertEqual(set(tasks), {"日程の件", "履修の案内"})
+        self.assertIn("金曜までに\n返信をください", tasks["日程の件"]["detail"])
+        classified = [json.loads(line) for line in (self.fake / "classified").read_text().splitlines()]
+        self.assertEqual(len(classified), 3)
+
+    def test_a_mail_task_closes_when_its_thread_is_answered_or_archived(self):
+        sent, _ = self.message("送信済み")
+        flagged, _ = self.message("返信の印")
+        _, archived = self.message("片づけた")
+        drafted, _ = self.message("下書きだけ")
+        _, aged = self.message("古くなった")
+        self.assertEqual(len(self.collect()), 5)
+
+        self.message("Re: 送信済み", "Sent", thread=sent, days_ago=0)
+        self.gloda.execute("""UPDATE messages SET jsonAttributes = '{"60": true}' WHERE conversationID = ?""", (flagged,))
+        self.move(archived, "Archive")
+        self.message("Re: 下書きだけ", "下書き", thread=drafted, days_ago=0, attribute=FROM_ME)
+        self.gloda.execute("UPDATE messages SET date = date - 30 * 86400000000 WHERE id = ?", (aged,))
+        self.assertEqual(set(self.collect()), {"下書きだけ", "古くなった"})
+
+        self.message("Re: 下書きだけ", "Archive", thread=drafted, days_ago=0, attribute=FROM_ME)
+        self.assertEqual(set(self.collect()), {"古くなった"})
+
+    def test_an_answered_mail_returns_only_with_a_newer_message(self):
+        done, _ = self.message("日程の件")
+        dismissed, _ = self.message("お知らせ")
+        tasks = self.collect()
+        self.task("done", str(tasks["日程の件"]["id"]))
+        self.task("dismiss", str(tasks["お知らせ"]["id"]))
+        self.assertEqual(self.collect(), {})
+
+        _, newer = self.message("Re: 日程の件", thread=done, days_ago=0.5)
+        reopened = self.collect()
+        self.assertEqual(list(reopened), ["Re: 日程の件"])
+        self.assertEqual(reopened["Re: 日程の件"]["id"], tasks["日程の件"]["id"])
+
+        self.task("done", str(tasks["日程の件"]["id"]))
+        self.move(newer, "Archive")
+        self.assertEqual(self.collect(), {})
+
+    def test_a_mail_that_could_not_be_classified_is_tried_again(self):
+        self.message("日程の件")
+        (self.fake / "no-verdict").touch()
+        self.assertEqual(self.collect(), {})
+        (self.fake / "no-verdict").unlink()
+        self.assertEqual(set(self.collect()), {"日程の件"})
+
+    def test_an_index_that_cannot_be_read_closes_nothing_and_does_not_stop_the_sync(self):
+        self.message("日程の件")
+        self.collect()
+        (self.vault / THESIS).write_text("- [ ] 図を描く\n")
+        self.gloda.execute("ALTER TABLE messages RENAME COLUMN date TO sentAt")
+        self.assertEqual(set(self.collect()), {"日程の件", "図を描く"})
+        self.gloda.execute("DELETE FROM messages")
+        self.assertEqual(set(self.collect()), {"日程の件", "図を描く"})
 
 
 if __name__ == "__main__":
