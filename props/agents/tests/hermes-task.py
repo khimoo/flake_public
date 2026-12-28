@@ -27,6 +27,10 @@ if name == "hermes" and args[0] == "send":
     with (fake / "sent").open("a") as f:
         f.write(json.dumps(sys.stdin.read()) + "\\n")
 if name == "hermes" and args[0] == "chat":
+    if args[args.index("-t") + 1] != "no_mcp":
+        sys.exit("unknown or invalid toolset name")
+    with (fake / "chats").open("a") as f:
+        f.write(json.dumps({{"args": args, "prompt": sys.stdin.read()}}) + "\\n")
     print((fake / "answer").read_text())
 if name == "qml-media-pinboard":
     board = Path(os.environ["BOARD_JSON"])
@@ -221,6 +225,14 @@ class QueueTest(TaskTest):
         self.ingest(memex=[memex("返信"), memex("電話")])
         (self.fake / "answer").write_text("{broken")
         self.assertEqual(len(self.tick()), 1)
+
+    def test_the_model_reads_a_mail_without_tools(self):
+        self.ingest(mail=[mail("請求書", detail="Subject: 請求書\n\n5,000 円を 12 月 30 日までに")], mail_active_keys=["mail:1"])
+        (self.fake / "answer").write_text('{"context": "mobile", "urgency": "soon", "prep": "5,000 円を振り込む"}')
+        self.assertIn("5,000 円を振り込む", self.tick()[0])
+        (chat,) = [json.loads(line) for line in (self.fake / "chats").read_text().splitlines()]
+        self.assertIn("5,000 円を 12 月 30 日までに", chat["prompt"])
+        self.assertNotIn("5,000 円", " ".join(chat["args"]))
 
     def test_a_repeated_answer_leaves_the_following_task_alone(self):
         self.ingest(memex=[memex("返信"), memex("電話")])
