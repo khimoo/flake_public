@@ -86,16 +86,13 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def classify_card(path: Path, gemini_decide: str) -> dict[str, Any]:
-    cmd = [
-        gemini_decide,
-        "batch",
-        "--file",
-        str(path),
-        "--questions",
-        json.dumps(QUESTIONS, ensure_ascii=False),
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+def classify_input(
+    gemini_decide: str, *, questions: dict[str, Any], file_path: Path | None = None, text: str | None = None
+) -> dict[str, Any]:
+    cmd = [gemini_decide, "batch", "--questions", json.dumps(questions, ensure_ascii=False)]
+    if file_path is not None:
+        cmd += ["--file", str(file_path)]
+    proc = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=90)
     if proc.returncode != 0:
         return {
             "is_task": "unsure",
@@ -144,7 +141,7 @@ def collect_pinboard(board_json: Path, state_dir: Path, gemini_decide: str) -> l
         digest = sha256_file(path)
         entry = seen.get(digest)
         if entry is None:
-            result = classify_card(path, gemini_decide)
+            result = classify_input(gemini_decide, questions=QUESTIONS, file_path=path)
             entry = {
                 "id": digest,
                 "first_seen": datetime.now(timezone.utc).isoformat(),
