@@ -2,7 +2,5 @@
 { ... }:
 {
   xdg.mimeApps.defaultApplications."x-scheme-handler/obsidian" = "obsidian.desktop";
-  local.memex = {
-    obsidian = true;
-  };
+  services.memex.obsidian.enable = true;
 }

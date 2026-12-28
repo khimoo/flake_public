@@ -4,7 +4,8 @@ let
 in
 {
   systemd.user.services.memex-sync.Unit.OnFailure = failure_notify.on_failure;
-  local.memex = {
-    sync = true;
+  services.memex.sync = {
+    enable = true;
+    autoSync = true;
   };
 }

@@ -53,10 +53,7 @@
       url = "github:creedants/pstack-t3";
       flake = false;
     };
-    # memex(Obsidian vault)同期の mechanism(vault のバイナリを git-annex で Drive に置く同期 + secret 暗号文の
-    # 実行時復号)。flake_public は props/notes/memex.home.nix で clone 位置だけ注入する。
-    # mechanism は public repo に切り出したので github:(https 取得)で引く。ノート本文は別の
-    # private repo。git+ssh をやめたことで、この flake の eval に SSH 鍵が要らなくなる。
+    # Vault の本文は別の非公開リポジトリに置き、評価時には取得しない。
     memex-nix = {
       url = "github:khimoo/memex-nix";
       inputs.nixpkgs.follows = "nixpkgs";
