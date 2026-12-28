@@ -1,9 +1,14 @@
-agent_config(m, u) <= { agent_links(m, u), agent_sync(m, u) }
+agent_checkout(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./agent_checkout.home.nix
+  ```,
+  private_repos(m, u), github_ssh(m)
+}
+agent_config(m, u) <= { agent_checkout(m, u), agent_links(m, u), agent_sync(m, u) }
 agent_links(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./agent_links.home.nix
-  ```,
-  private_repos(m, u), github_ssh(m)
+  ```
 }
 agent_offload_notes(m, u) <= {
   serve_workspace(service_host(workspace), service_user(workspace)),
@@ -18,6 +23,17 @@ agent_sync(m, u) <= {
     import ./agent_sync.home.nix
   ```,
   agent_links(m, u)
+}
+follow_agent_config(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./follow_agent_config.home.nix
+  ```,
+  nixos.unsafe(m) ```nix
+    import ./follow_agent_config.nixos.nix
+  ```,
+  agent_links(m, u),
+  agent_sync(m, u),
+  failure_notify(m, u)
 }
 codex_policy(m) <= {
   nixos.unsafe(m) ```nix

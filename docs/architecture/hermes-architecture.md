@@ -245,7 +245,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * `config.yaml` の注意: `web.backend: openai-native` は OCI では managed scope が上書きする。`dashboard.basic_auth` に平文の `password` が入っているので、そのまま移さず、OCI では `hermes webapp password`（scrypt のハッシュを保存）か Nous Portal OAuth で作り直す。`webapp.public_url` は `nixos-desktop` の `:9120` を指す（Tailscale Serve の経路は 2026-12-24 にはなく、2026-12-25 にはある）。
 * skills: `~/.hermes/skills` → Home Manager の `home-files` → `/home/pomu/sagyo/agents-private/hermes-skills`（`drwx------ pomu`、分類 16 個に `SKILL.md` 65 個）。リンクは `agent_links`（`props/agents/agent_links.home.nix` の `home.file.".hermes/skills"`）が張る。`homeFileGuard.targets` は `.claude/skills` と pstack の catalog だけで、`.hermes/skills` は含まない。Hermes が書くスキルはリンク越しに `agents-private` へ直接入る。
-* `nixos-oci` の `pomu` は `agent_links` を選んでいないので、OCI の `~/.hermes/skills` は Hermes が作る普通のディレクトリになる。`nixos-desktop` の `aiboard-*` も `skills.external_dirs` で同じ `~/.hermes/skills` を読むので、Stage 2 までは移動ではなく複製する（[11.3](#113-stage-1default-の移行)）。
+* `nixos-oci` の `pomu` も `follow_agent_config` を通して `agent_links` を選び、`~/.hermes/skills` は OCI の clone の `hermes-skills` を指す。`nixos-desktop` の `aiboard-*` も `skills.external_dirs` で同じ `~/.hermes/skills` を読むので、Stage 2 までは移動ではなく複製する（[11.3](#113-stage-1default-の移行)）。
 
 ### 10.5 Web 検索と本文抽出
 

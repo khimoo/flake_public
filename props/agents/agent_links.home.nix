@@ -10,9 +10,6 @@ let
     root = config.local.owner.agent_config_root;
     home = config.home.homeDirectory;
   };
-  private_repos = import ../personal/private_repos.nix { home = config.home.homeDirectory; };
-  # 社用の deploy key で手で clone するときは、agent_config_repo を書かず、自動の clone をさせない（docs/architecture/wsl.md）。
-  url = config.local.owner.agent_config_repo or null;
   # 設定と履歴を CLI が書き込むため、~/.claude や ~/.codex 全体はリンクにしない。
   links = {
     ".claude/CLAUDE.md" = "claude/CLAUDE.md";
@@ -35,9 +32,4 @@ in
   }) links;
   # agents-private の english-draft skill が使う cold-reader は、vale が無いと検査を始めずに止まる。
   home.packages = [ pkgs.vale ];
-  local.private_repos.agent_links = lib.optional (url != null) {
-    inherit url;
-    dest = agent_links.root;
-  };
-  local.secrets.agent_links = lib.optional (url != null) private_repos.github_secret;
 }

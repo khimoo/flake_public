@@ -39,7 +39,7 @@ home-manager.users.pomu.local.personalFiles.repos = [
 ];
 ```
 
-エージェント設定は [owner.nix](../../hosts/owner.nix) の `agent_config_root`（ホームからの相対パス）と `agent_config_repo`（URL）で指定します。`agent_config` を選んだユーザーには、`agent_links` が clone と GitHub 鍵の配置を宣言します。vault と memex-nix の URL と配置先は [memex.home.nix](../../props/notes/memex.home.nix) にあります。
+エージェント設定は [owner.nix](../../hosts/owner.nix) の `agent_config_root`（ホームからの相対パス）と `agent_config_repo`（URL）で指定します。`agent_config` を選んだユーザーには、`agent_checkout` が clone と GitHub 鍵の配置を宣言します。vault と memex-nix の URL と配置先は [memex.home.nix](../../props/notes/memex.home.nix) にあります。
 
 エージェント設定の `agent_config_repo` を省略した場合、その repo は手動で clone する運用になります。配置先パスだけを残しておけば、symlink や同期はそのまま利用可能です。
 vault は `services.memex.initializeVault` で作成することも可能ですが、有効にはしません。先に空フォルダが作成されると clone が失敗するためです。

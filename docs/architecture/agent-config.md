@@ -6,7 +6,7 @@
 ## 設定 repo の clone へ out-of-store symlink する
 
 エージェントの設定は private な内容を含むので、公開している flake_public には置けない。
-設定 repo を持たない人には何も影響しないように、clone の場所を持ち主の値（`hosts/owner.nix`）の `agent_config_root` から渡す。`agent_config` を選んだユーザーにだけ反映し、[agent_links.nix](../../props/agents/agent_links.nix) が組み立てた絶対パスからリンクを作り、同じ場所を `private_repos` に書き込んで clone する。
+設定 repo を持たない人には何も影響しないように、clone の場所を持ち主の値（`hosts/owner.nix`）の `agent_config_root` から渡す。`agent_config` を選んだユーザーにだけ反映し、[agent_links.nix](../../props/agents/agent_links.nix) が組み立てた絶対パスからリンクを作り、`agent_checkout` が同じ場所を `private_repos` に書き込んで clone する。
 flake_public が設定 repo について知るのは、`shared/`、`claude/`、`codex/` の分け方とファイル名だけにした。
 
 退けた案と理由:
@@ -14,6 +14,13 @@ flake_public が設定 repo について知るのは、`shared/`、`claude/`、`
 - 設定 repo を flake input にする: private な input があると、アクセス権のない人の `nix flake update` と `nix flake check` が失敗する。skill は頻繁に編集するので、編集のたびに commit、`nix flake update`、switch が要るのも合わない
 - `~/.claude` を丸ごと symlink する: Claude Code が履歴やキャッシュを書き込むディレクトリなので、管理したいカテゴリだけをディレクトリごと張る。Claude Code が読む既知のカテゴリは最初から全部張り、repo にまだないものは dangling のままにする（Claude Code には「設定なし」に見える）
 - 読み取り専用の `settings.json` や `config.toml` を生成する: `/model` などのアプリからの書き込みが失敗する
+
+## 持ち主の GitHub の鍵を置かないホストは読み取り専用で追従する
+
+`nixos-oci` ではエージェントが常に動いているので、持ち主の権限をすべて持つ GitHub の鍵を置かない。age 鍵も専用で、`secrets/secrets.yaml` を復号できない。
+そこで `agent_config` の代わりに `follow_agent_config` を選ぶ。リンクと同期は `agent_config` と同じ部品を使い、clone の方法だけが違う。設定 repo だけを読める deploy key をそのホストで作り、15 分ごとに `git pull --ff-only` する。
+
+代償として、設定 repo の内容はそのホストから読める。そのホストで Hermes が書いたスキルは push できず、共有するには PC に写してコミットする。
 
 ## 設定 repo を `shared/`、`claude/`、`codex/` に分ける
 

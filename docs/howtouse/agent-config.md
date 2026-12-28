@@ -101,6 +101,35 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
 
 T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同名の項目があると、Home Manager が退避や上書きをする前に処理が止まります。[T3 Code の手順](./t3code.md) に従って中身を確認してください。
 
+### 持ち主の GitHub の鍵を置かないホストへの導入
+
+常駐サーバー（`nixos-oci`）では、`use_ai_agents` の代わりに `follow_agent_config` を選びます。設定リポジトリは読み取り専用の deploy key で読み、15 分ごとに `git pull --ff-only` で更新します。
+リンク先がないまま switch すると Hermes がスキルを読めないため、先に clone します。
+
+1. そのホストで鍵を作ります。秘密鍵はそのホストの外に出しません。
+
+   ```sh
+   ssh-keygen -t ed25519 -N "" -C agents-private@nixos-oci -f ~/.ssh/id_agents_private
+   ```
+
+2. 公開鍵を GitHub に読み取り専用で登録します。`gh` にログインした PC で実行します。
+
+   ```sh
+   gh repo deploy-key add id_agents_private.pub -R khimoo/agents-private -t nixos-oci
+   ```
+
+3. そのホストで clone します。接続名 `github-agents-private` は switch するまで使えないため、初回だけ鍵を直接指定します。
+
+   ```sh
+   GIT_SSH_COMMAND='ssh -i ~/.ssh/id_agents_private -o IdentitiesOnly=yes' \
+     git clone git@github.com:khimoo/agents-private.git ~/sagyo/agents-private
+   git -C ~/sagyo/agents-private remote set-url origin git@github-agents-private:khimoo/agents-private.git
+   ```
+
+4. `~/.claude/skills` と `~/.hermes/skills` に実体のディレクトリがあれば、中身を確かめて移してから switch します。
+
+更新に失敗したときは `systemctl --user status follow-agent-config` で原因を確かめます。Hermes がそのホストで書いたスキルは push できないため、共有するものは PC に写してコミットします。
+
 ### アンインストール手順
 
 設定を解除する場合は、以下の手順を実施します。

@@ -166,6 +166,8 @@ select {
   hermes_watch(nixos-oci, pomu)
   hermes_task_briefing(nixos-oci, pomu)
   translate_hermes(nixos-oci, pomu)
+  # 持ち主の GitHub の鍵を置かないので、agent_config の代わりに選ぶ。
+  follow_agent_config(nixos-oci, pomu)
 
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)

@@ -184,7 +184,7 @@ GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `
 
 `claude/settings.json` の `MessageDisplay` と `PreToolUse` の `timeout` は 14400 秒にします。[claudish](../../props/agents/claudish/default.nix) が待つ時間の上限より短くすると、待っている途中で打ち切られます。
 
-設定 repo のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。Gemma 4 には `llm.home.arpa` でつなぎます。aiboard の住人の返信は書き直しません。PLaMo は使えないので、待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
+GPU のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。同じ `claude/settings.json` のフックが動き、Gemma 4 には `llm.home.arpa` でつなぎます。PLaMo は使えないので、待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
 
 ### GPU を待たずに作業を続ける
 

@@ -142,6 +142,7 @@ translate_hermes(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./translate_hermes.home.nix
   ```,
+  agent_sync(m, u),
   serve_hermes(m, u),
   use_local_llm(m)
 }
