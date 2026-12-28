@@ -2,7 +2,7 @@
 
 [利用目的を変更する](../howtouse/purpose-config.md) · [ホストとユーザーの境界](configuration.md)
 
-[利用目的の選択と環境の事実](../../hosts/purposes.dsl)は、全ホストと各ユーザーの利用目的、および単一母艦サービスの所在を選ぶ。[flake.nix](../../flake.nix) は [props/](../../props/) と [hosts/purposes.dsl](../../hosts/purposes.dsl)、[hosts/facts.dsl](../../hosts/facts.dsl) を [purposes](https://github.com/khimoo/purposes) で一度にコンパイルし、得られた各ホスト向けのモジュール（`plan.nixos <ホスト名>`）を NixOS 構成へ渡す。単独のホームには同じ plan の `plan.standalone` を使います（[ホームだけの構成](#ホームだけの構成)）。設定値の合成には NixOS と Home Manager のモジュールを使う。
+[利用目的の選択と環境の事実](../../hosts/purposes.dsl)は、全ホストと各ユーザーの利用目的、および単一母艦サービスの所在を選ぶ。[flake.nix](../../flake.nix) は [props/](../../props/) と [hosts/purposes.dsl](../../hosts/purposes.dsl)、[hosts/facts.dsl](../../hosts/facts.dsl) を [purposes](https://github.com/khimoo/purposes) で一度にコンパイルし、[hosts/default.nix](../../hosts/default.nix) が各ホスト向けのモジュール（`plan.nixos <ホスト名>`）を NixOS 構成へ渡す。単独のホームには同じ plan の `plan.standalone` を使います（[ホームだけの構成](#ホームだけの構成)）。設定値の合成には NixOS と Home Manager のモジュールを使う。
 
 ## 選択と適用範囲
 

@@ -96,7 +96,6 @@
   outputs =
     inputs@{ nixpkgs, ... }:
     let
-      inherit (nixpkgs) lib;
       overlays = import ./overlays/all.nix { inherit inputs; };
       # 全ホストが同じ源からコンパイルする: props/ の規則、hosts/ の選択と機械の事実、
       # props/ の外にあるリポジトリのアセット（projects/、暗号化済みファイル、CI スクリプト）。
@@ -110,20 +109,6 @@
         ./scripts/ci/gcs-object.py
       ];
       plan = inputs.purposes.lib.compile { from = sources; };
-      isNixosHost =
-        name: type: type == "directory" && builtins.pathExists (./hosts + "/${name}/default.nix");
-      hostNames = lib.attrNames (lib.filterAttrs isNixosHost (builtins.readDir ./hosts));
-      mkHost =
-        name:
-        nixpkgs.lib.nixosSystem {
-          specialArgs = { inherit inputs; };
-          modules = [
-            ./hosts/common.nix
-            ./hosts/${name}/default.nix
-            (plan.nixos name)
-            { nixpkgs.overlays = overlays; }
-          ];
-        };
     in
     {
       packages.x86_64-linux = {
@@ -131,7 +116,7 @@
         inherit (inputs.twindesk.packages.x86_64-linux) twindesk;
       };
 
-      nixosConfigurations = lib.genAttrs hostNames mkHost;
+      nixosConfigurations = import ./hosts { inherit inputs plan; };
 
       checks = import ./tests { inherit inputs; };
 

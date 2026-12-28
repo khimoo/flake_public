@@ -1,5 +1,5 @@
 # 全 NixOS ホストが共有するもの: 起動順序の検査、持ち主の option、Home Manager の統合、
-# この flake を読める Nix。ホストごとの値は hosts/<host>/default.nix に置く。
+# この flake を読める Nix、overlay。ホストごとの値は hosts/<host>/default.nix に置く。
 {
   inputs,
   ...
@@ -15,6 +15,8 @@
     "nix-command"
     "flakes"
   ];
+
+  nixpkgs.overlays = import ../overlays/all.nix { inherit inputs; };
 
   system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
 
