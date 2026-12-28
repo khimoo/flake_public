@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -26,6 +27,7 @@ from providers.model import ExternalProcess, ModelProvider
 NAME = "claude-cli"
 # Hermes stores details of this type with the reply, and gives them back only to the provider NAME.
 SESSION = f"{NAME}.native_assistant"
+BROWSER = "hermes-browser-mcp"
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 # Hermes gives up on a stream that is silent for minutes, but a command or the wait for the GPU can take longer.
 HEARTBEAT_S = 30
@@ -300,6 +302,7 @@ class Client:
         agent = any(tool["function"]["name"] == "terminal" for tool in tools or [])
         # Hermes loads its providers while it loads this module.
         from agent.runtime_cwd import resolve_agent_cwd
+        from hermes_constants import get_hermes_home, profile_layout_name
 
         cwd = str(resolve_agent_cwd())
         system = "\n\n".join(_text(message) for message in messages if message["role"] in ("system", "developer"))
@@ -312,6 +315,9 @@ class Client:
         if agent:
             # Nobody can answer a permission prompt here.
             command += ["--permission-mode", "auto"]
+            # The browser is logged in as the user, so the other profiles, such as the residents of aiboard, do not get it.
+            if shutil.which(BROWSER) and not profile_layout_name(get_hermes_home()):
+                command += ["--mcp-config", json.dumps({"mcpServers": {"browser": {"command": BROWSER}}})]
         else:
             command += ["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
         prompt = ("--append-system-prompt-file", system + NOTE) if agent else ("--system-prompt-file", system)

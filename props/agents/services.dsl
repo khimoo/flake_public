@@ -9,6 +9,16 @@ gh_oneshot_token(m, u) <= {
   ```,
   secrets(m, u)
 }
+hermes_browser(m, u) <= {
+  hermes_hands(m, u),
+  brave(m, u),
+  home.unsafe(m, u) ```nix
+    import ./hermes_browser.home.nix
+  ```,
+  home.unsafe(service_host(hermes), service_user(hermes), m) ```nix
+    import ./hermes_browser_client.home.nix
+  ```
+}
 hermes_hands(m, u) <= {
   serve_hermes(service_host(hermes), service_user(hermes)),
   ssh_server(m),
