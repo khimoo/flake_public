@@ -48,15 +48,15 @@ def failed_units(scope: str, *args: str) -> dict[str, str]:
 def disk() -> dict[str, str]:
     usage = shutil.disk_usage("/")
     percent = 100 * usage.used // (usage.used + usage.free)
-    return {"disk": f"ルートディスクを {percent}% 使っています"} if percent >= DISK_MAX_PERCENT else {}
+    return {"disk": f"ルートディスクの使用率が {percent}% です"} if percent >= DISK_MAX_PERCENT else {}
 
 
 def backup() -> dict[str, str]:
     newest = max((p.stat().st_mtime for p in BACKUP_DIR.glob("*.zip")), default=None)
     if newest is None:
-        return {"backup": "Hermes の控えが 1 つもありません"}
+        return {"backup": "Hermes のバックアップがありません"}
     hours = int((time.time() - newest) // 3600)
-    return {"backup": f"Hermes の控えが {hours} 時間取られていません"} if hours >= BACKUP_MAX_AGE_H else {}
+    return {"backup": f"Hermes のバックアップが {hours} 時間取られていません"} if hours >= BACKUP_MAX_AGE_H else {}
 
 
 def health() -> dict[str, str]:
@@ -109,12 +109,12 @@ def main() -> int:
     seen = json.loads(SEEN.read_text()) if SEEN.exists() else []
     new = [text for key, text in found.items() if key not in seen]
     if new:
-        facts = f"{os.uname().nodename} で問題を見つけました。\n" + "".join(f"- {text}\n" for text in new)
+        facts = f"{os.uname().nodename} で問題が発生しています。\n" + "".join(f"- {text}\n" for text in new)
         queued = OUTBOX / f"{time.time_ns()}.txt"
         queued.write_text(facts)
         SEEN.write_text(json.dumps(list(found)))
         if report := investigate(facts):
-            queued.write_text(f"{facts}\n自動調査（Web の情報。未確認）:\n{report}\n")
+            queued.write_text(f"{facts}\n自動調査（Web の情報・未確認）:\n{report}\n")
     else:
         SEEN.write_text(json.dumps(list(found)))
 

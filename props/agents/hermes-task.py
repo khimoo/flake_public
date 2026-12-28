@@ -92,14 +92,10 @@ SEND_TIMEOUT_S = 120
 # Hermes 1.0.6 refuses a name that it does not know, such as "none". This one of its own selects no tool and no MCP server.
 NO_TOOLS = "no_mcp"
 
-REPLY_CUE = "返答例: 「やった」「待ち:理由」「あとで」「PCで」「タスクじゃない」"
-FALLBACK_PREP = {
-    "mobile": "内容を開き、最初の一手だけ片づける。",
-    "pc": "PC で開き、最初の 15 分だけ進める。",
-}
+REPLY_CUE = "返信: やった / 待ち:理由 / あとで / PCで / 不要"
 NOTHING_LEFT = {
-    "mobile": "スマホで今やるタスクはゼロです。",
-    "pc": "今やるタスクはゼロです。",
+    "mobile": "スマホで今やるタスクはありません。",
+    "pc": "今やるタスクはありません。",
 }
 
 
@@ -123,7 +119,7 @@ def initial_context(bucket: str, title: str, has_life_tag: bool) -> str:
 def note_path(raw: str) -> str:
     path = PurePosixPath(raw)
     if ".." in path.parts or path.suffix != ".md" or not any(path.is_relative_to(d) for d in NOTE_DIRS):
-        raise argparse.ArgumentTypeError(f"{' か '.join(NOTE_DIRS)} の下の .md を相対パスで指定してください: {raw}")
+        raise argparse.ArgumentTypeError(f"{' か '.join(NOTE_DIRS)} 内の .md を相対パスで指定してください: {raw}")
     return path.as_posix()
 
 
@@ -191,7 +187,7 @@ class Queue:
     def task(self, task_id: int) -> sqlite3.Row:
         row = self.row("SELECT * FROM tasks WHERE id = ?", task_id)
         if row is None:
-            raise Refused(f"[#{task_id}] というタスクはありません。")
+            raise Refused(f"[#{task_id}] のタスクは見つかりません。")
         return row
 
     def offered(self) -> sqlite3.Row | None:
@@ -202,7 +198,7 @@ class Queue:
             return self.task(task_id)
         task = self.offered()
         if task is None:
-            raise Refused("差し出し中のタスクがありません。番号を指定してください。")
+            raise Refused("いま通知中のタスクがありません。番号を指定してください。")
         return task
 
     def insert(self, **columns: Any) -> int:
@@ -392,7 +388,7 @@ def sync_workstation() -> str | None:
 def flush(queue: Queue, args: argparse.Namespace) -> int:
     problem = sync_workstation()
     if problem and not args.quiet:
-        print(f"PC に届きませんでした。残りは PC の次の収集で反映します: {problem}", file=sys.stderr)
+        print(f"PC に送れませんでした。次回の同期で反映します: {problem}", file=sys.stderr)
     return 0
 
 
@@ -487,14 +483,15 @@ def parse_triage(text: str) -> dict[str, str] | None:
 
 def ask_hermes(queue: Queue, task: sqlite3.Row) -> dict[str, str] | None:
     prompt = (
-        f"今日は {date.today().isoformat()} です。次のタスクを、本人がすぐ動ける 1 手に下ごしらえしてください。\n"
+        f"今日は {date.today().isoformat()} です。次のタスクについて、本人がすぐ取りかかれるように、次にすることを書いてください。\n"
         "次の JSON だけを出力してください。\n"
         '{"context": "mobile" か "pc", "urgency": "immediate" か "soon" か "later", "prep": "..."}\n'
         "- context: スマホだけで終えられるなら mobile、PC が要るなら pc。\n"
         "- urgency: 3 日以内に要るなら immediate、2 週間以内なら soon、ほかは later。\n"
-        f"- prep: 次にする具体的な動作を 1 つだけ、{PREP_LINES} 行以内で書く。"
-        "返信ならそのまま貼れる文面、支払いなら金額と期限、大きな作業なら最初の 15 分の一歩にする。"
-        "資料に無い金額・日付・宛先は作らず、確かめる場所を書く。\n\n"
+        f"- prep: 次にする具体的なことを 1 つだけ、{PREP_LINES} 行以内で書く。"
+        "自分用のメモのような、短くて自然な日本語にし、翻訳調や硬い言い回しは避ける。"
+        "返信ならそのまま送れる文面、支払いなら金額と期限、大きな作業なら最初の 15 分でできることにする。"
+        "資料にない金額・日付・宛先は作らず、確認先を書く。\n\n"
         f"# タスク\n{task['title']}\n種類: {task['origin']} / {task['source_type']}\n期限: {task['due'] or 'なし'}\n\n"
         f"# 資料\n{related_notes(queue, task) or 'なし'}"
     )
@@ -512,7 +509,7 @@ def prepare(queue: Queue, task: sqlite3.Row, *, llm: bool) -> None:
     triage = ask_hermes(queue, task) if llm else None
     with queue.write():
         if queue.task(task["id"])["status"] == "inbox":
-            queue.update(task["id"], status="ready", **(triage or {"prep": FALLBACK_PREP[task["context"]]}))
+            queue.update(task["id"], status="ready", **(triage or {}))
 
 
 def prep(queue: Queue, args: argparse.Namespace) -> int:
@@ -529,7 +526,7 @@ def hermes_bin() -> str:
 def message(task: sqlite3.Row) -> str:
     due = f"（期限 {task['due']}）" if task["due"] else ""
     lines = [f"[#{task['id']}] {one_line(DATED_EMOJI.sub('', task['title']))}{due}"]
-    steps = [line for line in (task["prep"] or FALLBACK_PREP[task["context"]]).splitlines() if line.strip()]
+    steps = [line for line in (task["prep"] or "").splitlines() if line.strip()]
     lines += steps[:PREP_LINES]
     if len(steps) > PREP_LINES:
         lines[-1] += " …"
@@ -610,7 +607,7 @@ def answered(queue: Queue, args: argparse.Namespace, task: sqlite3.Row, report: 
 
 def require_open(task: sqlite3.Row) -> None:
     if task["status"] in CLOSED:
-        raise Refused(f"[#{task['id']}] はすでに閉じています（{task['status']}）。")
+        raise Refused(f"[#{task['id']}] はすでに終了しています（{task['status']}）。")
 
 
 def close(status: str, report: str) -> Any:
@@ -644,7 +641,7 @@ def snooze(queue: Queue, args: argparse.Namespace) -> int:
             until = args.until or datetime.now(timezone.utc) + timedelta(hours=args.hours)
             stored = until.astimezone(timezone.utc).isoformat(timespec="seconds")
             queue.update(task["id"], status="snoozed", snooze_until=stored)
-            report = f"{until.astimezone():%m-%d %H:%M} まで後回し"
+            report = f"{until.astimezone():%m-%d %H:%M} に再通知"
     return answered(queue, args, task, report)
 
 
@@ -672,7 +669,7 @@ def add(queue: Queue, args: argparse.Namespace) -> int:
             (key,) = memex_keys(args.memex_file, [raw_line])
             existing = queue.row("SELECT * FROM tasks WHERE origin_key = ?", key)
             if existing and existing["status"] in CLOSED:
-                raise Refused(f"同じ文のタスク [#{existing['id']}] が閉じています。日付を入れるなど、文を変えてください。")
+                raise Refused(f"同じ内容のタスク [#{existing['id']}] がすでに終了しています。日付を足すなど、内容を変えてください。")
             if existing:
                 task_id = existing["id"]
             else:
@@ -695,14 +692,14 @@ def project(queue: Queue, args: argparse.Namespace) -> int:
         if not same:
             mirrored = queue.row("SELECT 1 FROM notes WHERE rel_path = ?", args.file)
             if mirrored or queue.row("SELECT 1 FROM tasks WHERE ref_path = ?", args.file):
-                raise Refused(f"{args.file} はすでにあります。別の名前にするか、add --memex-file で足してください。")
+                raise Refused(f"{args.file} はすでにあります。別名にするか、add --memex-file で追加してください。")
             ids = [insert_memex(queue, args.file, step, key, title=step) for step, key in zip(args.step, keys)]
             queue.enqueue(ids[0], "memex_create_note", payload)
         if args.from_task is not None:
             source = queue.task(args.from_task)
             if source["status"] not in CLOSED:
                 queue.settle(source, "done")
-    print(f"ノートを作ります: {args.file}（{len(args.step)} 手）")
+    print(f"ノートを作成します: {args.file}（{len(args.step)} 件）")
     flush_if_needed(queue, args)
     return 0
 
@@ -725,7 +722,7 @@ def list_tasks(queue: Queue, args: argparse.Namespace) -> int:
         reason = f" 待ち: {task['wait_reason']}" if task["status"] == "waiting" and task["wait_reason"] else ""
         print(f"[#{task['id']}] {task['status']}/{task['context']}{due}{reason} {task['title']}")
     for conflict in conflicts:
-        print(f"書き戻せなかった変更: [#{conflict['task_id']}] {conflict['kind']} {conflict['detail']}")
+        print(f"ノートに反映できませんでした: [#{conflict['task_id']}] {conflict['kind']} {conflict['detail']}")
     return 0
 
 
@@ -736,7 +733,7 @@ def notes(queue: Queue, args: argparse.Namespace) -> int:
         return 0
     note = queue.row("SELECT content FROM notes WHERE rel_path = ?", args.path)
     if note is None:
-        raise Refused(f"写しにありません: {args.path}")
+        raise Refused(f"サーバーに同期されていません: {args.path}")
     print(note["content"])
     return 0
 
@@ -791,7 +788,7 @@ def parse_args() -> argparse.Namespace:
     no_llm_flag(sub)
 
     no_flush_flag(answer("done", close("done", "完了"), "Complete a task."))
-    no_flush_flag(answer("dismiss", close("dismissed", "取り下げ"), "Drop something that is not a task."))
+    no_flush_flag(answer("dismiss", close("dismissed", "削除"), "Drop something that is not a task."))
 
     sub = answer("wait", wait, "Park a task until someone else acts.")
     sub.add_argument("--reason", type=nonempty, required=True)

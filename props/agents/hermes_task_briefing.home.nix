@@ -46,7 +46,7 @@ let
   };
   service = part: {
     Unit = {
-      Description = "${part}のタスクを 1 件、Hermes push へ差し出す";
+      Description = "${part}のタスクを 1 件、Hermes push に送る";
       OnFailure = failure_notify.on_failure;
     };
     Service = {
@@ -56,7 +56,7 @@ let
     };
   };
   timer = part: calendar: {
-    Unit.Description = "${part}にタスクを 1 件差し出す";
+    Unit.Description = "${part}にタスクを 1 件送る";
     Timer = {
       OnCalendar = calendar;
       Persistent = true;
