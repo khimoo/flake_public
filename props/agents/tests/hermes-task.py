@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,46 @@ if name == "qml-media-pinboard":
 """
 SCRIPTS = {"hermes-task": "TASK_UNDER_TEST", "hermes-task-collect": "COLLECT_UNDER_TEST"}
 THESIS = "LifeState/Action/卒論.md"
+TASKS_BEFORE_MAIL = """
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  origin TEXT NOT NULL CHECK(origin IN ('memex', 'pinboard', 'hermes')),
+  origin_key TEXT NOT NULL UNIQUE,
+  ref_path TEXT,
+  raw_line TEXT,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('inbox', 'ready', 'offered', 'waiting', 'snoozed', 'done', 'dismissed')),
+  context TEXT NOT NULL DEFAULT 'mobile' CHECK(context IN ('mobile', 'pc')),
+  urgency TEXT NOT NULL DEFAULT 'soon' CHECK(urgency IN ('immediate', 'soon', 'later', 'unsure')),
+  source_type TEXT NOT NULL DEFAULT 'other',
+  due TEXT,
+  scheduled TEXT,
+  start_date TEXT,
+  has_life_tag INTEGER NOT NULL DEFAULT 0,
+  wait_reason TEXT,
+  snooze_until TEXT,
+  prep TEXT,
+  delivered_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_single_offered ON tasks((1)) WHERE status = 'offered';
+CREATE TABLE writebacks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER REFERENCES tasks(id),
+  kind TEXT NOT NULL CHECK(kind IN ('memex_status', 'memex_append_task', 'memex_create_note', 'pinboard_remove')),
+  payload_json TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'applied', 'conflict')),
+  detail TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+INSERT INTO tasks (id, origin, origin_key, ref_path, raw_line, title, status, due, prep, created_at, updated_at) VALUES
+  (3, 'memex', 'memex:a', 'LifeState/Action/卒論.md', '返信', '返信', 'offered', '2026-12-30', '下書きを貼る', '2026-12-01', '2026-12-02'),
+  (7, 'pinboard', 'pinboard:b', '/board/bill.png', NULL, 'bill.png', 'done', NULL, NULL, '2026-12-01', '2026-12-02');
+INSERT INTO writebacks (id, task_id, kind, payload_json, created_at, updated_at)
+  VALUES (5, 7, 'pinboard_remove', '{"path": "/board/bill.png"}', '2026-12-02', '2026-12-02');
+"""
 
 
 def in_days(days):
@@ -65,6 +106,20 @@ def pinboard(name):
         "is_task": "yes",
         "urgency": "soon",
         "source_type": "paper_mail",
+    }
+
+
+def mail(title, uid="1@example.org", **columns):
+    return {
+        "origin_key": "mail:1",
+        "ref_path": f"mid:{uid}",
+        "raw_line": uid,
+        "title": title,
+        "detail": f"Subject: {title}",
+        "is_task": "yes",
+        "urgency": "soon",
+        "source_type": "email",
+        **columns,
     }
 
 
@@ -215,6 +270,38 @@ class QueueTest(TaskTest):
         self.task("snooze", number, "--until", in_days(-1))
         self.assertIn("返信", self.task("snooze", "--to-pc", "--next"))
         self.assertEqual(self.listed("ready")["電話"]["context"], "pc")
+
+
+    def test_a_queue_from_before_mail_keeps_its_tasks_and_takes_mail(self):
+        path = self.root / "server" / "tasks.db"
+        path.parent.mkdir()
+        db = sqlite3.connect(path)
+        self.addCleanup(db.close)
+        db.executescript(TASKS_BEFORE_MAIL)
+        db.row_factory = sqlite3.Row
+        before = [dict(row) for row in db.execute("SELECT * FROM tasks ORDER BY id")]
+        for _ in range(2):
+            self.ingest(mail=[mail("見積もりの件")], mail_active_keys=["mail:1"])
+        *kept, added = [dict(row) for row in db.execute("SELECT * FROM tasks ORDER BY id")]
+        self.assertEqual(kept, [{**row, "detail": None} for row in before])
+        self.assertEqual((added["id"], added["origin"], added["detail"]), (8, "mail", "Subject: 見積もりの件"))
+        self.assertEqual(
+            json.loads(self.task("pending-writebacks"))["writebacks"],
+            [{"id": 5, "kind": "pinboard_remove", "payload": {"path": "/board/bill.png"}}],
+        )
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.execute("UPDATE tasks SET status = 'offered' WHERE id = 8")
+
+    def test_a_newer_mail_waits_until_the_user_has_answered_the_one_they_saw(self):
+        self.ingest(mail=[mail("日程の件")], mail_active_keys=["mail:1"])
+        self.assertIn("日程の件", self.tick()[0])
+        newer = {"mail": [mail("Re: 日程の件", "2@example.org")], "mail_active_keys": ["mail:1"]}
+        self.ingest(**newer)
+        self.assertEqual(list(self.listed("offered")), ["日程の件"])
+        self.task("done", "--no-flush")
+        self.ingest(**newer)
+        self.assertEqual(list(self.listed("inbox")), ["Re: 日程の件"])
 
 
 class SyncTest(TaskTest):
