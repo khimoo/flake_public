@@ -164,7 +164,7 @@ class Process:
                    if all(block["type"] == "text" for block in blocks) else blocks)
         self._process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
         self._process.stdin.flush()
-        last, usage, output_tokens, separator = None, {}, 0, ""
+        last, usage, output_tokens, texts, separator = None, {}, 0, [], ""
         # Claude Code answers again when its background tasks end.
         result, answered, tasks, unread, waiting, deadline = None, False, [], False, False, math.inf
         while (left := deadline - time.monotonic()) > 0:
@@ -189,6 +189,9 @@ class Process:
                     # Claude reads the news together with the results of its tools.
                     unread = False
                 case "result", _:
+                    if texts:
+                        yield _chunk(content=separator + "\n\n".join(texts))
+                        texts, separator = [], "\n\n"
                     result = event
                     if result["is_error"]:
                         raise self._error(result)
@@ -205,9 +208,12 @@ class Process:
             last, usage = event["uuid"], event["message"]["usage"]
             for block in event["message"]["content"]:
                 if block["type"] == "text" and block["text"]:
-                    yield _chunk(content=separator + block["text"])
-                    separator = "\n\n"
+                    texts.append(block["text"])
                 elif block["type"] == "tool_use":
+                    # Hermes would join a note about the work with the answer, so it goes where the tools are.
+                    if texts:
+                        yield _chunk(reasoning_content="\n\n".join(texts) + "\n")
+                        texts = []
                     call = json.dumps(block["input"], ensure_ascii=False)
                     yield _chunk(reasoning_content=f"{block['name']} {call[:300]}\n")
         if tasks:

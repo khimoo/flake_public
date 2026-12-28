@@ -167,6 +167,8 @@ Claude Code と Codex が live symlink で読んでいる `shared/skills/` と�
 
 Claude Code は、返答した後も 10 分は開いたままにし、次の発言をそのまま渡す。10 分を過ぎた後や、前の返答に戻ったとき、モデルなどの設定を変えたとき、返答を止めたときは、その返答までのセッションを複製して開き直す。会話は失われない。
 
+Claude が作業の途中で書いた文は、ツールの呼び出しと一緒に「思考済み」の欄に入れる。返答の欄には、最後の返答だけを出す。
+
 - 上流のプラグイン `claude-subscription-directsdk` は使わない。`claude -p` を設定、フック、ツールなしで動かし、ツールは Hermes が実行するので、`claudish` もスキルも効かない（Hermes 1.0.6 で確認）。
 - 同梱のプロバイダー `anthropic` は、サーバでは [auth.adopt_external_logins](../../../props/agents/serve_hermes.nixos.nix) で止める。Claude Code のログインを借りて API を直接呼び、追加の料金になる。
 - 会話のタイトルなどの裏方の要求には、ツールも設定も渡さない。Hermes が端末を渡さない要求で、Claude Code が端末を使えないようにするため。
