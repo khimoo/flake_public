@@ -161,6 +161,7 @@ select {
   xsaved_backup(nixos-oci, pomu)
   hermes_watch(nixos-oci, pomu)
   hermes_task_briefing(nixos-oci, pomu)
+  translate_hermes(nixos-oci, pomu)
 
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)

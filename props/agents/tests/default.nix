@@ -40,7 +40,7 @@
       claudish = pkgs.callPackage ../claudish {
         inherit plamo-translate;
         model = "model";
-        port = 0;
+        url = "http://127.0.0.1:0/v1";
       };
     in
     pkgs.runCommand "claudish-hook"

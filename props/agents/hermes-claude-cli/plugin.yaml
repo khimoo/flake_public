@@ -1,0 +1,4 @@
+name: claude-cli-provider
+kind: model-provider
+version: 1.0.0
+description: Claude Code answers the turn, with its own tools, settings and hooks

@@ -27,10 +27,6 @@ FAKE_HERMES = textwrap.dedent('''\
         d = root / 'profiles' / args[2]
         d.mkdir(parents=True)
         (d / 'config.yaml').write_text('model:\\n  default: x\\n')
-    elif args[2:4] == ['plugins', 'install']:
-        d = root / 'profiles' / args[1] / 'plugins'
-        d.mkdir(exist_ok=True)
-        (d / '.install-metadata.json').write_text(json.dumps({{args[4] + '-dir': {{'catalog': {{'name': args[4]}}}}}}))
     elif args[:2] == ['profile', 'delete']:
         shutil.rmtree(root / 'profiles' / args[2])
     elif args[0] == '-p' and args[2:4] == ['config', 'set']:
@@ -83,7 +79,7 @@ class SyncProfilesTest(unittest.TestCase):
                 'env': {'WIKI_PATH': '{home}/wiki'},
             },
             'agents': {
-                'opus': {'profile': 'aiboard-opus', 'model': 'opus', 'provider': 'claude-x', 'plugins': ['claude-x']},
+                'opus': {'profile': 'aiboard-opus', 'model': 'opus', 'provider': 'claude-x'},
                 'gem': {'profile': 'aiboard-gem', 'model': 'g', 'provider': 'gemini'},
                 'vtx': {'profile': 'aiboard-vtx', 'model': 'v', 'provider': 'custom:vertexcloud'},
                 'cx': {'profile': 'aiboard-cx', 'model': 'c', 'provider': 'openai-codex'},
@@ -122,7 +118,6 @@ class SyncProfilesTest(unittest.TestCase):
         self.assertIs(opus['memory']['memory_enabled'], False)
         self.assertEqual(opus['skills']['external_dirs'], [f'{self.home}/.hermes/skills'])
         self.assertNotIn('agent', opus)  # reasoning null is left unset
-        self.assertNotIn('plugins', opus)
         self.assertIn('aiboard-cx: openai-codex にログインしていません', result.stderr)
 
     def test_login_of_the_default_profile_is_enough(self):
@@ -154,16 +149,6 @@ class SyncProfilesTest(unittest.TestCase):
         pool = json.loads((directory / 'auth.json').read_text())['credential_pool']['gemini']
         self.assertEqual([e['id'] for e in pool], ['e1'])
         self.assertNotIn('GEMINI_API_KEY', (self.root / 'profiles' / 'aiboard-opus' / '.env').read_text())
-
-    def test_installs_only_missing_catalog_plugins(self):
-        plugins = self.root / 'profiles' / 'aiboard-opus' / 'plugins'
-        plugins.mkdir(parents=True)
-        (plugins / '.install-metadata.json').write_text(json.dumps({'claude-x-dir': {'catalog': {'name': 'claude-x'}}}))
-        (plugins.parent / 'config.yaml').write_text('model:\n  default: opus\n')
-        self.manifest['agents']['opus']['plugins'] = ['claude-x', 'other']
-        self.sync()
-        installs = [c[:5] for c in self.calls() if 'plugins' in c]
-        self.assertEqual(installs, [['-p', 'aiboard-opus', 'plugins', 'install', 'other']])
 
     def test_deletes_only_unlisted_aiboard_profiles(self):
         for name in ('aiboard-old', 'personal'):

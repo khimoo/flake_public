@@ -18,7 +18,7 @@
 
 3. **自律ループの段階的権限緩和**: 最小権限（読み取り・通知のみ）で運用を開始し、実績に基づいて段階的に権限を緩める。
 
-4. **プロバイダ構成**: `local-router` / `vertexcloud` / `gemini`（API Key）/ `openai-codex` / `claude-subscription-directsdk-experimental` の 5系統。新規課金サービス（Nous Cloud 等）は追加しない。
+4. **プロバイダ構成**: `local-router` / `vertexcloud` / `gemini`（API Key）/ `openai-codex` / `claude-cli` の 5系統。新規課金サービス（Nous Cloud 等）は追加しない。
 
 5. **マルチモーダル・Web**: 音声（`voice`/`tts`/`stt`）・画像動画生成（`image_gen`/`video_gen`）はオフ。Web 検索は Codex 枠（`openai-native`）から切り離し、`web_extract` は LLM 要約なしの原文取得を維持する。
 
@@ -74,7 +74,7 @@
 
 ### 4.1 接続する 5系統のプロバイダと fallback 方針
 
-* 系統: `local-router` / `vertexcloud` / `gemini`（API Key）/ `openai-codex` / `claude-subscription-directsdk-experimental`
+* 系統: `local-router` / `vertexcloud` / `gemini`（API Key）/ `openai-codex` / `claude-cli`
 
 * **Hermes 側の global `fallback_providers` はデフォルトで空にする**:
 
@@ -95,7 +95,7 @@
 | プロバイダ | 認証方式 | 過渡期の所有ホスト（[10.6](#106-過渡期の-oauth-所有権の決定) で確定） | 最終状態の所有ホスト |
 | ----- | ----- | ----- | ----- |
 | **`openai-codex`** | OAuth（`device_code`） | **`nixos-desktop`**（`aiboard` が Stage 2 まで使い続けるため） | `nixos-oci` のみ |
-| **`claude-subscription-*`** | Claude サブスク直結 | **`nixos-desktop`**（ヘッドレス更新は未検証） | `nixos-oci` のみ |
+| **`claude-cli`** | Claude Code のログイン | **`nixos-desktop`**（ヘッドレス更新は未検証） | `nixos-oci` のみ |
 | **`vertexcloud`** | `gcloud` / SA 鍵 | OCI は SA 鍵（SOPS）、desktop は個人 `gcloud`（競合なし） | `nixos-oci`（SA 鍵） |
 | **`gemini`（API Key）** | API Key | 独立利用可（レート制限のみ共有に注意） | `nixos-oci`（SOPS） |
 
@@ -348,7 +348,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 * 1 つの Gateway が `default` と 7 プロファイルを受け持つ（`gateway.multiplex_profiles`）。サービスを止めたまま `hermes` を実行すると、systemd の外で別の Gateway が起き、サービスが起動できなくなる。
 * Gemini と Vertex AI の鍵は `secrets/hermes.yaml` に置き、`nixos-oci` だけに渡す。Vertex AI は `roles/aiplatform.user` だけを持つサービスアカウントを使う。
 * Codex と Claude は `nixos-oci` でログインし直した。同じアカウントの 2 台でのログインを避けるため、写していない。Codex のログインは `default` のものを全プロファイルが使う。
-* `aiboard-opus` の Claude プラグインは、Hermes のカタログから `hermes plugins install` で入れる。Hermes 1.0.6 は読み取り専用のプラグインを読み込めないので（[#158800](https://github.com/NousResearch/hermes-agent/issues/158800)）、Nix store へのリンクは使えない。
+* `aiboard-opus` は、`default` と同じく [Claude Code に会話を任せる](../howtouse/cli-tools/hermes-agent.md#claude-は-claude-code-に丸ごと任せる)。`agents.json` の `max_turns` は、Claude Code の中のツールの回数には効かない。
 
 ### 11.6 宣言した設定と、手で入れる設定
 

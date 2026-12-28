@@ -27,6 +27,21 @@ hermes
 込み入った作業を終えたときや訂正を受けたときに、Hermes が手順を SKILL.md 形式のスキルとして `~/.hermes/skills/` に書く。何を学んだかは、このディレクトリを読んで確かめる。
 既定では承認なしで書き込む。書き込みを承認制にするには、対話中に `/skills approval on` を実行する（`~/.hermes/config.yaml` の `skills.write_approval` が `true` になる）。
 
+## Claude のモデルで使う
+
+プロバイダー「Claude Code」（`claude-cli`）を選ぶと、Claude Code が会話を受け持つ。`hermes model`、`/model`、Webapp のどれでも選べる。ログインは、Hermes を動かすホストで `claude auth login` を実行する。
+
+```bash
+hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
+```
+
+- Claude Code を端末で使うときと同じ設定、フック、CLAUDE.md、ツール、サブスクリプションの枠で動く。Hermes の人格、記憶、スキルの一覧も Claude に渡る。
+- コマンドの実行は、Hermes の承認ではなく Claude Code の自動モード（`--permission-mode auto`）が判断する。
+- Hermes だけにあるツール（記憶の書き込み、過去の会話の検索、スマホの予定など）は使えない。使うときは、ほかのモデルに切り替える。
+- 返信は、1 文字ずつではなく、書き終えたひとまとまりごとに表示される。
+
+`nixos-oci` では、[translate_hermes](../../../props/agents/services.dsl) が返信を [Gemma 4 で平易な日本語に書き直す](../local-llm.md#claude-の返信を日本語に書き直す)。
+
 ## 別の PC から開く
 
 `use_hermes` を選んだ PC では、自分用サーバの Hermes への接続を switch 時に Hermes Desktop へ登録する。アプリのゲートウェイの選択で `oci` を選ぶと、サーバのプロファイル・セッション・スキルを使える。サーバでは [serve_hermes.home.nix](../../../props/agents/serve_hermes.home.nix) の `hermes-agent.service` が常駐する。
@@ -129,6 +144,14 @@ nix flake update llm-agents
 設定・認証情報・記憶は `~/.hermes/` に留め、スキル（`~/.hermes/skills/`）だけを [agent_links.nix](../../../props/agents/agent_links.nix) で `agents-private/hermes-skills/` へリンクする。
 Claude Code と Codex が live symlink で読んでいる `shared/skills/` とはディレクトリを分けているため、Hermes が自動でスキルを書き足しても Claude Code や Codex の挙動には即座に影響せず、かつ他環境（Web 版 Gemini の Tasks VM 等）から `agents-private` 経由で Hermes のスキルを参照できる。
 他のエージェントへ正式に展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
+
+### Claude は Claude Code に丸ごと任せる
+
+[hermes-claude-cli](../../../props/agents/hermes-claude-cli/__init__.py) は、Hermes の 1 回の要求を `claude -p` の 1 回のターンにする。会話の続きは Claude Code のセッションが持ち、Hermes は表示した文だけを持つ。書き直した日本語を Claude に読ませないためでもある。
+
+- 上流のプラグイン `claude-subscription-directsdk` は使わない。`claude -p` を設定、フック、ツールなしで動かし、ツールは Hermes が実行するので、`claudish` もスキルも効かない（Hermes 1.0.6 で確認）。
+- 同梱のプロバイダー `anthropic` は、サーバでは [auth.adopt_external_logins](../../../props/agents/serve_hermes.nixos.nix) で止める。Claude Code のログインを借りて API を直接呼び、追加の料金になる。
+- 会話のタイトルなどの裏方の要求には、ツールも設定も渡さない。Hermes が端末を渡さない要求で、Claude Code が端末を使えないようにするため。
 
 ### タスクの待ち行列はサーバだけが書く
 

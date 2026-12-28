@@ -1,6 +1,6 @@
 # PLaMo Translate
 
-Claude Code のフックです。Claude に英語で書かせ、手元の PLaMo 3 Translate で訳した日本語を表示します。ターミナルと T3 Code の、すべてのセッションで働きます。
+Claude Code のフックです。Claude に英語で書かせ、手元の PLaMo 3 Translate で訳した日本語を表示します。ターミナル、T3 Code、Hermes Agent の、すべてのセッションで働きます。
 
 - Claude の返信、`AskUserQuestion` の質問と選択肢、T3 Code の `send_to_user` の文章を訳します。
 - 返信は表示だけを変えます。Claude が読む会話の記録は英語のままです。質問への答えは、日本語で Claude に届きます。

@@ -16,7 +16,7 @@
   python3,
   plamo-translate,
   model,
-  port,
+  url,
 }:
 let
   src = fetchFromGitHub {
@@ -39,7 +39,7 @@ let
   ];
   settings = ''
     export CLAUDISH_PROVIDER=openai
-    export CLAUDISH_OPENAI_URL=http://127.0.0.1:${toString port}/v1
+    export CLAUDISH_OPENAI_URL=${lib.escapeShellArg url}
     export CLAUDISH_OPENAI_EFFORT=none
     export CLAUDISH_MODEL=${lib.escapeShellArg model}
     export CLAUDISH_LANG=Japanese

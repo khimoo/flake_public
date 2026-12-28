@@ -1,8 +1,8 @@
 """Make the aiboard-* Hermes profiles match agents.json.
 
 Owned here: which aiboard-* profiles exist, the config keys listed in agents.json, the Vertex provider block,
-that the catalog plugins listed there are installed, and the API-key lines of each profile's .env. Everything
-else in a profile (sessions, state.db, OAuth logins, keys Hermes writes itself) is left alone.
+and the API-key lines of each profile's .env. Everything else in a profile (sessions, state.db, OAuth logins,
+keys Hermes writes itself) is left alone.
 """
 import fcntl
 import json
@@ -58,7 +58,6 @@ class Sync:
             self.profile(name, directory, agent)
 
     def profile(self, name, directory, agent):
-        self.install_plugins(name, directory, agent.get('plugins', []))
         self.config(name, directory, self.desired_config(agent))
         self.dotenv(directory, self.desired_env(agent))
         if agent['provider'] == 'gemini':
@@ -80,8 +79,6 @@ class Sync:
             'platform_toolsets.cli': toolsets,
             'agent.reasoning_effort': agent.get('reasoning', defaults.get('reasoning')),
         }
-        # plugins.enabled is not set: Hermes loads model-provider plugins without it, and writing the list
-        # would change which bundled plugins load.
         for key, value in self.manifest.get('profile_defaults', {}).get('config', {}).items():
             desired[key] = self.expand(value)
         if agent['provider'] == 'custom:vertexcloud':
@@ -114,17 +111,6 @@ class Sync:
             if value is not None and lookup(current, key) != value:
                 text = json.dumps(value) if isinstance(value, (list, bool)) else str(value)
                 self.run('-p', name, 'config', 'set', key, text)
-
-    # --- plugins ------------------------------------------------------------------------------------------
-    def install_plugins(self, name, directory, wanted):
-        try:
-            installed = json.loads((directory / 'plugins' / '.install-metadata.json').read_text(encoding='utf-8'))
-        except FileNotFoundError:
-            installed = {}
-        present = {entry.get('catalog', {}).get('name') for entry in installed.values()}
-        for plugin in wanted:
-            if plugin not in present:
-                self.run('-p', name, 'plugins', 'install', plugin, '--yes-deps', '--enable')
 
     # --- .env and credentials ---------------------------------------------------------------------------
     def desired_env(self, agent):

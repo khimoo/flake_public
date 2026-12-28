@@ -30,10 +30,7 @@
       "profile": "aiboard-opus",
       "model": "opus",
       "label": "Claude Opus 5.5",
-      "provider": "claude-subscription-directsdk-experimental",
-      "plugins": [
-        "claude-subscription-directsdk"
-      ]
+      "provider": "claude-cli"
     },
     "sol": {
       "kind": "hermes",

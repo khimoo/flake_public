@@ -25,6 +25,9 @@ in
             "video_gen"
           ];
           stt.enabled = false;
+          # Claude は Claude Code（プロバイダー claude-cli）だけで動かす。これが無いと、同梱の anthropic が Claude Code のログインを
+          # 借りて API を直接呼び、サブスクリプションの枠ではなく追加の料金になる。
+          auth.adopt_external_logins = false;
           # aiboard の住人（profiles/aiboard-*）も 1 つの Gateway で動かす。無いと、住人ごとに Gateway が立ち上がって残る。
           gateway.multiplex_profiles = true;
           # 待ち受けは loopback に限り、tailnet からは下の Tailscale Serve を通す。public_url は tailnet の名前を含むので、

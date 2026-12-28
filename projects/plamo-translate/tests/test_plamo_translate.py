@@ -139,6 +139,7 @@ class HookTest(unittest.TestCase):
         for name, entrypoint, started_with, translated in (
             ("terminal", "cli", {}, True),
             ("T3 Code", "t3-code", {}, True),
+            ("Hermes", "hermes-agent", {}, True),
             ("claude -p", "sdk-cli", {}, False),
             ("claude -p in the shell of Claude", "t3-code", {"CLAUDECODE": "1"}, False),
         ):

@@ -8,8 +8,8 @@ import sqlite3
 
 
 def read_by_user() -> bool:
-    """Whether a person reads this session in the terminal or in T3 Code, and not a program that runs `claude -p`."""
-    if os.environ.get("CLAUDE_CODE_ENTRYPOINT") not in ("cli", "t3-code"):
+    """Whether a person reads this session in the terminal, T3 Code or Hermes, and not a program that runs `claude -p`."""
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT") not in ("cli", "t3-code", "hermes-agent"):
         return False
     # A `claude -p` that Claude runs in its shell inherits the entrypoint, but also this marker of that shell.
     started_with = Path(f"/proc/{os.environ['CLAUDE_PID']}/environ").read_bytes().split(b"\0")

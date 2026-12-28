@@ -9,7 +9,7 @@ in
     plamo-translate
     (pkgs.callPackage ./claudish {
       inherit plamo-translate;
-      inherit (local_llm) port;
+      url = "http://127.0.0.1:${toString local_llm.port}/v1";
       model = local_llm.gemma_model;
     })
   ];

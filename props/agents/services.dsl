@@ -109,6 +109,7 @@ serve_hermes(m, u) <= {
   expose_services(m, u),
   failure_notify(m, u),
   hermes_agent(m, u),
+  pkgs.claude-code in home.home.packages(m, u),
   secrets(m, u),
   use_local_llm(m)
 }
@@ -136,6 +137,13 @@ translate_desktop(m, u) <= {
   ```,
   niri_config(m, u),
   plamo_server(m, u)
+}
+translate_hermes(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./translate_hermes.home.nix
+  ```,
+  serve_hermes(m, u),
+  use_local_llm(m)
 }
 use_aiboard(m, u) <= {
   serve_aiboard(service_host(aiboard), service_user(aiboard)),
