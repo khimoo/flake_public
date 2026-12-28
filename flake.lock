@@ -274,11 +274,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797963293,
-        "narHash": "sha256-emDIy6coDxti/kEmPXQ0j4EJpxJtCOzS9zSxMAPzvEE=",
+        "lastModified": 1798473212,
+        "narHash": "sha256-vukZKq2PDrYk5cqpi7g0P7YObk6NxWkVnW2+DCrMg5M=",
         "owner": "khimoo",
         "repo": "memex-nix",
-        "rev": "0f482b8ebb2b0c03dabec2716f87970463f87961",
+        "rev": "678d3d3f3e028da53c499f3932fadf5a19ad7a13",
         "type": "github"
       },
       "original": {

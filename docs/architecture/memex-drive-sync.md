@@ -35,13 +35,13 @@ bisync は、フィルタを通したファイル一覧を前回と比べて削�
 普通の `git add` で git-annex に入るよう、作業ツリーには普通のファイルとして置く（`annex.addunlocked`）。Obsidian と obsidian-git は何も変えずに使える。
 `annex.thin`（作業ツリーと `.git/annex/objects` を hardlink で共有する設定）は使わない。Drive へ送る前にファイルを上書きすると、古い版の唯一の中身も書き換わり、退避できなくなる。バイナリは各 PC に2部置かれる。
 
-`.gitignore` は追跡中のファイルには効かない（Git の仕様）。追跡中のファイルを「その PC だけ」にするには、`git rm --cached` で追跡から外す。`memex-sync` は、`.gitignore` に当たるのに追跡中のファイルを見つけると失敗にして知らせる（3）。
+`.gitignore` は追跡中のファイルには効かない（Git の仕様）。追跡中のファイルを「その PC だけ」にするには、`git rm --cached` で追跡から外す。`memex sync` は、`.gitignore` に当たるのに追跡中のファイルを見つけると失敗にして知らせる（3）。
 
 ## 規則と実際の保存先を合わせる
 
 `annex.largefiles` は新しく追加したファイルにだけ効き、`git add --renormalize` でも既存のファイルは移らない（2026-11-06 に確かめた）。
 規則を変えた後や、git-annex の無い環境で commit されたファイルは、規則と違う側に残る。
-`memex-sync` は前回確かめた commit からの差分と前回保留したファイル（`.gitattributes` が変わったときは全ファイル）を見て、規則と違うファイルを git-annex の公式の変換手順（[largefiles](https://git-annex.branchable.com/tips/largefiles/)）で移し、そのファイルだけを commit する（4、5）。push はユーザーに任せる。
+`memex sync` は前回確かめた commit からの差分と前回保留したファイル（`.gitattributes` が変わったときは全ファイル）を見て、規則と違うファイルを git-annex の公式の変換手順（[largefiles](https://git-annex.branchable.com/tips/largefiles/)）で移し、そのファイルだけを commit する（4、5）。push はユーザーに任せる。
 ユーザーが編集中のファイルは移さない。移すと、その編集まで自動の commit に入る。中身がまだ届いていないファイルも、種類を判定できないので保留する。どちらも次の実行で見直す。
 
 ## 中身の同期
@@ -58,7 +58,7 @@ Drive 上のファイルは中身のハッシュ名で保存される。名前�
 
 ## 変更の監視
 
-`sync.autoSync` のとき、`.git/logs/HEAD`（commit、pull、checkout のたびに追記される）の変更と 15 分ごとの定期実行で `memex-sync` を起動する。
+`sync.autoSync` のとき、`.git/logs/HEAD`（commit、pull、checkout のたびに追記される）の変更と 15 分ごとの定期実行で `memex sync` を起動する。
 中身を送れるのは commit 済みのファイルだけで、届いた所在から中身を取れるのは pull の後なので、作業ツリーではなく HEAD の reflog を見る。
 
 ## git-annex を PATH に入れる
