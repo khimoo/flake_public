@@ -53,7 +53,7 @@
 | memex の Drive 同期 | git-annex による資料の同期の運用 | [memex-drive-sync.md](./memex-drive-sync.md) |
 | Vault の骨格を編集する | Memex の Dev モードで編集する手順 | [memex-vault-skeleton.md](./memex-vault-skeleton.md) |
 | Minecraft バックアップ | インスタンスのバックアップと復元 | [minecraft-backup.md](./minecraft-backup.md) |
-| Quaderno の取り込みと送信 | 手書き PDF の取り込みと、PDF の送信 | [quaderno.md](./quaderno.md) |
+| Reading と Book Map | 本棚・机・QUADERNO の同期と復元 | [quaderno.md](./quaderno.md) |
 | X のいいねとブックマークの保存 | いいねとブックマークの保存と意味検索、定期実行 | [xsaved.md](./xsaved.md) |
 
 ## 関連

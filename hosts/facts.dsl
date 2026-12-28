@@ -8,7 +8,7 @@ architecture(nixos-work-wsl) = "x86_64-linux"
 
 build_features(nixos-desktop) = ["benchmark", "big-parallel", "kvm", "nixos-test"]
 
-# データ用ディスクの @backup をマウントする場所。minecraft_repo と quaderno_archive は、この下の相対パス。
+# データ用ディスクの @backup をマウントする場所。minecraft_repo は、この下の相対パス。
 backup_dir(nixos-desktop) = "/mnt/backup"
 data_device(nixos-desktop) = "/dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18"
 
@@ -31,7 +31,6 @@ mimikopi_hsa_override(nixos-desktop) = "10.3.0"
 minecraft_repo(nixos-desktop) = "minecraft/repo"
 minecraft_remote(nixos-desktop) = "gdrive:minecraft-backups"
 
-quaderno_archive(nixos-desktop) = "quaderno"
 
 # hibernate の復帰元（props/hardware/power.dsl）。このディスク上のスワップはホストの hardware.nix が有効にする。
 swap_device(nixos-spin713) = "/dev/disk/by-uuid/ad09652b-13f2-455f-8614-1488908f71dd"

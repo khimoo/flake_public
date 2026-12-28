@@ -10,8 +10,9 @@ service_user(workspace) = pomu
 service_host(remote_desktop) = nixos-desktop
 service_user(remote_desktop) = pomu
 
-service_host(quaderno_archive) = nixos-desktop
-service_user(quaderno_archive) = pomu
+reading_node(nixos-desktop, pomu) = "desktop"
+reading_node(nixos-spin713, pomu) = "spin713"
+reading_repository(pomu) = "rclone:gdrive:Reading-v1"
 
 service_host(alook) = nixos-desktop
 service_user(alook) = pomu
@@ -98,6 +99,8 @@ select {
 
   admin_user(nixos-desktop, pomu)
   personal_workstation_user(nixos-desktop, pomu)
+  reading_desk(nixos-desktop, pomu)
+  reading_backup(nixos-desktop, pomu)
   niri_tablet_output(nixos-desktop, pomu)
   use_hermes(nixos-desktop, pomu)
   # nixos-oci の Hermes に、このアカウントでのコマンド実行とファイルの編集を許す。
@@ -139,6 +142,7 @@ select {
 
   admin_user(nixos-spin713, pomu)
   personal_workstation_user(nixos-spin713, pomu)
+  reading_desk(nixos-spin713, pomu)
   iio_niri(nixos-spin713, pomu)
   niri_no_animations(nixos-spin713, pomu)
   remote_build(nixos-spin713, pomu)

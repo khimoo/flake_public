@@ -1,0 +1,10 @@
+reading_desk(m, u) <= {
+  failure_notify(m, u),
+  home.unsafe(m, u, reading_node(m, u), reading_repository(u)) ```nix
+    import ./reading.home.nix
+  ```
+}
+reading_backup(m, u) <= {
+  reading_desk(m, u),
+  home.programs.reading.backup.enable(m, u) = true
+}

@@ -41,10 +41,6 @@ let
       value = system configurations "test-ssh-collision";
       message = "secrets: duplicate SSH key filename";
     };
-    quaderno-archive-in-another-home = {
-      value = system configurations "test-quaderno-other-home";
-      message = "quaderno: archive points to another user's home";
-    };
     remote-build-to-itself = {
       value = system configurations "test-remote-build-self";
       message = "remote_build: this host is the home server";

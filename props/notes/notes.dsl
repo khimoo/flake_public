@@ -24,7 +24,7 @@ read_materials(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./read_materials.home.nix
   ```,
-  quaderno_exchange(m, u), use_quaderno_archive(m, u), sns_block(m), use_ai_agents(m, u),
+  sns_block(m), use_ai_agents(m, u),
   home.programs.foliate.enable(m, u) = true,
   home.programs.anki.enable(m, u) = true,
   home.programs.anki.language(m, u) = "ja_JP"

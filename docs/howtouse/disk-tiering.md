@@ -11,7 +11,7 @@ nixos-desktop では、高速な NVMe（`/`、`/nix/store`、`~/sagyo`）と SAT
 - **`@personal`（マウント先: `/mnt/personal`）**
   個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。[personal_folders.nixos.nix](../../props/system/personal_folders.nixos.nix) により、利用目的 `personal_folders` を選んだユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
 - **`@backup`（マウント先: `/mnt/backup`）**
-  バックアップ用領域です。`minecraft_backup`（利用目的 `game`）か `serve_quaderno_archive` を選ぶと、共通の規則 `backup_storage`（[backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)）がマウントします。両方を外すと次の switch でアンマウントされ、`/mnt/backup` は空のディレクトリに見えますが、subvol の中のデータは残ります。どちらかを選び直すと元どおり見えます。
+  バックアップ用領域です。`minecraft_backup`（利用目的 `game`） を選ぶと、共通の規則 `backup_storage`（[backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)）がマウントします。この目的を外すと次の switch でアンマウントされ、`/mnt/backup` は空のディレクトリに見えますが、subvol の中のデータは残ります。再度選ぶと元どおり見えます。
 - **`@vm`、`@mimikopi`、`@xsaved`**
   各コンポーネント（[windows_vm_images.nixos.nix](../../props/windows/windows_vm_images.nixos.nix)、[mimikopi.home.nix](../../props/media/mimikopi.home.nix)、[xsaved_data.user.nix](../../props/xsaved/xsaved_data.user.nix)）によってマウントされます。これら 3 つの subvol 名は コンポーネント定義ではなく、事実として [hosts/facts.dsl](../../hosts/facts.dsl)（`@vm`、`@mimikopi`）と [hosts/purposes.dsl](../../hosts/purposes.dsl)（`@xsaved`）に書き、規則が `unsafe` の引数で渡します。
   - `@vm`: 事実 `windows_vm_images_subvolume(nixos-desktop)`

@@ -61,6 +61,8 @@
       url = "github:khimoo/memex-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    reading.url = "github:khimoo/reading";
+    book-map.url = "github:khimoo/book-map";
     # comma と command-not-found が引く nix-index のデータベース。週次で生成済みのものを
     # 取り、手元で nixpkgs 全体を索引しない。判断は docs/howtouse/cli-tools/comma.md に置いた。
     nix-index-database = {

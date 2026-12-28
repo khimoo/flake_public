@@ -9,12 +9,12 @@ Google Cloud のウェルカムクレジット（$300 / 90日間、[Free Trial �
 
 ## サービス単位で接続先を解決する（`find_home_server` と `expose_services`）
 
-Quaderno の取り込みやリモートの GUI アプリ（waypipe）は手元の `nixos-desktop` に残しつつ、ビルドや `xsaved` だけをクラウド VM（`nixos-gce`）へ移せるよう、サービスごとに担当ホストを解決する。
+リモートの GUI アプリ（waypipe）は手元の `nixos-desktop` に残しつつ、ビルドや `xsaved` だけをクラウド VM（`nixos-gce`）へ移せるよう、サービスごとに担当ホストを解決する。
 
 - `expose_services`: そのアカウントが持つ `serve_*` を他のホストへ SSH / Tailscale 越しに公開する役目（`role = true`）とし、`linger = true`、`ssh_server`、`authorize_lan_key`、`tailscale` を要求する。
 - `find_home_server`: `expose_services` が有効なすべてのホスト・アカウントを走査し、`serve_*` ごとに「それを提供している唯一のホストとアカウント」を `services[<serve_*>]` に記録する。同じ `serve_*` を複数のサーバが同時に持った場合はエラーで止める。
 
-クライアント側のコンポーネント（`remote_build`, `cargo_remote_run`, `use_xsaved`, `use_quaderno_archive`, `use_alook`）は、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host` / `service_user` でどの `serve_*` をどのサーバに置くかが決まり、接続先が切り替わる。
+クライアント側のコンポーネント（`remote_build`, `cargo_remote_run`, `use_xsaved`, `use_alook`）は、[hosts/purposes.dsl](../../hosts/purposes.dsl) の事実 `service_host` / `service_user` でどの `serve_*` をどのサーバに置くかが決まり、接続先が切り替わる。
 
 ## クラウド VM には `personal_files` と age 鍵を配らず、`authorize_lan_key` で SSH を受ける
 
