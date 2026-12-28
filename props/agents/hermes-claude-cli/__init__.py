@@ -166,8 +166,11 @@ class Client:
                                        stderr=errors, text=True, start_new_session=True)
             self._running.add(process)
             try:
+                # claudish finds the question of the user only if Claude Code stores it as a string.
+                content = ("\n\n".join(block["text"] for block in blocks)
+                           if all(block["type"] == "text" for block in blocks) else blocks)
                 with process.stdin as stdin:
-                    stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n")
+                    stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
                 result = yield from self._show(process)
                 if process.wait() or not result or result["is_error"]:
                     errors.seek(0)
