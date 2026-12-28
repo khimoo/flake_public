@@ -98,6 +98,7 @@ AUTOMATIC_SENDER = re.compile(
 DAY_US = 86_400 * 1_000_000
 MAIL_ACTIVE_US = 180 * DAY_US
 MAIL_NEW_US = 7 * DAY_US
+MAIL_DECIDE_LIMIT = 15
 MAIL_BODY_CHARS = 1600
 MAIL_DETAIL_CHARS = 1500
 MAIL_TITLE_CHARS = 140
@@ -294,27 +295,21 @@ def mail_text(message: sqlite3.Row) -> str:
     return "\n".join(f"{name}: {value}" for name, value in head.items() if value) + f"\n\n{body[:MAIL_BODY_CHARS]}"
 
 
-def classify_mail(message: sqlite3.Row, gemini_decide: str) -> dict[str, Any]:
-    if AUTOMATIC_SENDER.search(message["author"] or ""):
-        verdict = {"is_task": "no", "urgency": "later"}
-    else:
-        verdict = classify_input(gemini_decide, questions=MAIL_QUESTIONS, text=mail_text(message))
-    return {**verdict, "source_type": "email", "first_seen": datetime.now(timezone.utc).isoformat()}
-
-
 def collect_mail(
     gloda: sqlite3.Connection, action_folders: list[str], state_dir: Path, gemini_decide: str
 ) -> dict[str, list[Any]]:
     seen = load_seen(state_dir)
     now_us = int(time.time() * 1_000_000)
+    unanswered_messages = [
+        message
+        for thread in mail_threads(gloda, action_folders, now_us - MAIL_ACTIVE_US)
+        if (message := unanswered(thread)) is not None
+    ]
+    active_keys = [f"mail:{message['conversationID']}" for message in unanswered_messages]
     items: list[dict[str, Any]] = []
-    active_keys: list[str] = []
-    for thread in mail_threads(gloda, action_folders, now_us - MAIL_ACTIVE_US):
-        message = unanswered(thread)
-        if message is None:
-            continue
+    budget = MAIL_DECIDE_LIMIT
+    for message in sorted(unanswered_messages, key=lambda message: (message["date"], message["id"]), reverse=True):
         origin_key = f"mail:{message['conversationID']}"
-        active_keys.append(origin_key)
         if message["date"] < seen.get(origin_key, {}).get("newest", 0):
             continue
 
@@ -323,10 +318,18 @@ def collect_mail(
         if entry is None:
             if message["date"] < now_us - MAIL_NEW_US:
                 continue
-            entry = classify_mail(message, gemini_decide)
-            if "error" in entry:
-                print(f"a mail stays unclassified until the next run: {entry['error']}", file=sys.stderr)
+            if AUTOMATIC_SENDER.search(message["author"] or ""):
+                verdict = {"is_task": "no", "urgency": "later"}
+            elif budget == 0:
                 continue
+            else:
+                budget -= 1
+                verdict = classify_input(gemini_decide, questions=MAIL_QUESTIONS, text=mail_text(message))
+                if "error" in verdict:
+                    print(f"a mail stays unclassified until the next run: {verdict['error']}", file=sys.stderr)
+                    budget = 0
+                    continue
+            entry = {**verdict, "source_type": "email", "first_seen": datetime.now(timezone.utc).isoformat()}
             seen[f"mail-msg:{uid}"] = entry
             seen[origin_key] = {"newest": message["date"]}
             save_seen(state_dir, seen)

@@ -22,10 +22,10 @@ if name == "ssh":
     os.execvp("sh", ["sh", "-c", " ".join(args[1:])])
 if name == "gemini-decide":
     text = sys.stdin.read()
+    with (fake / "asked").open("a") as f:
+        f.write(json.dumps(text) + "\\n")
     if (fake / "no-verdict").exists():
         sys.exit(1)
-    with (fake / "classified").open("a") as f:
-        f.write(json.dumps(text) + "\\n")
     print(json.dumps({{"answers": {{"is_task": {{"noul": 0.1 if "広告" in text else 0.9}}}}}}))
 if name == "hermes" and args[0] == "send":
     if (fake / "offline").exists():
@@ -500,6 +500,12 @@ class MailTest(TaskTest):
         self.run_tool("hermes-task-collect")
         return {title.removeprefix("先生: "): task for title, task in self.listed().items()}
 
+    def asked(self):
+        path = self.fake / "asked"
+        mails = [json.loads(line) for line in path.read_text().splitlines()]
+        path.unlink()
+        return [mail.partition("Subject: ")[2].partition("\n")[0] for mail in mails]
+
     def test_only_mail_that_may_need_something_becomes_a_task(self):
         self.message("日程の件", body="金曜までに\n\n\u200b\n返信をください")
         self.message("履修の案内", "要対応", attribute=MAILING_LIST)
@@ -514,8 +520,7 @@ class MailTest(TaskTest):
             tasks = self.collect()
             self.assertEqual(set(tasks), {"日程の件", "履修の案内"})
         self.assertIn("金曜までに\n返信をください", tasks["日程の件"]["detail"])
-        classified = [json.loads(line) for line in (self.fake / "classified").read_text().splitlines()]
-        self.assertEqual(len(classified), 3)
+        self.assertEqual(len(self.asked()), 3)
 
     def test_a_mail_task_closes_when_its_thread_is_answered_or_archived(self):
         sent, _ = self.message("送信済み")
@@ -558,6 +563,33 @@ class MailTest(TaskTest):
         self.assertEqual(self.collect(), {})
         (self.fake / "no-verdict").unlink()
         self.assertEqual(set(self.collect()), {"日程の件"})
+
+    def test_a_failed_classification_ends_the_requests_of_a_run_and_closes_nothing(self):
+        opened, _ = self.message("開いている件", days_ago=4)
+        self.collect()
+        self.message("判定済みの件", days_ago=3)
+        self.run_tool("hermes-task-collect", "--no-sync")
+        self.asked()
+
+        self.message("Re: 開いている件", thread=opened, days_ago=2)
+        self.message("新しい件")
+        (self.fake / "no-verdict").touch()
+        self.assertEqual(set(self.collect()), {"開いている件", "判定済みの件"})
+        self.assertEqual(self.asked(), ["新しい件"])
+
+        (self.fake / "no-verdict").unlink()
+        self.assertEqual(set(self.collect()), {"Re: 開いている件", "判定済みの件", "新しい件"})
+        self.assertEqual(len(self.asked()), 2)
+
+    def test_a_run_classifies_the_newest_15_mails_and_leaves_the_rest_to_the_next(self):
+        for hours in (*range(0, 17, 2), *range(1, 17, 2)):
+            self.message(f"{hours} 時間前", days_ago=hours / 24)
+        self.message("PR", days_ago=0, author="someone <notifications@github.com>")
+
+        self.assertEqual(set(self.collect()), {f"{hours} 時間前" for hours in range(15)})
+        self.assertEqual(len(self.asked()), 15)
+        self.assertEqual(set(self.collect()), {f"{hours} 時間前" for hours in range(17)})
+        self.assertEqual(len(self.asked()), 2)
 
     def test_an_index_that_cannot_be_read_closes_nothing_and_does_not_stop_the_sync(self):
         self.message("日程の件")
