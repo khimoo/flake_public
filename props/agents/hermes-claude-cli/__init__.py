@@ -207,6 +207,7 @@ class Client:
                 result = event
             # The messages of a subagent are for Claude.
             if event["type"] != "assistant" or event.get("parent_tool_use_id") or event.get("error"):
+                yield _chunk()
                 continue
             last_usage = event["message"]["usage"]
             for block in event["message"]["content"]:
@@ -227,6 +228,8 @@ profile = ModelProvider(
     supports_streaming=True,
     request_options=lambda request: {"effort": request.effort},
 ).profile()
+# Hermes never streams from the `acp://` address that it gives every external process, whatever `supports_streaming` says.
+profile.base_url = f"process://{NAME}"
 profile.native_reasoning_details_type = SESSION
 profile.default_aux_model = "haiku"
 # Claude Code compacts its own session. A smaller value makes Hermes compact a history that Claude Code does not read.
