@@ -163,7 +163,9 @@ Claude Code と Codex が live symlink で読んでいる `shared/skills/` と�
 
 ### Claude は Claude Code に丸ごと任せる
 
-[hermes-claude-cli](../../../props/agents/hermes-claude-cli/__init__.py) は、Hermes の 1 回の要求を `claude -p` の 1 回のターンにする。会話の続きは Claude Code のセッションが持ち、Hermes は表示した文だけを持つ。書き直した日本語を Claude に読ませないためでもある。
+[hermes-claude-cli](../../../props/agents/hermes-claude-cli/__init__.py) は、Hermes の 1 回の要求を Claude Code の 1 回のターンにする。会話の続きは Claude Code のセッションが持ち、Hermes は表示した文だけを持つ。書き直した日本語を Claude に読ませないためでもある。
+
+Claude Code は、返答した後も 10 分は開いたままにし、次の発言をそのまま渡す。10 分を過ぎた後や、前の返答に戻ったとき、モデルなどの設定を変えたとき、返答を止めたときは、その返答までのセッションを複製して開き直す。会話は失われない。
 
 - 上流のプラグイン `claude-subscription-directsdk` は使わない。`claude -p` を設定、フック、ツールなしで動かし、ツールは Hermes が実行するので、`claudish` もスキルも効かない（Hermes 1.0.6 で確認）。
 - 同梱のプロバイダー `anthropic` は、サーバでは [auth.adopt_external_logins](../../../props/agents/serve_hermes.nixos.nix) で止める。Claude Code のログインを借りて API を直接呼び、追加の料金になる。

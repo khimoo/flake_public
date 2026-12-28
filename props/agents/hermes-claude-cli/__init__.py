@@ -1,12 +1,14 @@
 """Hermes model provider: one request of Hermes is one whole turn of Claude Code.
 
 Claude Code runs its own tools with the user's settings, hooks and login, and keeps the conversation in its own session.
-Hermes shows and stores what Claude Code displays, together with the session that continues from there.
+Hermes shows and stores what Claude Code displays, together with the place in the session that continues from there.
+Claude Code stays open for a while after its answer, so that the next request does not have to load the session again.
 """
 
 import asyncio
 from collections.abc import Iterator
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -15,6 +17,7 @@ import signal
 import subprocess
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 
 from providers import register_provider
@@ -26,6 +29,11 @@ SESSION = f"{NAME}.native_assistant"
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 # Hermes gives up on a stream that is silent for minutes, but a command or the wait for the GPU can take longer.
 HEARTBEAT_S = 30
+IDLE_S = 600
+# `claude -p` gives subagents in the background this long, and lets a command run until its own time limit.
+BACKGROUND_S = 600
+# Claude Code starts to answer the end of a background task in less than a second.
+FOLLOW_UP_S = 10
 NOTE = """
 The text above was written for the tools of Hermes, which you do not have. Use your own tools for the same purpose.
 `skill_view(NAME)` means: read `~/.hermes/skills/NAME/SKILL.md` or `~/.hermes/skills/*/NAME/SKILL.md`.
@@ -57,30 +65,31 @@ def _block(part: dict) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": data[1], "data": data[2]}}
 
 
-def _session(message: dict, cwd: str) -> str | None:
-    """The Claude Code session that ends with this reply, if it still exists. Sessions belong to a directory."""
+def _place(message: dict, cwd: str) -> tuple[str, str | None] | None:
+    """The session and its message that this reply ends with, if they still exist. Sessions belong to a directory."""
     for detail in message.get("reasoning_details") or []:
         if detail.get("type") == SESSION and detail["cwd"] == cwd:
+            session, last = detail["session_id"], detail.get("message")
             projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-            if any(projects.glob(f"*/{detail['session_id']}.jsonl")):
-                return detail["session_id"]
+            for path in projects.glob(f"*/{session}.jsonl"):
+                if not last or last in path.read_text():
+                    return session, last
     return None
 
 
-def _prompt(messages: list[dict], cwd: str) -> tuple[str | None, list[dict]]:
-    """The session to continue, and what was said since."""
-    session, since = None, 0
-    for index, message in enumerate(messages, 1):
-        if message["role"] == "assistant" and (found := _session(message, cwd)):
-            session, since = found, index
-    asked = max((index for index, message in enumerate(messages, 1) if message["role"] == "assistant"), default=0)
-    blocks = [_block(part) for message in messages[max(since, asked):] for part in _parts(message)]
+def _prompt(messages: list[dict], cwd: str) -> tuple[tuple[str, str | None] | None, list[dict]]:
+    """The place to continue from, and what was said since."""
+    replies = [index for index, message in enumerate(messages, 1) if message["role"] == "assistant"]
+    asked = replies[-1] if replies else 0
+    place, since = next(((found, index) for index in reversed(replies) if (found := _place(messages[index - 1], cwd))),
+                        (None, 0))
+    blocks = [_block(part) for message in messages[asked:] for part in _parts(message)]
     # Another model answered in between, or the session is gone.
     missed = [f"{message['role']}: {text}" for message in messages[since:asked]
               if message["role"] != "tool" and (text := _text(message))]
     if missed:
         blocks.insert(0, {"type": "text", "text": "\n\n".join(["Earlier in this conversation:", *missed, "Now:"])})
-    return session, blocks
+    return place, blocks
 
 
 def _chunk(finish_reason: str | None = None, usage: SimpleNamespace | None = None, **delta) -> SimpleNamespace:
@@ -96,6 +105,154 @@ def _usage(last: dict, output_tokens: int) -> SimpleNamespace:
                            prompt_tokens_details=SimpleNamespace(cached_tokens=cached))
 
 
+def _patience(tasks: list[dict]) -> float:
+    if any(task["task_type"] == "local_bash" for task in tasks):
+        return math.inf
+    return BACKGROUND_S if tasks else FOLLOW_UP_S
+
+
+class Process:
+    """One running Claude Code."""
+
+    def __init__(self, command: list[str], system: tuple[str, str], cwd: str):
+        option, text = system
+        self._errors = tempfile.TemporaryFile("w+")
+        self._system = tempfile.NamedTemporaryFile("w")
+        self._system.write(text)
+        self._system.flush()
+        # Hermes loads its providers while it loads this module.
+        from terminal_backends.local import served_profile_child_env
+
+        # The `env` that Hermes offers a client lacks what hooks and commands need, such as XDG_RUNTIME_DIR.
+        env = served_profile_child_env() | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent"}
+        self._process = subprocess.Popen([*command, option, self._system.name], cwd=cwd, env=env,
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors, text=True,
+                                         start_new_session=True)
+        self._lines: queue.SimpleQueue[str | None] = queue.SimpleQueue()
+        self.idle = self._stopped = False
+        threading.Thread(target=self._read, daemon=True).start()
+
+    @property
+    def alive(self) -> bool:
+        return not self._stopped and self._process.poll() is None
+
+    def stop(self) -> None:
+        if self.alive:
+            self._stopped = True
+            os.killpg(self._process.pid, signal.SIGTERM)
+
+    def _read(self) -> None:
+        with self._process.stdout as lines:
+            for line in lines:
+                self._lines.put(line)
+                # A timer of Claude Code started a turn that nobody would see.
+                if self.idle and json.loads(line).get("subtype") == "init":
+                    self.stop()
+        self._process.wait()
+        self._lines.put(None)
+
+    def _error(self, result: dict) -> ClaudeCodeError:
+        self._errors.seek(0)
+        detail = (result.get("result") or "\n".join(result.get("errors") or [])
+                  or self._errors.read()[-2000:].strip() or f"exit {self._process.poll()}")
+        return ClaudeCodeError(f"Claude Code: {detail}", result.get("api_error_status"))
+
+    def answer(self, blocks: list[dict]) -> Iterator[SimpleNamespace]:
+        """Yield what Claude Code displays, and return its usage and the place where the answer ends."""
+        # claudish finds the question of the user only if Claude Code stores it as a string.
+        content = ("\n\n".join(block["text"] for block in blocks)
+                   if all(block["type"] == "text" for block in blocks) else blocks)
+        self._process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
+        self._process.stdin.flush()
+        last, usage, output_tokens, separator = None, {}, 0, ""
+        # Claude Code answers again when its background tasks end.
+        result, answered, tasks, unread, waiting, deadline = None, False, [], False, False, math.inf
+        while (left := deadline - time.monotonic()) > 0:
+            try:
+                line = self._lines.get(timeout=min(HEARTBEAT_S, left))
+            except queue.Empty:
+                yield _chunk()
+                continue
+            if line is None:
+                raise self._error({})
+            event = json.loads(line)
+            match event["type"], event.get("subtype"):
+                case "system", "init":
+                    waiting, unread, deadline = False, False, math.inf
+                case "system", "background_tasks_changed":
+                    tasks = event["tasks"]
+                    if waiting:
+                        deadline = time.monotonic() + _patience(tasks)
+                case "system", "task_notification":
+                    unread = True
+                case "user", _:
+                    # Claude reads the news together with the results of its tools.
+                    unread = False
+                case "result", _:
+                    result = event
+                    if result["is_error"]:
+                        raise self._error(result)
+                    output_tokens += result["usage"]["output_tokens"]
+                    # A resumed session first reports the background tasks that ended with its old process.
+                    answered = answered or (result.get("origin") or {}).get("kind") != "task-notification"
+                    if answered and not tasks and not unread:
+                        break
+                    waiting, deadline = True, time.monotonic() + _patience(tasks)
+            # The messages of a subagent are for Claude.
+            if event["type"] != "assistant" or event.get("parent_tool_use_id") or event.get("error"):
+                yield _chunk()
+                continue
+            last, usage = event["uuid"], event["message"]["usage"]
+            for block in event["message"]["content"]:
+                if block["type"] == "text" and block["text"]:
+                    yield _chunk(content=separator + block["text"])
+                    separator = "\n\n"
+                elif block["type"] == "tool_use":
+                    call = json.dumps(block["input"], ensure_ascii=False)
+                    yield _chunk(reasoning_content=f"{block['name']} {call[:300]}\n")
+        if tasks:
+            self.stop()
+        return _usage(usage, output_tokens), (result["session_id"], last)
+
+
+class Idle:
+    """The processes that wait for the next request, by the place where their session ends."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._processes: dict[tuple[str, str | None], tuple[Process, tuple, threading.Timer]] = {}
+
+    def put(self, place: tuple[str, str | None], process: Process, launch: tuple) -> None:
+        timer = threading.Timer(IDLE_S, self._expire, (place,))
+        timer.daemon = True
+        with self._lock:
+            process.idle = True
+            self._processes[place] = process, launch, timer
+        timer.start()
+
+    def take(self, place: tuple[str, str | None], launch: tuple) -> Process | None:
+        with self._lock:
+            process, launched, timer = self._processes.pop(place, (None, None, None))
+            if not process:
+                return None
+            process.idle = False
+        timer.cancel()
+        if launched == launch and process.alive:
+            return process
+        process.stop()
+        return None
+
+    def _expire(self, place: tuple[str, str | None]) -> None:
+        with self._lock:
+            process, _, _ = self._processes.pop(place, (None, None, None))
+        if process:
+            process.stop()
+
+
+# Hermes makes a new client for many requests.
+IDLE = Idle()
+
+
 class Client:
     # It is a complete client, so Hermes must not wrap it in one for HTTP.
     HERMES_SKIP_TRANSPORT_WRAP = True
@@ -105,12 +262,11 @@ class Client:
     def __init__(self, *, command: str | None = None, base_url: str | None = None, api_key: str | None = None, **_):
         self.command, self.base_url, self.api_key = command or "claude", base_url, api_key
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
-        self._running: set[subprocess.Popen] = set()
+        self._running: set[Process] = set()
 
     def cancel(self) -> None:
         for process in tuple(self._running):
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
+            process.stop()
 
     close = cancel
 
@@ -136,14 +292,13 @@ class Client:
                 **_) -> Iterator[SimpleNamespace]:
         # Hermes withholds its terminal from side tasks such as titles and reviews. Claude Code must not get around that.
         agent = any(tool["function"]["name"] == "terminal" for tool in tools or [])
-        # Hermes loads its providers while it loads these modules.
+        # Hermes loads its providers while it loads this module.
         from agent.runtime_cwd import resolve_agent_cwd
-        from terminal_backends.local import served_profile_child_env
 
         cwd = str(resolve_agent_cwd())
         system = "\n\n".join(_text(message) for message in messages if message["role"] in ("system", "developer"))
         said = [message for message in messages if message["role"] not in ("system", "developer")]
-        session, blocks = _prompt(said, cwd if agent else "")
+        place, blocks = _prompt(said, cwd if agent else "")
         command = [self.command, "-p", "--model", model, "--verbose",
                    "--input-format", "stream-json", "--output-format", "stream-json"]
         if effort in EFFORTS:
@@ -151,75 +306,34 @@ class Client:
         if agent:
             # Nobody can answer a permission prompt here.
             command += ["--permission-mode", "auto"]
-            if session:
-                # A fork, because the user can go back in Hermes and continue from an earlier reply.
-                command += ["--resume", session, "--fork-session"]
         else:
             command += ["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
-        with tempfile.NamedTemporaryFile("w") as prompt, tempfile.TemporaryFile("w+") as errors:
-            prompt.write(system + NOTE if agent else system)
-            prompt.flush()
-            command += ["--append-system-prompt-file" if agent else "--system-prompt-file", prompt.name]
-            # The `env` that Hermes offers a client lacks what hooks and commands need, such as XDG_RUNTIME_DIR.
-            env = served_profile_child_env() | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent"}
-            process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=errors, text=True, start_new_session=True)
-            self._running.add(process)
-            try:
-                # claudish finds the question of the user only if Claude Code stores it as a string.
-                content = ("\n\n".join(block["text"] for block in blocks)
-                           if all(block["type"] == "text" for block in blocks) else blocks)
-                with process.stdin as stdin:
-                    stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
-                result = yield from self._show(process)
-                if process.wait() or not result or result["is_error"]:
-                    errors.seek(0)
-                    detail = (result or {}).get("result") or errors.read()[-2000:].strip() or f"exit {process.returncode}"
-                    raise ClaudeCodeError(f"Claude Code: {detail}", (result or {}).get("api_error_status"))
-                details = [{"type": SESSION, "session_id": result["session_id"], "cwd": cwd}] if agent else None
-                yield _chunk("stop", _usage(result["last_usage"], result["usage"]["output_tokens"]),
-                             reasoning_details=details)
-            finally:
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGTERM)
-                process.wait()
-                process.stdout.close()
+        prompt = ("--append-system-prompt-file", system + NOTE) if agent else ("--system-prompt-file", system)
+        launch = (command, prompt, cwd)
+        process = place and IDLE.take(place, launch)
+        if not process:
+            if place:
+                # A fork, because the user can go back in Hermes and continue from an earlier reply.
+                session, last = place
+                command = [*command, "--resume", session, "--fork-session"]
+                command += ["--resume-session-at", last] if last else []
+            process = Process(command, prompt, cwd)
+        self._running.add(process)
+        kept = False
+        try:
+            usage, end = yield from process.answer(blocks)
+            details = None
+            if agent:
+                session, last = end
+                details = [{"type": SESSION, "session_id": session, "message": last, "cwd": cwd}]
                 self._running.discard(process)
-
-    def _show(self, process: subprocess.Popen) -> Iterator[SimpleNamespace]:
-        """Yield what Claude Code displays, and return its last result."""
-        lines: queue.SimpleQueue[str | None] = queue.SimpleQueue()
-
-        def read() -> None:
-            for line in process.stdout:
-                lines.put(line)
-            lines.put(None)
-
-        threading.Thread(target=read, daemon=True).start()
-        result, last_usage, separator = None, {}, ""
-        while True:
-            try:
-                line = lines.get(timeout=HEARTBEAT_S)
-            except queue.Empty:
-                yield _chunk()
-                continue
-            if line is None:
-                return result and result | {"last_usage": last_usage}
-            event = json.loads(line)
-            if event["type"] == "result":
-                result = event
-            # The messages of a subagent are for Claude.
-            if event["type"] != "assistant" or event.get("parent_tool_use_id") or event.get("error"):
-                yield _chunk()
-                continue
-            last_usage = event["message"]["usage"]
-            for block in event["message"]["content"]:
-                if block["type"] == "text" and block["text"]:
-                    yield _chunk(content=separator + block["text"])
-                    separator = "\n\n"
-                elif block["type"] == "tool_use":
-                    call = json.dumps(block["input"], ensure_ascii=False)
-                    yield _chunk(reasoning_content=f"{block['name']} {call[:300]}\n")
+                IDLE.put(end, process, launch)
+                kept = True
+            yield _chunk("stop", usage, reasoning_details=details)
+        finally:
+            self._running.discard(process)
+            if not kept:
+                process.stop()
 
 
 profile = ModelProvider(
