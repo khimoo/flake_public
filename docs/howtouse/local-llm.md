@@ -175,7 +175,7 @@ GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `
 
 ## Claude の返信を日本語に書き直す
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) で `translate_claude(<ホスト>, <ユーザー>)` を選ぶと、[claudish-to-english](https://github.com/gvzdv/claudish-to-english) が Gemma 4 で、Claude Code の返信、質問の画面、T3 Code の `send_to_user` の文章を平易な日本語に書き直します。フックは設定 repo の `claude/settings.json` が呼びます。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) で `translate_claude(<ホスト>, <ユーザー>)` を選ぶと、[claudish-to-english](https://github.com/gvzdv/claudish-to-english) が Gemma 4 で、Claude Code の返信、質問の画面、T3 Code の `send_to_user` の文章を日本語に書き直します。フックは設定 repo の `claude/settings.json` が呼びます。
 
 - 書き直すのは、端末、T3 Code、[Hermes](cli-tools/hermes-agent.md#claude-のモデルで使う) で開いたセッションの返信です。`claude -p` とサブエージェントの返信は、そのまま出します。
 - GPU をほかの処理が使っている間は、順番が来るまで待ちます。その間、返信は表示されず、Claude も次の作業に進みません。4 時間近く待っても順番が来なければ、英語のまま出します。待たずに続けるには、[PLaMo に切り替えます](#gpu-を待たずに作業を続ける)。

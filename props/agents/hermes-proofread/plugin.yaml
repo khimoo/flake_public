@@ -1,0 +1,4 @@
+name: proofread
+kind: backend
+version: 1.0.0
+description: Gemma proofreads the Japanese replies of Qwen

@@ -25,6 +25,8 @@ in
             "video_gen"
           ];
           stt.enabled = false;
+          # 既定の 30 秒では、Gemma 4 を読み込んで長い返信を校正する（hermes-proofread）には足りない。
+          plugins.hook_callback_timeout = 60;
           # Claude は Claude Code（プロバイダー claude-cli）だけで動かす。これが無いと、同梱の anthropic が Claude Code のログインを
           # 借りて API を直接呼び、サブスクリプションの枠ではなく追加の料金になる。
           auth.adopt_external_logins = false;

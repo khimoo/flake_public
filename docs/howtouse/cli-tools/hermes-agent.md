@@ -40,7 +40,17 @@ hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
 - Hermes だけにあるツール（記憶の書き込み、過去の会話の検索、スマホの予定など）は使えない。使うときは、ほかのモデルに切り替える。
 - 返信は、1 文字ずつではなく、書き終えたひとまとまりごとに表示される。
 
-`nixos-oci` では、[translate_hermes](../../../props/agents/services.dsl) が返信を [Gemma 4 で平易な日本語に書き直す](../local-llm.md#claude-の返信を日本語に書き直す)。
+`nixos-oci` では、[translate_hermes](../../../props/agents/services.dsl) が返信を [Gemma 4 で日本語に書き直す](../local-llm.md#claude-の返信を日本語に書き直す)。
+
+## Qwen の返信を校正する
+
+`translate_hermes` を選んだホストでは、Qwen（`local-qwen4` と `glimmer-or-qwen4`）の日本語の返信を Gemma 4 が校正する。元の返信がまず表示され、校正が済むと置き換わる。会話の履歴にも校正後の文が残る。
+
+- コード、URL、リンク先は Gemma 4 に渡さず、元のまま戻す。字下げだけで書かれたコードは見分けられず、書き換わることがある。
+- Gemma 4 が 55 秒以内に答えなければ、元の返信のままにする。理由は `~/.hermes/logs/agent.log` に残る。
+- GPU には 1 つのモデルしか載らないので、校正の後の Qwen は、読み込み直す分だけ答え始めるのが遅い。
+- 止めるときは、そのホストで `claudish-ctl off` を実行する。Claude の返信の書き直しも止まる。`claudish-ctl on` で戻る。
+- aiboard の住人など、ほかのプロファイルの返信は校正しない。
 
 ## 別の PC から開く
 

@@ -1,7 +1,8 @@
-# claudish-to-english（返信を平易な文に書き直す Claude Code のフック）を、上流のスクリプトのまま、ローカルの Gemma 4 で動かす。
+# claudish-to-english（返信を読みやすい文に書き直す Claude Code のフック）を、ローカルの Gemma 4 で動かす。
 # 上流のプラグインとしては入れない。プラグインの hooks.json は 60 秒で打ち切るので、GPU の順番を待てない。
 {
   lib,
+  applyPatches,
   fetchFromGitHub,
   symlinkJoin,
   writeShellApplication,
@@ -19,12 +20,17 @@
   url,
 }:
 let
-  src = fetchFromGitHub {
-    owner = "gvzdv";
-    repo = "claudish-to-english";
-    # v0.10.0
-    rev = "346702bbe0aaaae08cb45e8959c11a55cd476f88";
-    hash = "sha256-Aypqr+2SUKrLdxvfVJVq6QPFH3TjY+6o3mXAe9DiKSE=";
+  src = applyPatches {
+    name = "claudish-to-english-src";
+    src = fetchFromGitHub {
+      owner = "gvzdv";
+      repo = "claudish-to-english";
+      # v0.10.0
+      rev = "346702bbe0aaaae08cb45e8959c11a55cd476f88";
+      hash = "sha256-Aypqr+2SUKrLdxvfVJVq6QPFH3TjY+6o3mXAe9DiKSE=";
+    };
+    # 短い文とやさしい言葉で書き直させる上流の指示は、返信の細部まで削る。
+    patches = [ ./keep-details.patch ];
   };
 
   runtimeInputs = [
@@ -64,6 +70,19 @@ let
     '';
   };
 
+  text = writeShellApplication {
+    name = "claudish-text";
+    inherit runtimeInputs;
+    text = ''
+      ${settings}
+      # Hermes がプラグインを打ち切る時間（serve_hermes.nixos.nix）より短くする。打ち切られると、Hermes は次の 1 分間も呼ばない。
+      export CLAUDISH_MD_TIMEOUT=55
+      export TMPDIR=$XDG_RUNTIME_DIR
+      export CLAUDISH_SOURCE=${src}
+      PYTHONPATH=${plamo-translate}/lib exec ${python3.interpreter} -B ${./text.py}
+    '';
+  };
+
   ctl = writeShellApplication {
     name = "claudish-ctl";
     inherit runtimeInputs;
@@ -96,12 +115,13 @@ symlinkJoin {
   name = "claudish-to-english-0.10.0";
   paths = [
     hook
+    text
     ctl
     translator
   ];
   passthru = { inherit src; };
   meta = {
-    description = "Rewrite Claude Code replies in plain Japanese with the local Gemma 4";
+    description = "Rewrite replies in readable Japanese with the local Gemma 4";
     homepage = "https://github.com/gvzdv/claudish-to-english";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;

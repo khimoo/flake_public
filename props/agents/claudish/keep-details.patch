@@ -1,0 +1,22 @@
+--- a/md-core.sh
++++ b/md-core.sh
+@@ -62,7 +62,7 @@
+ }
+ 
+ md_system_prompt() {
+-  _md_sys="You rewrite Markdown prose into much simpler, plain language. Write the rewrite in the same language as the file you are rewriting. Keep every fact, name, number, link, and file path. Keep all Markdown structure — headings, lists, tables, and links. Do NOT change fenced code blocks or any YAML frontmatter; reproduce them exactly. Use short sentences and everyday words. Output ONLY the rewritten Markdown, with no preamble, labels, or commentary."
++  _md_sys="You rewrite Markdown prose into natural, easy-to-read prose. Write the rewrite in the same language as the file you are rewriting. Keep every fact, name, number, link, and file path. Keep all Markdown structure — headings, lists, tables, and links. Do NOT change fenced code blocks or any YAML frontmatter; reproduce them exactly. Output ONLY the rewritten Markdown, with no preamble, labels, or commentary."
+   # A configured language overrides "same language as the file" — it is the last
+   # word in the prompt, and it names the language explicitly. The line goes on
+   # BEFORE the prompt-file check on purpose: a usable CLAUDISH_MD_PROMPT_FILE
+--- a/rewrite.sh
++++ b/rewrite.sh
+@@ -293,7 +293,7 @@
+   # Base system prompt, replaceable via CLAUDISH_PROMPT_FILE (a file holding the
+   # whole prompt). An unset/empty/unreadable file falls back to this default, so
+   # a bad path never stops rewrites — it just uses the built-in prompt.
+-  sys="You rewrite the assistant's message into much simpler, plain language. Write the rewrite in the same language as the message you are rewriting. Keep every fact, name, number, and file path. Use short sentences and everyday words. Leave fenced code blocks unchanged. Output ONLY the rewritten message with no preamble, labels, or commentary."
++  sys="You rewrite the assistant's message into natural, easy-to-read prose. Write the rewrite in the same language as the message you are rewriting. Keep every fact, name, number, and file path. Leave fenced code blocks unchanged. Output ONLY the rewritten message with no preamble, labels, or commentary."
+   # Style presets replace the BASE prompt only: the language line below still
+   # applies, and a usable CLAUDISH_PROMPT_FILE still replaces everything —
+   # custom prompt > style > built-in.
