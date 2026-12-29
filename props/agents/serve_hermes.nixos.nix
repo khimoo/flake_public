@@ -25,8 +25,9 @@ in
             "video_gen"
           ];
           stt.enabled = false;
-          # 既定の 30 秒では、Gemma 4 を読み込んで長い返信を校正する（hermes-proofread）には足りない。
-          plugins.hook_callback_timeout = 60;
+          # プラグインを時間で打ち切らない。返信の書き直し（hermes-claudish）は GPU の順番を待ち、設定できる上限の 600 秒を超えることがある。
+          # 固まったプラグインは、30 分動きのない会話を止める agent.gateway_timeout が止める。
+          plugins.hook_callback_timeout = 0;
           # Claude は Claude Code（プロバイダー claude-cli）だけで動かす。これが無いと、同梱の anthropic が Claude Code のログインを
           # 借りて API を直接呼び、サブスクリプションの枠ではなく追加の料金になる。
           auth.adopt_external_logins = false;

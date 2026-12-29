@@ -1,14 +1,3 @@
---- a/md-core.sh
-+++ b/md-core.sh
-@@ -62,7 +62,7 @@
- }
- 
- md_system_prompt() {
--  _md_sys="You rewrite Markdown prose into much simpler, plain language. Write the rewrite in the same language as the file you are rewriting. Keep every fact, name, number, link, and file path. Keep all Markdown structure — headings, lists, tables, and links. Do NOT change fenced code blocks or any YAML frontmatter; reproduce them exactly. Use short sentences and everyday words. Output ONLY the rewritten Markdown, with no preamble, labels, or commentary."
-+  _md_sys="You rewrite Markdown prose into natural, easy-to-read prose. Write the rewrite in the same language as the file you are rewriting. Keep every fact, name, number, link, and file path. Keep all Markdown structure — headings, lists, tables, and links. Do NOT change fenced code blocks or any YAML frontmatter; reproduce them exactly. Output ONLY the rewritten Markdown, with no preamble, labels, or commentary."
-   # A configured language overrides "same language as the file" — it is the last
-   # word in the prompt, and it names the language explicitly. The line goes on
-   # BEFORE the prompt-file check on purpose: a usable CLAUDISH_MD_PROMPT_FILE
 --- a/rewrite.sh
 +++ b/rewrite.sh
 @@ -293,7 +293,7 @@

@@ -25,7 +25,7 @@ inputs: final: prev: {
           cp -r "$bundled" "$plugins"
           chmod -R u+w "$plugins"
           cp -r ${../props/agents/hermes-claude-cli} "$plugins/model-providers/claude-cli"
-          cp -r ${../props/agents/hermes-proofread} "$plugins/proofread"
+          cp -r ${../props/agents/hermes-claudish} "$plugins/claudish"
         '';
       });
 }

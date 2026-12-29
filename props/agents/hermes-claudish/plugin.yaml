@@ -1,0 +1,4 @@
+name: claudish
+kind: backend
+version: 2.0.0
+description: claudish rewrites the replies of Qwen in Japanese, as it does those of Claude

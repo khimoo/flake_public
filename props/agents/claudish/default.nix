@@ -70,19 +70,6 @@ let
     '';
   };
 
-  text = writeShellApplication {
-    name = "claudish-text";
-    inherit runtimeInputs;
-    text = ''
-      ${settings}
-      # Hermes がプラグインを打ち切る時間（serve_hermes.nixos.nix）より短くする。打ち切られると、Hermes は次の 1 分間も呼ばない。
-      export CLAUDISH_MD_TIMEOUT=55
-      export TMPDIR=$XDG_RUNTIME_DIR
-      export CLAUDISH_SOURCE=${src}
-      PYTHONPATH=${plamo-translate}/lib exec ${python3.interpreter} -B ${./text.py}
-    '';
-  };
-
   ctl = writeShellApplication {
     name = "claudish-ctl";
     inherit runtimeInputs;
@@ -115,7 +102,6 @@ symlinkJoin {
   name = "claudish-to-english-0.10.0";
   paths = [
     hook
-    text
     ctl
     translator
   ];
