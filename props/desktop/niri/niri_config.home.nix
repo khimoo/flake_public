@@ -59,7 +59,7 @@ let
             "xcursor-size 24"
           ])
           # 通知デーモンやシステムトレイから非フォーカスのアプリへフォーカスを移す xdg-activation を許可する。
-          (block "debug" [ "honor-xdg-activation-with-invalid-serial" ])
+          (block "debug" ([ "honor-xdg-activation-with-invalid-serial" ] ++ collect "debug"))
           (block "input" ([ "keyboard { xkb { ${layout}; }; }" ] ++ collect "input"))
           (block "environment" (
             map (name: "${name} ${quote environment.${name}}") (builtins.attrNames environment)
@@ -95,6 +95,7 @@ in
           options =
             lib.genAttrs
               [
+                "debug"
                 "input"
                 "animations"
                 "binds"

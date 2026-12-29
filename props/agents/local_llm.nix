@@ -11,6 +11,10 @@
   # モデルを読み込むときに空いている必要がある VRAM（MiB）。仮の値（docs/howtouse/local-llm.md の「必要な VRAM を測る」）。
   # RX 6600 でこの値で動いたが、これより小さい空きで動くかは分かっていない。
   load_vram_mib = 6000;
+  # モデルを載せた後も、デスクトップのために空けておく VRAM（MiB）。384 では、画面のバッファを確保できない
+  # 失敗（amdgpu の Failed to pin framebuffer）が続いた。上流は、デスクトップと共用する AMD の GPU に 3072 を勧める。
+  # 増やすほど、VRAM に載る重みが減って遅くなる。
+  reserve_vram_mib = 1536;
   # クライアントに知らせる長さ。Colab の L4 で動く Glimmer の --ctx-size で、これより大きいと、クライアントが圧縮せずに送り、
   # HTTP 400 を繰り返す。ローカルのモデルも、3 ビット量子化のため長いプロンプトで指示を見失うので、同じ値に揃える
   # （docs/howtouse/local-llm.md）。

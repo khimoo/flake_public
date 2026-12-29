@@ -18,8 +18,9 @@ gpu_device(nixos-desktop) = "/sys/bus/pci/devices/0000:43:00.0"
 # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる（iio_niri）。
 internal_output(nixos-spin713) = "eDP-1"
 
-# ペンタブレット（液タブ）の描画先の出力名。ペンの座標をこの出力に合わせる（niri_tablet_output）。
-tablet_output(nixos-desktop) = "DP-2"
+# ペンタブレット（液タブ）の描画先の画面。ペンの座標をこの画面に合わせる（niri_tablet_output）。
+# DP-2 のような接続名は GPU を足すと変わるので、niri msg outputs に出る画面の名前で書く。
+tablet_output(nixos-desktop) = "PNP(ROW) AAA Unknown"
 
 # ビルドはデスクトップに回す。このマシンは 4 スレッドで、/nix も SD カード上にある。
 # デスクトップに繋がらないときに黙って手元でビルドさせず、失敗させて人が判断する（remote_build）。

@@ -16,7 +16,12 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  boot.kernelParams = [ "btusb.enable_autosuspend=n" ];
+  boot.kernelParams = [
+    "btusb.enable_autosuspend=n"
+    # 液タブは信号が無いと約 0.4 秒の切断を繰り返し、そのたびに Niri と kanshi が画面を並べ直す。
+    # 1.5 秒以内に同じ画面が戻る切断を無視する。RX 6600 の HDMI の端子だけに効き、DisplayPort からの変換には効かない。
+    "amdgpu.hdmi_hpd_debounce_delay_ms=1500"
+  ];
 
   fileSystems."/" =
     { device = "/dev/disk/by-uuid/ba34f80b-e2bf-4c8e-9c49-39451eef7433";

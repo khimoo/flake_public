@@ -75,6 +75,7 @@
         qwenModel = local_llm.model;
         gemmaModel = local_llm.gemma_model;
         loadVramMib = local_llm.load_vram_mib;
+        reserveVramMib = local_llm.reserve_vram_mib;
       };
     in
     pkgs.testers.runNixOSTest {

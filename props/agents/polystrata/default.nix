@@ -15,6 +15,7 @@
   qwenModel,
   gemmaModel,
   loadVramMib,
+  reserveVramMib,
 }:
 let
   version = "0.2.20-poly.18";
@@ -164,7 +165,7 @@ cat > "$CFG" <<JSON
     "--kv-block-cache",
     "--prompt-batch", "512",
     "--stage-mib", "128",
-    "--vram-reserve-mib", "384",
+    "--vram-reserve-mib", "${toString reserveVramMib}",
     "--any-node",
     "--draft-vocab-file", "@out@/share/polystrata/terminal/data/draft_vocab.bin",
     "--draft-head-q4"
@@ -197,7 +198,7 @@ cat > "$STATE_DIR/strata-gemma4.json" <<JSON
     "--expert-profile", "$STATE_DIR/pack/gemma4/expert-profile.txt",
     "--draft-model", "$STATE_DIR/models/${gemmaDraftName}",
     "--kv-whole",
-    "--vram-reserve-mib", "384",
+    "--vram-reserve-mib", "${toString reserveVramMib}",
     "--any-node"
   ],
   "cwd": "@out@/share/polystrata/terminal",
