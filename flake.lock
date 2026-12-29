@@ -251,11 +251,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1798555176,
-        "narHash": "sha256-QVg1A8NzIooCjMJlY4VMGb6naqs+M8O4RJPfTMxkM5E=",
+        "lastModified": 1798555479,
+        "narHash": "sha256-R8VP3Z/2P/5zl82S5uQwiP68GWX4qOb1RlbiNHj5Lcc=",
         "owner": "khimoo",
         "repo": "library-sync",
-        "rev": "53b6cea5864e322d94081fa47d95181607f8756b",
+        "rev": "43fed329e03cff5505fafbea719148027fe0a007",
         "type": "github"
       },
       "original": {
