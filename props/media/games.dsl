@@ -5,7 +5,7 @@ blender(m, u) <= {
   nixos.unsafe(m) ```nix
     import ./blender.nixos.nix
   ```,
-  gamemode(m, u),
+  gamemode(m, u), gui_apps(m, u),
   nixos.hardware.graphics.enable(m) = true
 }
 game(m, u) <= { steam(m, u), minecraft(m, u), gamemode(m, u), use_ai_agents(m, u) }

@@ -36,6 +36,7 @@ in
   local.gui_apps.twindesk = [
     {
       pkg = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      gpu = "compositor";
       bin = "twindesk";
       desktop = "twindesk.desktop";
       wayland = true;

@@ -12,14 +12,13 @@ obsidian(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./obsidian.home.nix
   ```,
-  memex(m, u)
+  memex(m, u), gui_apps(m, u)
 }
 read_materials(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./read_materials.home.nix
   ```,
-  sns_block(m), use_ai_agents(m, u),
-  home.programs.foliate.enable(m, u) = true,
+  sns_block(m), use_ai_agents(m, u), gui_apps(m, u),
   home.programs.anki.enable(m, u) = true,
   home.programs.anki.language(m, u) = "ja_JP"
 }

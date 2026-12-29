@@ -58,6 +58,10 @@ let
       value = system configurations "test-xsaved-two-users";
       message = "conflicting requirements for test-xsaved-two-users.local.xsaved.owner";
     };
+    gui-app-without-gpu = {
+      value = system configurations "test-gui-app-without-gpu";
+      message = ".gpu' was accessed but has no value defined";
+    };
     agent-config-outside-home = {
       value =
         system

@@ -26,6 +26,16 @@ gui_apps(m, u) <= {
   ```,
   gui(m, u)
 }
+gui_apps_use_gpu(m, u) <= {
+  home.unsafe(m, u, gpu_device(m), main_gpu_id(m), compositor_gpu_device(m)) ```nix
+    import ./gui_apps_use_gpu.home.nix
+  ```,
+  gui_apps(m, u), niri_config(m, u),
+  # これらのモジュールは、GPU を選ばないパッケージをホームに入れる。
+  home.programs.chromium.enable(m, u) = false,
+  home.programs.vivaldi.enable(m, u) = false,
+  home.programs.foliate.enable(m, u) = false
+}
 kitty(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./kitty.home.nix

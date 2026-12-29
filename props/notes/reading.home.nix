@@ -19,8 +19,13 @@ in
   home.sessionVariables.BOOK_MAP_ROOT = lib.mkDefault root;
   home.packages = [
     pkgs.rclone
-    inputs.book-map.packages.${system}.default
     (pkgs.callPackage ./dpt-rp1-py { })
+  ];
+  local.gui_apps.reading = [
+    {
+      pkg = inputs.book-map.packages.${system}.default;
+      gpu = "main";
+    }
   ];
   services.library-sync = {
     enable = true;

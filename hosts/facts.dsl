@@ -12,9 +12,15 @@ build_features(nixos-desktop) = ["benchmark", "big-parallel", "kvm", "nixos-test
 backup_dir(nixos-desktop) = "/mnt/backup"
 data_device(nixos-desktop) = "/dev/disk/by-uuid/57ba3e14-4099-4708-a643-edfc45d3eb18"
 
-# 計算とゲームに使う GPU の PCI デバイス。cardN の番号は起動ごとに変わりうる。
-# GPU Queue が VRAM の空きを読み、GameMode が性能レベルを切り替える。
+# 計算とゲームに使う GPU（RX 6600）の PCI デバイス。cardN の番号は起動ごとに変わりうる。
+# GPU Queue が VRAM の空きを読み、GameMode が性能レベルを切り替え、アプリが既定で描く。
 gpu_device(nixos-desktop) = "/sys/bus/pci/devices/0000:43:00.0"
+# 同じ GPU の vendor:device。DRI_PRIME に渡す。
+main_gpu_id(nixos-desktop) = "1002:73ff"
+# Niri が描画に使う GPU（GTX 680）。RX 6600 の VRAM と計算を AI とゲームに空ける。
+# EIZO と iiyama も GTX 680 につなぐ。別の GPU につないだ画面には、Niri が毎フレームをコピーする。
+# PCI の番号は、カードを足すと変わりうる。
+compositor_gpu_device(nixos-desktop) = "/sys/bus/pci/devices/0000:0b:00.0"
 
 # 内蔵の画面の接続名。タッチとペンの座標をこの出力に合わせる（iio_niri）。
 internal_output(nixos-spin713) = "eDP-1"

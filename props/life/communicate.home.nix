@@ -4,6 +4,7 @@
   local.gui_apps.communicate = [
     {
       pkg = pkgs.discord;
+      gpu = "compositor";
       bin = "Discord";
       desktop = "discord.desktop";
       mime = [ "x-scheme-handler/discord" ];
@@ -11,6 +12,7 @@
     }
     {
       pkg = pkgs.thunderbird;
+      gpu = "compositor";
       desktop = "thunderbird.desktop";
       mime = [
         "x-scheme-handler/mailto"

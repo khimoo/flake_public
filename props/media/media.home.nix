@@ -4,19 +4,19 @@
   local.gui_apps.media = [
     {
       pkg = pkgs.vlc;
+      gpu = "main";
     }
     {
       pkg = pkgs.digikam;
+      gpu = "main";
     }
     {
       pkg = pkgs.spotify;
+      gpu = "compositor";
       bin = "spotify";
       desktop = "spotify.desktop";
       mime = [ "x-scheme-handler/spotify" ];
       wayland = true;
-    }
-    {
-      pkg = pkgs.yt-dlp;
     }
   ];
 }

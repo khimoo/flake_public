@@ -4,12 +4,15 @@
   local.gui_apps.draw = [
     {
       pkg = pkgs.krita;
+      gpu = "main";
     }
     {
       pkg = inputs.rnote.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      gpu = "main";
     }
     {
       pkg = pkgs.mypaint;
+      gpu = "main";
     }
   ];
 }

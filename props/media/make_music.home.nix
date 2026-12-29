@@ -4,9 +4,11 @@
   local.gui_apps.make_music = [
     {
       pkg = pkgs.transcribe;
+      gpu = "main";
     }
     {
       pkg = pkgs.vmpk;
+      gpu = "main";
     }
   ];
 }

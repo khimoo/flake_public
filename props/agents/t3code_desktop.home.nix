@@ -16,6 +16,7 @@ in
   local.gui_apps.t3code_desktop = [
     {
       pkg = pkgs.t3code-desktop;
+      gpu = "compositor";
       bin = "t3code-desktop";
       desktop = "t3code.desktop";
       mime = [ "x-scheme-handler/t3code" ];
