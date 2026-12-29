@@ -1,4 +1,4 @@
-repository:
+attachmentsRepository: desksRepository:
 { config, lib, ... }:
 let
   inherit (import ../system/failure_notify.nix { }) on_failure;
@@ -11,14 +11,22 @@ in
 {
   home.sessionVariables.BOOK_MAP_ROOT = memex.vaultDir;
   services.library-sync.directory = "${memex.vaultDir}/Library";
-  services.library-sync.collections.assets = {
-    directory = "${memex.vaultDir}/Assets";
-    inherit repository;
+  services.library-sync.collections.attachments = {
+    directory = "${memex.vaultDir}/attachments";
+    repository = attachmentsRepository;
+  };
+  services.library-sync.collections.desks = {
+    directory = "${memex.vaultDir}/Desks";
+    repository = desksRepository;
+    gitExtensions = [
+      ".pdf" ".png" ".jpg" ".jpeg" ".webp" ".gif" ".svg" ".mp4" ".csv"
+    ];
   };
   services.quaderno-sync.directory = "${memex.vaultDir}/QUADERNO";
   services.memex.excludePaths = [
-    "Assets"
-    ".Assets-sync"
+    "attachments"
+    ".attachments-sync"
+    ".Desks-sync"
     "Library"
     ".Library-sync"
     "QUADERNO"
@@ -26,8 +34,10 @@ in
     ".Reading-share"
   ];
   systemd.user.services = {
-    assets-sync = lib.recursiveUpdate guard { Unit.OnFailure = on_failure; };
-    assets-backup = lib.recursiveUpdate guard { Unit.OnFailure = on_failure; };
+    attachments-sync = lib.recursiveUpdate guard { Unit.OnFailure = on_failure; };
+    attachments-backup = lib.recursiveUpdate guard { Unit.OnFailure = on_failure; };
+    desks-sync = lib.recursiveUpdate guard { Unit.OnFailure = on_failure; };
+    desks-backup = lib.recursiveUpdate guard { Unit.OnFailure = on_failure; };
     library-sync = guard;
     library-backup = guard;
   };

@@ -251,11 +251,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1798522413,
-        "narHash": "sha256-Cki8Od52B4S3Mx/f6pavJIdeQZnvnY38FBw9p7BqZkM=",
+        "lastModified": 1798555176,
+        "narHash": "sha256-QVg1A8NzIooCjMJlY4VMGb6naqs+M8O4RJPfTMxkM5E=",
         "owner": "khimoo",
         "repo": "library-sync",
-        "rev": "bb51f56f64860c0d067183fc1b8065b0fd836a75",
+        "rev": "53b6cea5864e322d94081fa47d95181607f8756b",
         "type": "github"
       },
       "original": {
@@ -292,11 +292,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798530502,
-        "narHash": "sha256-rJKq6QDhC2nIczfpKGJaNOcfBoh6JgInO5j4DjoqWAQ=",
+        "lastModified": 1798555179,
+        "narHash": "sha256-dmA5Slq0RhaEJOJTaZ41Ba204fAcFtwyfxHI5//KoaI=",
         "owner": "khimoo",
         "repo": "memex-nix",
-        "rev": "9ce49e1af2579ce7c1402ab3813c1bf044237875",
+        "rev": "0dc378ee424ede9b381bab41f4c11d541a68946d",
         "type": "github"
       },
       "original": {
