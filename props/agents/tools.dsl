@@ -40,16 +40,23 @@ plugin_claude_video(m, u) <= {
 skill_pdf(m, u) <= {
   pkgs.poppler-utils in home.home.packages(m, u)
 }
+t3code_standalone(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./t3code_standalone.home.nix
+  ```,
+  claude_code(m, u), codex(m, u), agent_links(m, u), agent_sync(m, u),
+  pkgs.t3code in home.home.packages(m, u)
+}
 t3code(m, u) <= {
+  t3code_standalone(m, u),
+  use_local_llm(m),
   home.unsafe(m, u) ```nix
     import ./t3code.home.nix
-  ```,
-  claude_code(m, u), codex(m, u), agent_links(m, u), agent_sync(m, u), use_local_llm(m),
-  pkgs.t3code in home.home.packages(m, u)
+  ```
 }
 t3code_desktop(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./t3code_desktop.home.nix
   ```,
-  gui_apps(m, u), llm_agents(m, u), t3code(m, u)
+  gui_apps(m, u), llm_agents(m, u), t3code_standalone(m, u)
 }

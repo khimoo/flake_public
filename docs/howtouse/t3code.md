@@ -7,7 +7,8 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 ## 入るもの
 
-[t3code.home.nix](../../props/agents/t3code.home.nix) が入れる。`use_ai_agents` の右辺にあるので、AI エージェントを使う利用目的を選んだホストに入る。
+利用目的 `t3code` が入れる。`use_ai_agents` の右辺にあるので、AI エージェントを使う利用目的を選んだホストに入る。
+`t3code` は、T3 Code 本体を入れる `t3code_standalone`（[t3code_standalone.home.nix](../../props/agents/t3code_standalone.home.nix)）に、自宅のモデル（[t3code.home.nix](../../props/agents/t3code.home.nix)）を足したもの。自宅につながらないホストでは [`t3code_standalone` だけを選ぶ](#自宅のモデルを使わないホストに入れる)。
 
 - `t3`（llm-agents.nix の `t3code`）
 - `t3code.service`（systemd のユーザーサービス）：`t3 serve --host 127.0.0.1 --port 3773` を常駐させる
@@ -42,6 +43,14 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 
 アプリの **Settings → Environments → Local environment** はオフのまま使う。オンにすると、アプリは常駐サーバーと同じ `~/.t3` で自分のサーバーを立てようとし、「This T3 home is unavailable」と出して終了する。そのときは `~/.t3/userdata/desktop-settings.json` に `"localEnvironmentEnabled": false` を書いて起動し直す。switch は、このファイルが無いときだけオフの設定を置く。
 
+## 自宅のモデルを使わないホストに入れる
+
+`t3code_standalone` は、`http://llm.home.arpa` への経路を入れない。会社 PC 向けの [local_ai_agents](./wsl.md#ローカルのモデルで-ai-エージェントを使う) が右辺に挙げている。単独でも選べる。
+
+モデルは、ホストのファイルの `home-manager.users.<ユーザー>.local.llm.providers` に書く（[書き方](./wsl.md#ローカルのモデルで-ai-エージェントを使う)）。Pi と OpenCode が同じ宣言を読む。書かなければ、`~/.pi/agent/models.json` と `~/.config/opencode/opencode.json` は作られない。
+
+`~/.config/pstack-t3` は、既定では設定 repo へのリンクになる。役割ごとのモデルをそのホストだけで決めるときは、`local.t3code.shareRolesWithRepo` を `false` にする。`local_ai_agents` は `false` にしている。リンクが無ければ、`$setup-pstack` はそのホストに `roles.json` を書く。
+
 ## Pi でローカルモデルを使う
 
 `service_host(local_llm)` のホストで動く PolyStrata（Qwen4）と、Colab の Muse Glimmer 1.5 を優先する[フォールバックルーター](./local-llm.md)は、Pi から使う。
@@ -52,7 +61,7 @@ T3 Code を使うユーザーには、固定した版の pstack-t3 の全スキ�
 4. 新しいスレッドで Pi の `local-router/glimmer-or-qwen4` を選び、小さい修正を1つ頼んで、編集まで進むことを確かめる。
 5. 作業者の役を Pi に変えるときは、`$setup-pstack` を実行する（[モデルの割り当て](#モデルの割り当て)）。
 
-`models.json` と拡張は Nix store へのリンクなので、変えるときは [t3code.home.nix](../../props/agents/t3code.home.nix) か [local-loop-guard.ts](../../props/agents/pi/local-loop-guard.ts) を編集して switch する。`~/.pi/agent` のほかのファイル（`settings.json`、`auth.json`、セッション）は Pi が自分で書く。
+`models.json` と拡張は Nix store へのリンクなので、変えるときは [t3code.home.nix](../../props/agents/t3code.home.nix)（自宅のモデル）、ホストのファイルの `local.llm.providers`、[local-loop-guard.ts](../../props/agents/pi/local-loop-guard.ts) のどれかを編集して switch する。`~/.pi/agent` のほかのファイル（`settings.json`、`auth.json`、セッション）は Pi が自分で書く。
 
 OpenCode のプロバイダ定義は、Pi を T3 の画面で確かめ終わるまでの移行用に残している。
 
@@ -74,7 +83,7 @@ Hermes の `t3-pstack` スキルが使う `t3-pstack-run`（[t3-pstack-run.sh](.
 
 ## モデルの割り当て
 
-役割ごとのモデルを変えるときは、T3 のスレッドで `$setup-pstack` を実行する。結果は設定 repo の `pstack-t3/roles.json` に書かれ、全ホストで使われる。Codex にログインしていないホストでは、Codex の役は親と同じモデルに置き換わる。
+役割ごとのモデルを変えるときは、T3 のスレッドで `$setup-pstack` を実行する。結果は設定 repo の `pstack-t3/roles.json` に書かれ、[表を共有する](#自宅のモデルを使わないホストに入れる)全ホストで使われる。Codex にログインしていないホストでは、Codex の役は親と同じモデルに置き換わる。
 
 Antigravity のモデルを役に割り当てるときは、推論量を `thought_level` で指定する。固定版の `$setup-pstack` の予算（`--budget`）は、このオプションを調整しない。
 
@@ -85,7 +94,7 @@ nix flake update llm-agents   # t3 とデスクトップアプリ
 nix flake update pstack-t3    # pstack-t3
 ```
 
-switch すると、スキルのリンクは新しい版に置き換わり、なくなったスキルのリンクは消える。世代を戻すと、前の版のリンクに戻る。`use_ai_agents` から `t3code` を外して switch すると、カタログのリンクだけが消え、個人スキルは残る。
+switch すると、スキルのリンクは新しい版に置き換わり、なくなったスキルのリンクは消える。世代を戻すと、前の版のリンクに戻る。`use_ai_agents` から `t3code` と `t3code_desktop` を外して switch すると、カタログのリンクだけが消え、個人スキルは残る。
 
 switch が `home-file-guard: … がすでにあるので` で止まったら、カタログと同じ名前の項目か、Home Manager が張ったのではない `~/.claude/skills` がある（エージェントが直接作ったスキル、手で張ったリンク、以前の `install.py` のリンクなど）。Home Manager はそれを `.bak` に退避して上書きするので、その前に止めている。中身を確かめ、名前を変えるか退避してから switch し直す。前の世代の Home Manager が張ったリンクは、そのまま置き換わる。
 

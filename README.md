@@ -99,7 +99,7 @@ Niri の利用と画面の自動回転を別々に選べるようにしても、
 ## 対応範囲
 
 - NixOS: `nixos-desktop`, `nixos-spin713`（x86_64 Linux）、`nixos-oci`（aarch64 Linux、Oracle Cloud 上の xsaved の DB・検索・バックアップ）。個人用 PC の土台はホストの利用目的 `personal_pc`、GUI と vault 同期はユーザーの利用目的（`gui`、`grow_notes` など）で選択。音楽制作はユーザーの利用目的 `make_music` で選択し、`nixos-desktop` だけで有効。GCE 上のオフロード先 VM `nixos-gce` は 2026-12 に撤去した（経緯は [設計判断](docs/architecture/gce-offload.md)、移設先は [xsaved の設計](docs/architecture/xsaved-oci.md)）。
-- NixOS-WSL: `nixos-work-wsl`（x86_64 Linux、会社PC。GUI アプリは WSLg で表示）。秘密情報と自宅への接続経路を持たせない。[手順](docs/howtouse/wsl.md) · [設計判断](docs/architecture/wsl.md)
+- NixOS-WSL: `nixos-work-wsl`（x86_64 Linux、会社PC。GUI アプリは WSLg で表示）。持ち主の秘密・鍵・Git identity と自宅への接続経路が入る利用目的を選ぶと、[isolation.nix](hosts/nixos-work-wsl/isolation.nix) が評価を止める。[手順](docs/howtouse/wsl.md) · [設計判断](docs/architecture/wsl.md)
 - Home Manager 単独: `pomu-macos`（aarch64 Darwin CLI）は今の `flake.nix` にはありません。自分の flake で `plan.standalone` と Home Manager を組み立てる書き方は[自分の flake でホームを管理する](docs/howtouse/users.md#自分の-flake-でホームを管理する)を参照してください。
 - RustOwlの自動導入はx86_64 Linux限定。macOSのGUI・音楽制作・vaultプロファイルは未対応。
 - macOS構成の評価と実機での適用は別の確認です。検証範囲は[検証ガイド](docs/howtouse/validation.md)を参照。
@@ -165,7 +165,3 @@ NixOS ホストの利用者が自分のホームを別の flake で管理する�
 持ち主の値は `hosts/owner.nix` に、ユーザーごとの値はホストのファイルのユーザーの項目に書きます。[ユーザー管理](docs/howtouse/users.md)と [利用目的ごとの設定](docs/howtouse/purpose-config.md)を参照してください。
 
 複数ユーザー構成は [tests/default.nix](tests/default.nix) と [ハードウェア代替fixture](tests/fixtures/new-host.nix) で評価しています。fixture は実機へ適用する設定ではありません。
-
-## TODO
-
-- 会社 PC（`nixos-work-wsl`）で、秘密の復号や Git identity を入れる利用目的を選んだとき、設定の生成を止める仕組み。今は止まらない。自宅への接続経路は [isolation.nix](hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。

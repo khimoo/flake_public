@@ -58,6 +58,15 @@ let
       value = system configurations "test-xsaved-two-users";
       message = "conflicting requirements for test-xsaved-two-users.local.xsaved.owner";
     };
+    # The company PC takes neither the owner's Git identity nor the owner's secrets (docs/architecture/wsl.md).
+    work-wsl-rejects-owner-git-identity = {
+      value = system configurations "test-work-owner-identity";
+      message = "nixos-work-wsl: test must not commit as the repository owner";
+    };
+    work-wsl-rejects-personal-secrets = {
+      value = system configurations "test-work-personal-secrets";
+      message = "nixos-work-wsl: test must not decrypt the owner's secrets";
+    };
     agent-config-outside-home = {
       value =
         system

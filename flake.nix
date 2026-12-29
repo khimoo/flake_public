@@ -48,7 +48,7 @@
     # 新モデル対応を入れるため）。overlays/llm-agents.nix で hermes-agent を差し替える。
     hermes-agent.url = "github:NousResearch/hermes-agent";
     # T3 Code 上で動かす pstack（poteto の作業手順スキル集）の移植版。revision を固定し、
-    # props/agents/t3code.home.nix が ~/.local/share/pstack-t3 にリンクする。
+    # props/agents/t3code_standalone.home.nix が ~/.local/share/pstack-t3 にリンクする。
     pstack-t3 = {
       url = "github:creedants/pstack-t3";
       flake = false;

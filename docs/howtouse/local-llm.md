@@ -227,7 +227,7 @@ model:
 
 ## T3 Code から使う
 
-[t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。どのホストの T3 Code も、[`service_host(local_llm)` のホスト](#ほかのホストから使う)のモデルを使います。そのホストが止まっている間は使えません。
+[t3code.home.nix](../../props/agents/t3code.home.nix) が、次の 2 つのプロバイダを Pi（`~/.pi/agent/models.json`）と OpenCode（`~/.config/opencode/opencode.json`）に登録します。`t3code` を選んだどのホストも、[`service_host(local_llm)` のホスト](#ほかのホストから使う)のモデルを使います。そのホストが止まっている間は使えません。
 
 - `polystrata`（`http://llm.home.arpa/v1`）: `qwen4-35b-a3b-gsq-rco-iq3_xxs`（PolyStrata 直接）
 - `local-router`（`http://llm.home.arpa/router/v1`）: `glimmer-or-qwen4`（Colab Glimmer 1.5 優先 → ローカル Qwen4 自動フォールバック）と `colab-glimmer`（Colab だけ。止まっていれば起動する）

@@ -135,11 +135,11 @@ clone するまで、更新の timer は何もしません。
 
 設定を解除する場合は、以下の手順を実施します。
 
-1. カタログだけを外す場合は `use_ai_agents` の右辺から `t3code` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
+1. カタログだけを外す場合は `use_ai_agents` の右辺から `t3code` と `t3code_desktop` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
 2. 設定リポジトリを使う構成がなくなった場合だけ、`hosts/owner.nix` から `agent_config_root` と、指定していれば `agent_config_repo` を削除します。
 3. switch を実行します。
 
-`t3code` だけを外した場合はここで終了です。設定リポジトリとの連携も解除すると、Home Manager が管理するリンクと `agent-sync` の unit は消えますが、生成済みの起動コマンド、個人スキルや Codex プロファイルのリンク、`~/.claude/settings.json` に反映された設定値は残ります。`~/.local/share/agent-skills/claude` には端末固有のスキルもあるため、一括削除せず、記録とリンク先を照合して不要なリンクだけを外してください。
+`t3code` と `t3code_desktop` だけを外した場合はここで終了です。設定リポジトリとの連携も解除すると、Home Manager が管理するリンクと `agent-sync` の unit は消えますが、生成済みの起動コマンド、個人スキルや Codex プロファイルのリンク、`~/.claude/settings.json` に反映された設定値は残ります。`~/.local/share/agent-skills/claude` には端末固有のスキルもあるため、一括削除せず、記録とリンク先を照合して不要なリンクだけを外してください。
 これらを含めて完全に削除する場合は、Claude Code と Codex を終了したうえで以下のクリーンアップコマンドを実行してください（`<root>` は解除した `agentConfigRoot` のパスに置き換えます）。
 
 ```sh

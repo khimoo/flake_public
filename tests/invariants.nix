@@ -75,13 +75,11 @@ in
       "bob clones no private repository" = !hasPackage bob "clone-repos";
       "a user without Home Manager gets no home configuration" = !(fixtureUsers ? unmanaged);
 
-      # The company PC has no company AI account, so it must hold none of the owner's private data (docs/architecture/wsl.md).
-      "the company PC receives no personal agent config" =
-        !(wslUser.home.file ? ".claude/CLAUDE.md")
-        && !(wsl.environment.etc ? "claude-code/managed-settings.json")
-        && !hasPackage wslUser "agent-sync";
-      "the company PC has no personal SSH identity" =
-        !mentions "IdentityFile" wsl.environment.etc."ssh/ssh_config".text;
+      # The company PC may read the agent config with a deploy key of its own (follow_agent_config), and holds
+      # nothing else that belongs to the owner (docs/architecture/wsl.md).
+      "the company PC uses neither the owner's LAN key nor the owner's GitHub key" =
+        !mentions "id_lan" wsl.environment.etc."ssh/ssh_config".text
+        && !mentions "id_github" wsl.environment.etc."ssh/ssh_config".text;
       "the company PC decrypts no personal secret" =
         !mentions "SOPS_AGE_KEY_FILE" (secretsOf wslUser) && !mentions "age_key=" (secretsOf wslUser);
       "the company PC clones no private repository" = !hasPackage wslUser "clone-repos";
