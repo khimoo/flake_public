@@ -1,7 +1,7 @@
 # 利用目的（勉強）: 資料を読んで覚える（PDF、電子書籍、手書きのノート、Anki、SNS を塞いで集中する）。
 { pkgs, ... }:
 {
-  # Obsidian は memex が git / git-annex を含むラッパーを入れるため、素のパッケージを重ねない。
+  # Obsidian は memex が git を含むラッパーを入れるため、素のパッケージを重ねない。
   local.gui_apps.read_materials = [
     {
       pkg = pkgs.xournalpp;

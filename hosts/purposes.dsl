@@ -13,6 +13,7 @@ service_user(remote_desktop) = pomu
 reading_node(nixos-desktop, pomu) = "desktop"
 reading_node(nixos-spin713, pomu) = "spin713"
 reading_repository(pomu) = "rclone:gdrive:Library-v1"
+assets_repository(pomu) = "rclone:gdrive:Assets-v1"
 
 service_host(alook) = nixos-desktop
 service_user(alook) = pomu

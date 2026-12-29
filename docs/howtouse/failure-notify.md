@@ -31,7 +31,7 @@ in
 
 通知用のユニットは `failure_notify` コンポーネントが生成します。
 
-外部の flake が定義するサービス（memex の同期）には、サービスのコンポーネント（[memex_sync.home.nix](../../props/notes/memex_sync.home.nix)）で足す。
+外部の flake が定義するサービス（memex の同期）には、サービスのコンポーネント（[reading_in_memex.home.nix](../../props/notes/reading_in_memex.home.nix)）で足す。
 
 ## 確かめる
 

@@ -18,6 +18,7 @@ in
   ];
   home.sessionVariables.BOOK_MAP_ROOT = lib.mkDefault root;
   home.packages = [
+    pkgs.rclone
     inputs.book-map.packages.${system}.default
     (pkgs.callPackage ./dpt-rp1-py { })
   ];
