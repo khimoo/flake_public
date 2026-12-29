@@ -15,6 +15,7 @@ gamemode(m, u) <= {
     import ./gamemode.nixos.nix
   ```,
   "gamemode" in account.extraGroups(m, u),
+  nixos.local.gamemode.gpu_device(m) = gpu_device(m),
   nixos.programs.gamemode.enable(m) = true,
   pkgs.mangohud in nixos.environment.systemPackages(m),
   pkgs.numactl in nixos.environment.systemPackages(m)

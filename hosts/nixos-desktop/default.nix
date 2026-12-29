@@ -39,11 +39,9 @@
   ];
 
   # ゲーム実行中に GameMode が適用するこのマシン固有の GPU / CPU 最適化値（props/media/gamemode.nixos.nix）。
-  # RX 6600 は /sys/class/drm/card2（card0 は起動初期の simpledrm、card1 は GTX 680）。
-  # GameMode は番号でしか GPU を選べない。番号はドライバの読み込み順で決まる。
+  # 対象の GPU は hosts/facts.dsl の gpu_device。
   # 全 32 GiB の物理メモリは NUMA Node 0（CPU 0-7, 16-23）側にあるため、Node 0 に固定してダイ跨ぎを防ぐ。
   local.gamemode = {
-    gpu_device = 2;
     amd_performance_level = "high";
     pin_cores = "0-7,16-23";
   };
