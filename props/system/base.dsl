@@ -104,6 +104,7 @@ personal_pc(m) <= {
   ime_toggle_key(m),
   printing(m),
   bluetooth(m),
+  removable_media(m),
   call_audio(m)
 }
 sudo_ssh_agent(m) <= {
