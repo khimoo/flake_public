@@ -80,6 +80,11 @@ class T3PstackRun(unittest.TestCase):
             with self.subTest(args=args):
                 self.assert_refused(*args)
 
+    def test_a_path_outside_a_git_repository_is_refused(self):
+        for path in (self.home, self.home / "missing"):
+            with self.subTest(path=path):
+                self.assert_refused("--model", "opus", path, "task")
+
     def test_astra_is_refused_wherever_it_is_named(self):
         self.write_roles({"hardest tasks": [{"providerInstanceId": "codex", "model": "gpt-6.3-astra"}]})
         self.assert_refused("--model", "gpt-6.3-Astra", self.repo, "task")

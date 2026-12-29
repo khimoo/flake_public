@@ -20,6 +20,7 @@ in
         model = lib.mkOption { type = lib.types.str; };
       };
     };
+    description = "claudish が返信の書き直しに使う、OpenAI 互換のサーバーとモデル";
   };
   config = {
     home.packages = [

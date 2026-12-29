@@ -28,8 +28,8 @@ def with_entry(config, entry):
     if not isinstance(dirs, list):
         raise ValueError('skills.external_dirs がリストではない')
     if entry in [os.path.expanduser(str(path)) for path in dirs]:
-        return None
-    return config | {'skills': skills | {'external_dirs': [*dirs, entry]}}
+        return config, False
+    return config | {'skills': skills | {'external_dirs': [*dirs, entry]}}, True
 
 
 def replace(path, config):
@@ -46,8 +46,9 @@ def replace(path, config):
 
 
 def update(path, entry, dry_run):
-    config = with_entry(yaml.safe_load(path.read_text(encoding='utf-8-sig')) if path.exists() else None, entry)
-    if config is None:
+    current = yaml.safe_load(path.read_text(encoding='utf-8-sig')) if path.exists() else None
+    config, added = with_entry(current, entry)
+    if not added:
         return
     print(f'{path} の skills.external_dirs に {entry} を足す')
     if not dry_run:

@@ -61,6 +61,7 @@ in
   options.local.claude.settings = lib.mkOption {
     type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
     default = { };
+    description = "機能ごとの Claude Code の設定。agent-sync が合わせて ~/.claude/settings.json に反映する";
   };
   # 設定 repo を直接指さず、個人スキルと pstack-t3 のカタログを並べた実体のディレクトリを Claude Code に読ませる。
   config.home.file.".claude/skills".source = config.lib.file.mkOutOfStoreSymlink claude_skills;

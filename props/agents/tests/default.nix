@@ -266,7 +266,7 @@
         && builtins.all (group: builtins.all (hook: hook.timeout == 86400) group.hooks) (
           hooks.MessageDisplay ++ hooks.PreToolUse
         )
-        && claudish.timeout < 86400;
+        && claudish.timeoutSeconds < 86400;
       "the agent config follows its repository" =
         services ? follow-agent-config && user.systemd.user.timers ? follow-agent-config;
       "the models of the pstack roles stay on the host" =

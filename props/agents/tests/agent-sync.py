@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 SCRIPT = Path(sys.argv.pop(1)).read_text()
-ENV = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+ENV_WITHOUT_PYTHONPATH = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
 
 
@@ -39,7 +39,8 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(found, 1)
         script = prelude + script
         return subprocess.run(["bash", "-euo", "pipefail", "-c", script, "agent-sync", *args],
-                              capture_output=True, text=True, env=ENV | {"HOME": str(self.home)}, **kwargs)
+                              capture_output=True, text=True,
+                              env=ENV_WITHOUT_PYTHONPATH | {"HOME": str(self.home)}, **kwargs)
 
     def write_nix(self, data):
         self.nix_settings.write_text(json.dumps(data))

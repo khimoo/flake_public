@@ -182,7 +182,7 @@ GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `
 - `/claudish off` で止め、`/claudish on` で戻します。待っている返信には効きません。`/claudish last` は、直前の返信の原文を出します。ほかの操作は `/claudish` で確かめられます。
 - `polystrata` が動いていないときは、すぐに原文を出します。
 
-待つ時間は [rewriter.nix](../../props/agents/rewriter.nix) で変えます。claudish が待つ時間（`claudish_timeout`、86000 秒）は、Claude Code と Hermes が claudish を待つ時間（`caller_timeout`、86400 秒）より短くします。長くすると、待っている途中で打ち切られ、返信の最後の部分だけが英語で出ます。
+待つ時間は [rewriter.nix](../../props/agents/rewriter.nix) で変えます。claudish が待つ時間（`claudish_timeout_seconds`、86000 秒）は、Claude Code と Hermes が claudish を待つ時間（`caller_timeout_seconds`、86400 秒）より短くします。長くすると、待っている途中で打ち切られ、返信の最後の部分だけが英語で出ます。
 
 GPU のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。同じフックが動き、Gemma 4 には `llm.home.arpa` でつなぎます。PLaMo は使えないので、待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
 

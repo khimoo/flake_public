@@ -11,6 +11,8 @@ let
   hermes = import ./hermes.nix { inherit lib; };
 in
 {
+  imports = [ ./hermes_mode.nixos.nix ];
+
   # Hermes は /etc/hermes/config.yaml を利用者の config.yaml へキーごとに上書きして読み、ここのキーへの書き込みを拒む
   # （hermes_cli/managed_scope.py）。model.* を入れると /model の変更が次の読み込みで黙って戻るので入れない。
   # 全員が読めるファイルなので秘密は置かない。

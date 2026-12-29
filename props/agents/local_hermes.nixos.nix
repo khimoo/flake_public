@@ -9,9 +9,11 @@ let
   inherit (config.local.hermes) providers;
 in
 {
+  imports = [ ./hermes_mode.nixos.nix ];
   options.local.hermes.providers = lib.mkOption {
-    type = lib.types.attrsOf lib.types.anything;
+    type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
     default = { };
+    description = "Hermes の config.yaml の providers。hermes.nix の provider_entry で作る";
   };
   config.environment.etc."hermes/config.yaml".source =
     (pkgs.formats.yaml { }).generate "hermes-managed.yaml"

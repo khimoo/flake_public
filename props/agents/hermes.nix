@@ -45,7 +45,7 @@ let
   };
   base_settings = {
     # 返信の書き直し（hermes-claudish）は GPU の順番を待ち、その間は会話に動きがない。Hermes の既定の 30 分では、書き直しの前に会話が止まる。
-    agent.gateway_timeout = rewriter.caller_timeout;
+    agent.gateway_timeout = rewriter.caller_timeout_seconds;
     # プラグインには、上限の 600 秒を超える制限時間を設定できない。0 で打ち切らない。固まったプラグインは gateway_timeout が止める。
     plugins.hook_callback_timeout = 0;
     # 別のモデルへ自動で切り替えず、選んだモデルだけを呼ぶ。

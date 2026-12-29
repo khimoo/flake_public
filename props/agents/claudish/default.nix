@@ -18,9 +18,9 @@
   plamo-translate,
   model,
   url,
-  timeout ? (import ../rewriter.nix).claudish_timeout,
+  timeoutSeconds ? (import ../rewriter.nix).claudish_timeout_seconds,
 }:
-assert timeout > 0;
+assert timeoutSeconds > 0;
 let
   src = applyPatches {
     name = "claudish-to-english-src";
@@ -62,7 +62,7 @@ let
     runtimeInputs = runtimeInputs ++ [ plamo-translate ];
     text = ''
       ${settings}
-      export CLAUDISH_TIMEOUT=${toString timeout}
+      export CLAUDISH_TIMEOUT=${toString timeoutSeconds}
       # 書きかけの返信を、ほかのユーザーが読める /tmp に置かない。
       export TMPDIR=$XDG_RUNTIME_DIR
       export CLAUDISH_SOURCE=${src}
@@ -105,7 +105,7 @@ symlinkJoin {
     ctl
     translator
   ];
-  passthru = { inherit src timeout; };
+  passthru = { inherit src timeoutSeconds; };
   meta = {
     description = "Rewrite replies in readable Japanese with the local Gemma 4";
     homepage = "https://github.com/gvzdv/claudish-to-english";

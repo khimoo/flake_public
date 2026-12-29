@@ -226,7 +226,7 @@ in
             u.host.environment.etc."hermes/config.yaml".source.value.agent.gateway_timeout or 0
           );
       in
-      builtins.all (p: builtins.all (wait: p.timeout < wait) waits) (
+      builtins.all (p: builtins.all (wait: p.timeoutSeconds < wait) waits) (
         builtins.filter (p: lib.getName p == "claudish-to-english") u.user.home.packages
       )
     )

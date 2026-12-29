@@ -1,11 +1,11 @@
 let
-  caller_timeout = 86400;
+  caller_timeout_seconds = 86400;
   # 呼び出し側が先に打ち切ると、返信の最後の部分だけが英語で出る。claudish が先に諦めて、元の返信を全部出す。
-  claudish_timeout = 86000;
+  claudish_timeout_seconds = 86000;
 in
-assert claudish_timeout > 0 && claudish_timeout < caller_timeout;
+assert claudish_timeout_seconds > 0 && claudish_timeout_seconds < caller_timeout_seconds;
 {
-  inherit caller_timeout claudish_timeout;
+  inherit caller_timeout_seconds claudish_timeout_seconds;
 
   claude_hooks =
     { claudish, plamoTranslate }:
@@ -19,7 +19,7 @@ assert claudish_timeout > 0 && claudish_timeout < caller_timeout;
         command = "${claudish}/bin/claudish-hook";
       };
       wait_for_rewrite = rewrite // {
-        timeout = caller_timeout;
+        timeout = caller_timeout_seconds;
       };
     in
     {

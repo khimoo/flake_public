@@ -46,7 +46,7 @@ case "${PROVIDER,,}/${MODEL,,}" in
   *astra*) usage_error 'Astra providers and models are not allowed.' ;;
 esac
 
-REPO=$(cd -- "$1" && git rev-parse --show-toplevel)
+REPO=$(cd -- "$1" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || usage_error "Not a Git repository: $1"
 TASK=$2
 PORT=3773
 PSTACK=$HOME/.local/share/pstack-t3

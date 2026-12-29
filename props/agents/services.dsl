@@ -62,6 +62,7 @@ local_hermes(m, u) <= {
   nixos.unsafe(m) ```nix
     import ./local_hermes.nixos.nix
   ```,
+  nixos.local.hermes.mode(m) = "local_hermes",
   failure_notify(m, u),
   hermes_agent(m, u),
   pkgs.claude-code in home.home.packages(m, u)
@@ -127,6 +128,7 @@ serve_hermes(m, u) <= {
   nixos.unsafe(m) ```nix
     import ./serve_hermes.nixos.nix
   ```,
+  nixos.local.hermes.mode(m) = "serve_hermes",
   expose_services(m, u),
   failure_notify(m, u),
   hermes_agent(m, u),

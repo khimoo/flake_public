@@ -3,12 +3,20 @@ let
   inherit (config.local) owner;
   tailnet_web = import ../../props/network/tailnet_web.nix { inherit lib; };
   local_llm = import ../../props/agents/local_llm.nix { };
+  ssh = import ../../props/network/ssh.nix { inherit lib; };
+  private_repos = import ../../props/personal/private_repos.nix { home = ""; };
 
   mentions = needles: text: lib.any (needle: lib.hasInfix needle text) needles;
-  home_models = mentions [
+  mentions_home_models = mentions [
     tailnet_web.names.local_llm
     local_llm.router.colab_model
   ];
+  mentions_owner_ssh_keys = mentions (
+    map baseNameOf [
+      ssh.identity_file
+      private_repos.github_secret.path
+    ]
+  );
   # pkgs.formats で作ったものは、元の値を source.value に持つ。
   content = file: builtins.toJSON (file.source.value or file.text or null);
   declares = lib.any (items: items != [ ]);
@@ -34,8 +42,8 @@ let
     }
     {
       assertion =
-        !home_models (content (user.home.file.".pi/agent/models.json" or { }))
-        && !home_models (content (user.xdg.configFile."opencode/opencode.json" or { }));
+        !mentions_home_models (content (user.home.file.".pi/agent/models.json" or { }))
+        && !mentions_home_models (content (user.xdg.configFile."opencode/opencode.json" or { }));
       message = "nixos-work-wsl: the agents of ${name} must not use the models at home from the company PC (a purpose pulled in t3code instead of t3code_standalone)";
     }
   ];
@@ -55,15 +63,11 @@ in
       message = "nixos-work-wsl: builds must not be sent home from the company PC (a purpose pulled in remote_build)";
     }
     {
-      assertion =
-        !mentions [
-          "id_lan"
-          "id_github"
-        ] config.environment.etc."ssh/ssh_config".text;
+      assertion = !mentions_owner_ssh_keys config.environment.etc."ssh/ssh_config".text;
       message = "nixos-work-wsl: ssh must not use the owner's LAN or GitHub key on the company PC (a purpose pulled in ssh_route or github_ssh)";
     }
     {
-      assertion = !home_models (content (config.environment.etc."hermes/config.yaml" or { }));
+      assertion = !mentions_home_models (content (config.environment.etc."hermes/config.yaml" or { }));
       message = "nixos-work-wsl: Hermes must not use the models at home from the company PC (local.hermes.providers names one)";
     }
   ]
