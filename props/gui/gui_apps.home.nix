@@ -29,6 +29,19 @@ let
     else
       app;
   apps = map check (lib.concatLists (builtins.attrValues config.local.gui_apps));
+  onNiriGpu = app: builtins.elem app.desktop config.local.gui_apps_on_niri_gpu;
+  desktopFile =
+    app:
+    let
+      base = if app.wayland then waylandDesktop app else "${app.pkg}/share/applications/${app.desktop}";
+    in
+    if onNiriGpu app then
+      pkgs.runCommand "niri-gpu-${app.desktop}" { } ''
+        sed 's|^Exec=|Exec=env -u DRI_PRIME |' ${base} > $out
+        grep -q '^Exec=env -u DRI_PRIME ' $out
+      ''
+    else
+      base;
 in
 {
   # GUI アプリを入れる機能が、local.gui_apps.<機能の名前> に項目を足す。項目は機能の名前の順に並ぶ。
@@ -62,7 +75,19 @@ in
       )
     );
   };
+  # GPU が2枚あるマシンで、既定の GPU（DRI_PRIME）ではなく Niri と同じ GPU で描くアプリの desktop ファイル名。
+  options.local.gui_apps_on_niri_gpu = lib.mkOption {
+    default = [ ];
+    type = lib.types.listOf lib.types.str;
+  };
   config = {
+    assertions = [
+      {
+        assertion =
+          lib.subtractLists (map (app: app.desktop) apps) config.local.gui_apps_on_niri_gpu == [ ];
+        message = "local.gui_apps_on_niri_gpu には local.gui_apps にある desktop だけを書く";
+      }
+    ];
     home.packages = map (app: app.pkg) apps;
     xdg.mimeApps.enable = true;
     # GNOME のスキーム解決には mimeapps.list の既定指定が必要（nixpkgs#301893）。
@@ -77,8 +102,8 @@ in
     );
     home.file = builtins.listToAttrs (
       map (
-        app: lib.nameValuePair ".local/share/applications/${app.desktop}" { source = waylandDesktop app; }
-      ) (builtins.filter (app: app.wayland) apps)
+        app: lib.nameValuePair ".local/share/applications/${app.desktop}" { source = desktopFile app; }
+      ) (builtins.filter (app: app.wayland || onNiriGpu app) apps)
     );
   };
 }

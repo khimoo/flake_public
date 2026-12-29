@@ -48,14 +48,22 @@
     pin_cores = "0-7,16-23";
   };
 
-  # Niri が描画に使う GPU（RX 6600）。指定しないと、GPU を足したときに Niri がどちらを選ぶか決まらない。
-  # PCI の番号は、カードを足すと変わりうる。facts.dsl の gpu_device も同じカードを指す。
+  # Niri が描画に使う GPU（GTX 680）。RX 6600 の VRAM と計算を AI とゲームに空ける。
+  # EIZO と iiyama も GTX 680 につなぐ。別の GPU につないだ画面には、Niri が毎フレームをコピーする。
+  # PCI の番号は、カードを足すと変わりうる。RX 6600（0000:43:00.0）に戻すときは、ここの番号だけを変える。
   home-manager.users.pomu.local.niri_config.render_device = [
-    { debug = [ "render-drm-device \"/dev/dri/by-path/pci-0000:43:00.0-render\"" ]; }
+    { debug = [ "render-drm-device \"/dev/dri/by-path/pci-0000:0b:00.0-render\"" ]; }
   ];
   # アプリが既定で使う GPU（RX 6600 の vendor:device）。! は、Vulkan のアプリからほかの GPU を隠す。
   # llama.cpp は、見えている GPU の全部にモデルを分けて載せる。
   home-manager.users.pomu.systemd.user.sessionVariables.DRI_PRIME = "1002:73ff!";
+  # 描画の軽いアプリは Niri と同じ GPU で描く。子のプロセスにも伝わるので、端末やランチャーは入れない。
+  home-manager.users.pomu.local.gui_apps_on_niri_gpu = [
+    "discord.desktop"
+    "slack.desktop"
+    "spotify.desktop"
+    "thunderbird.desktop"
+  ];
 
   # 持ち主の個人リポジトリを pomu のホームに clone する（props/personal/personal_files.home.nix）。
   home-manager.users.pomu.local.personalFiles.repos = [
