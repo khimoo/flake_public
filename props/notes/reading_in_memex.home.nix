@@ -1,30 +1,24 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, ... }:
 let
   memex = config.services.memex;
-  names = [ "Reading" ".Reading-share" ];
-  prepare = pkgs.writeShellApplication {
-    name = "prepare-reading-in-memex";
-    runtimeInputs = [ pkgs.coreutils ];
-    text = ''
-      vault=${lib.escapeShellArg memex.vaultDir}
-      ${lib.getExe memex.package} apply-excludes
-      # Reading の CLI は引数なしならホーム直下を参照する。
-      for name in ${lib.escapeShellArgs names}; do
-        link="$HOME/$name"
-        if [[ -L $link && $(realpath -m -- "$link") == "$vault/$name" ]]; then
-          continue
-        fi
-        ln -sT -- "$vault/$name" "$link"
-      done
-    '';
+  guard = {
+    Unit.ConditionPathIsDirectory = "${memex.vaultDir}/.git";
+    Service.ExecStartPre = "${lib.getExe memex.package} apply-excludes";
   };
 in
 {
-  programs.reading.root = "${memex.vaultDir}/Reading";
-  services.memex.excludePaths = names;
-  home.sessionVariables.BOOK_MAP_ROOT = config.programs.reading.root;
-  systemd.user.services.reading = {
-    Unit.ConditionPathIsDirectory = "${memex.vaultDir}/.git";
-    Service.ExecStartPre = lib.getExe prepare;
+  home.sessionVariables.BOOK_MAP_ROOT = memex.vaultDir;
+  services.library-sync.directory = "${memex.vaultDir}/Library";
+  services.quaderno-sync.directory = "${memex.vaultDir}/QUADERNO";
+  services.memex.excludePaths = [
+    "Library"
+    ".Library-sync"
+    "QUADERNO"
+    "Reading"
+    ".Reading-share"
+  ];
+  systemd.user.services = {
+    library-sync = guard;
+    library-backup = guard;
   };
 }

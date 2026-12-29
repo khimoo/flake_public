@@ -8,26 +8,33 @@ node: repository:
 }:
 let
   inherit (import ../system/failure_notify.nix { }) on_failure;
+  system = pkgs.stdenv.hostPlatform.system;
+  root = "${config.home.homeDirectory}/Reading";
 in
 {
-  imports = [ inputs.reading.homeModules.default ];
-  systemd.user.services = {
-    reading.Unit.OnFailure = on_failure;
-    reading-backup = lib.mkIf config.programs.reading.backup.enable {
-      Unit.OnFailure = on_failure;
-    };
-  };
+  imports = [
+    inputs.library-sync.homeModules.default
+    inputs.quaderno-sync.homeModules.default
+  ];
+  home.sessionVariables.BOOK_MAP_ROOT = lib.mkDefault root;
   home.packages = [
-    inputs.book-map.packages.${pkgs.stdenv.hostPlatform.system}.default
+    inputs.book-map.packages.${system}.default
     (pkgs.callPackage ./dpt-rp1-py { })
   ];
-  programs.reading = {
+  services.library-sync = {
     enable = true;
-    quaderno = true;
-    inherit node;
-    backup = {
-      inherit repository;
-      passwordFile = "${config.home.homeDirectory}/.config/reading/backup.key";
-    };
+    autoSync = true;
+    inherit node repository;
+    directory = lib.mkDefault "${root}/Library";
+    passwordFile = "${config.home.homeDirectory}/.config/reading/backup.key";
+    inkMerger = lib.getExe inputs.quaderno-sync.packages.${system}.merge-ink;
+  };
+  services.quaderno-sync = {
+    enable = true;
+    directory = lib.mkDefault "${root}/QUADERNO";
+  };
+  systemd.user.services = {
+    library-sync.Unit.OnFailure = on_failure;
+    library-backup.Unit.OnFailure = on_failure;
   };
 }
