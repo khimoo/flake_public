@@ -4,6 +4,7 @@
   pkgs,
   homes,
   all,
+  python,
   ...
 }:
 let
@@ -92,4 +93,6 @@ in
         grep -F "contains a Chromium/Electron launcher" "$undeclared/testBuildFailure.log"
         touch "$out"
       '';
+
+  gui-gpu-audit = python "gui-gpu-audit" ./gpu-audit.py { env.GPU_AUDIT_SCRIPT = ../gpu-audit.py; };
 }

@@ -47,12 +47,24 @@ GPU が 2 枚のホストでは、`gui_apps_use_gpu(<ホスト>, <ユーザー>)
 
 `local.gui_apps` を通さずに `.desktop` を持つパッケージをホームに入れると、`installs <名前>.desktop without local.gui_apps registration` でビルドが止まります。エントリを `local.gui_apps` に移してください。端末で動くアプリ（`Terminal=true`）、Anki、`xdg.desktopEntries` は対象外です。
 
+### 「Niri の GPU で描いています」と通知されたとき
+
+`gui-gpu-audit.timer` が 2 分ごとに、Niri の GPU だけを使うプロセスを調べます。`gpu = "compositor"` を選んでいないアプリが 2 回続けて見つかると、アプリの名前と PID を 1 度だけ通知します。
+
+1. 通知のアプリが `local.gui_apps` にあるかを調べます。無ければ追加します。
+2. あるのに通知された Chromium 系のアプリは、`chromium = true` と `bin` を確かめます。
+3. Niri の GPU で描いてよいアプリなら、`gpu = "compositor"` に変えます。
+
+変更は、`switch` の後に起動し直したアプリから効きます。
+
+調査そのものの失敗は、`journalctl --user -u gui-gpu-audit` で確かめます。
+
 ### 設計
 
 - GPU は `.desktop` ではなく、パッケージの実行ファイルを包んで選びます。端末、別のアプリ、D-Bus から起動しても、同じ GPU で描くためです。`external = true` のアプリも、包んだものをモジュールのパッケージに重ねます。
 - Anki は包めないので、セッションの `DRI_PRIME` に従います。`gpu = "compositor"` のアプリから起動したときだけ、Niri の GPU で描きます。
 - 端末（kitty）は包みません。環境変数は子のプロセスに伝わるので、端末から起動したアプリまで同じ GPU に固定されるためです。
-- ビルドの検査が見るのは、ホームに入るパッケージと、そのパッケージの中身だけです。`environment.systemPackages` のアプリと、FHS 環境で包まれた Chromium 系のアプリ（ONLYOFFICE と Zoom の CEF など）は見つけられません。
+- ビルドの検査が見るのは、ホームに入るパッケージと、そのパッケージの中身だけです。`environment.systemPackages` のアプリと、FHS 環境で包まれた Chromium 系のアプリ（ONLYOFFICE と Zoom の CEF など）は見つけられません。これらは、動いているプロセスを調べる `gui-gpu-audit` が見つけます。
 
 ## デスクトップの設定
 

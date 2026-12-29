@@ -7,6 +7,7 @@ mainGpuDevice: mainGpuId: compositorGpuDevice:
   ...
 }:
 let
+  inherit (import ../system/failure_notify.nix { }) on_failure;
   renderNode = device: "/dev/dri/by-path/pci-${baseNameOf device}-render";
   mainRenderNode = renderNode mainGpuDevice;
   compositorRenderNode = renderNode compositorGpuDevice;
@@ -19,6 +20,25 @@ let
     "anki-with-addons"
   ]
   ++ map (name: "${name}.desktop") (builtins.attrNames config.xdg.desktopEntries);
+  auditConfig = pkgs.writeText "gpu-audit.json" (
+    builtins.toJSON {
+      main_render = mainRenderNode;
+      compositor_render = compositorRenderNode;
+      allowed_packages = map (app: lib.getName app.pkg) (
+        builtins.filter (app: app.gpu == "compositor") config.local.gui_packages
+      );
+      allowed_programs = [
+        "niri"
+        "Xwayland"
+        "xwayland-satellite"
+        "xdg-desktop-portal"
+        "xdg-desktop-portal-cosmic"
+        "xdg-desktop-portal-gtk"
+        "xdg-desktop-portal-gnome"
+        "llama-server"
+      ];
+    }
+  );
 in
 {
   options.local.gui_gpu_profile_check = lib.mkOption {
@@ -51,5 +71,34 @@ in
     programs.brave.commandLineArgs = lib.mkIf config.programs.brave.enable [
       "--render-node-override=${mainRenderNode}"
     ];
+
+    # ビルドの検査が見つけられないアプリ（システムのパッケージ、nix run、FHS 環境）を、実行中に見つける。
+    systemd.user.services.gui-gpu-audit = {
+      Unit = {
+        Description = "Niri の GPU で描いている、登録していないアプリを通知する";
+        OnFailure = on_failure;
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = lib.escapeShellArgs [
+          (lib.getExe pkgs.python3)
+          ./gpu-audit.py
+          "--config=${auditConfig}"
+          "--state-file=%t/gui-gpu-audit.json"
+          "--notify-send=${lib.getExe' pkgs.libnotify "notify-send"}"
+        ];
+      };
+    };
+    systemd.user.timers.gui-gpu-audit = {
+      Unit = {
+        Description = "Niri の GPU で描いているアプリを調べる";
+        PartOf = [ "graphical-session.target" ];
+      };
+      Timer = {
+        OnStartupSec = "2m";
+        OnUnitActiveSec = "2m";
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
   };
 }
