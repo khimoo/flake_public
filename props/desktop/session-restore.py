@@ -11,7 +11,6 @@ import socket
 import sys
 import tempfile
 import time
-from collections import Counter
 
 HUB_APP_ID = "org.quickshell"
 # 保存せず、記録の位置も渡さない一時的なウィンドウ（(app_id, title)。title が None なら題名を問わない）。
@@ -283,6 +282,11 @@ def floating_order(entry):
     return entry["app_id"], entry.get("title", "")
 
 
+def open_window(win, overlay):
+    """開いているウィンドウの記録。どのモニターを使っていても変わらないことだけを持つ。"""
+    return {**{k: win[k] for k in ("app_id", "title") if k in win}, "overlay": overlay}
+
+
 def windows_in(place):
     return [*(w for c in place["columns"] for w in c["windows"]), *place["floating"]]
 
@@ -361,11 +365,15 @@ def window_count(entry):
     )
 
 
-def merge_state(existing, snapshots):
-    """いまのモニター構成の記録だけを差し替え、別の構成で保存した記録は残す。"""
+def merge_state(existing, open_windows, snapshots):
+    """いまのモニター構成の位置だけを差し替え、別の構成で保存した位置は残す。"""
     merged = {topology_id(t["outputs"]): t for t in existing["topologies"]}
     merged[topology_id(snapshots)] = {"outputs": sorted(snapshots, key=entry_key)}
-    return {"version": STATE_VERSION, "topologies": [merged[k] for k in sorted(merged)]}
+    return {
+        "version": STATE_VERSION,
+        "open_windows": sorted(open_windows, key=lambda w: (w["overlay"], w["app_id"], w.get("title", ""))),
+        "topologies": [merged[k] for k in sorted(merged)],
+    }
 
 
 def save_state(niri, path, session=None):
@@ -381,10 +389,17 @@ def save_state(niri, path, session=None):
     # ログアウト時の Niri はデーモンより先にウィンドウを閉じる。そのときの空の状態で前回の配置を消さない。
     if sum(window_count(s) for s in snaps) == 0:
         return False
-    if session is not None and session.topology == topology_id(snaps):
-        add_pending(snaps, workspaces, session)
+    open_windows = [
+        open_window(window_ident(w), bool(w.get("is_in_overlay")))
+        for w in windows
+        if w.get("app_id") and not is_transient(w)
+    ]
+    if session is not None:
+        open_windows += [open_window(slot["win"], slot["overlay"]) for slot in session.pending]
+        if session.topology == topology_id(snaps):
+            add_pending(snaps, workspaces, session)
     existing = load_state(path)
-    merged = merge_state(existing, without_ids(snaps))
+    merged = merge_state(existing, open_windows, without_ids(snaps))
     if merged == existing:
         return False
     atomic_write_json(path, merged)
@@ -392,7 +407,7 @@ def save_state(niri, path, session=None):
 
 
 def add_pending(snaps, workspaces, session):
-    """まだ開いていないウィンドウを、開いたときに入る位置へ書き足す。"""
+    """まだ開いていないウィンドウのうち、位置の記録があるものを、開いたときに入る位置へ書き足す。"""
     claims = dict(session.claims)
     entries = {e["connector"]: e for e in snaps}
     rows = {
@@ -405,6 +420,8 @@ def add_pending(snaps, workspaces, session):
         for name, entry in entries.items()
     }
     for n, slot in enumerate(session.pending):
+        if slot["place"] is None:
+            continue
         place = session.places[slot["place"]]
         entry = entries[place["output"]]
         wid = f"pending-{n}"
@@ -472,12 +489,28 @@ def slots_of(places):
     """保存した各ウィンドウの置き場所。col は 0 始まりの保存上の列番号で、浮動ウィンドウは None。"""
     slots = []
     for pi, place in enumerate(places):
+        overlay = is_overlay_place(place)
         for col, column in enumerate(place.get("columns", [])):
             for row, win in enumerate(column.get("windows", [])):
-                slots.append({"place": pi, "col": col, "row": row, "win": win})
+                slots.append({"place": pi, "col": col, "row": row, "win": win, "overlay": overlay})
         for win in place.get("floating", []):
-            slots.append({"place": pi, "col": None, "row": None, "win": win})
+            slots.append({"place": pi, "col": None, "row": None, "win": win, "overlay": overlay})
     return slots
+
+
+def slots_for(open_windows, slots):
+    """open_windows の1つずつに、slots から同じ層の置き場所を選ぶ。
+
+    いまのモニターの組に位置の記録が無いものは、層だけを持つ（place が None）。
+    """
+    left = list(open_windows)
+    found = []
+    for slot in slots:
+        window = open_window(slot["win"], slot["overlay"])
+        if window in left:
+            left.remove(window)
+            found.append(slot)
+    return found + [{"place": None, "col": None, "row": None, "win": w, "overlay": w["overlay"]} for w in left]
 
 
 def same_workspace(want, ws):
@@ -509,9 +542,12 @@ def assign(places, slots, windows, workspaces, same_layer=False):
     """
     ws_by_id = {ws["id"]: ws for ws in workspaces}
 
-    def distance(place, window):
-        if bool(window.get("is_in_overlay")) != is_overlay_place(place):
+    def distance(slot, window):
+        if bool(window.get("is_in_overlay")) != slot["overlay"]:
             return 3
+        if slot["place"] is None:
+            return 2
+        place = places[slot["place"]]
         output, ws = live_place(window, ws_by_id)
         if output != place["output"]:
             return 2
@@ -523,34 +559,29 @@ def assign(places, slots, windows, workspaces, same_layer=False):
         for i, slot in enumerate(slots):
             if result[i] is not None:
                 continue
-            place = places[slot["place"]]
             for w in windows:
-                if w["id"] not in used and matches(slot["win"], w) and distance(place, w) <= level:
+                if w["id"] not in used and matches(slot["win"], w) and distance(slot, w) <= level:
                     result[i] = w["id"]
                     used.add(w["id"])
                     break
     return result
 
 
-def spawn_missing(niri, slots, windows, skip):
-    """記録より足りないアプリを起動し、これから開くはずのウィンドウの数を app_id ごとに返す。
+def spawn_missing(niri, missing, skip):
+    """開いていないアプリを起動し、これから開くはずのものを返す。
 
-    skip のアプリは systemd などほかの仕組みが起動するので、起動せずに数える。
+    skip のアプリは systemd などほかの仕組みが起動するので、起動せずに待つ。
     """
     index = DesktopIndex()
-    wanted = Counter(s["win"]["app_id"] for s in slots)
-    wanted.subtract(w.get("app_id") for w in windows if not is_transient(w))
-    waiting = Counter()
-    for app_id, missing in wanted.items():
-        if missing <= 0:
-            continue
+    waiting = []
+    for slot in missing:
+        app_id = slot["win"]["app_id"]
         if app_id not in skip:
             command = index.command(app_id)
             if command is None:
                 continue
-            for _ in range(missing):
-                niri.action("Spawn", command=[*WITHOUT_ACTIVATION_TOKEN, *command])
-        waiting[app_id] = missing
+            niri.action("Spawn", command=[*WITHOUT_ACTIVATION_TOKEN, *command])
+        waiting.append(slot)
     return waiting
 
 
@@ -776,6 +807,20 @@ def place_window(niri, places, claims, group):
     return len(unit)
 
 
+def put_in_layer(niri, wid, overlay):
+    """位置の記録が無いウィンドウを、いまのモニターのまま、開いていたときの層へ移す。"""
+    window = find_window(niri.windows(), wid)
+    if window is None or bool(window.get("is_in_overlay")) == overlay:
+        return
+    workspaces = niri.workspaces()
+    output, _ = live_place(window, {ws["id"]: ws for ws in workspaces})
+    if overlay:
+        niri.action("MoveWindowToOverlay", window_id=wid, output=output, focus=False)
+    else:
+        active = next(ws for ws in workspaces_on(workspaces, output) if ws["is_active"])
+        niri.action("MoveWindowToWorkspace", window_id=wid, reference={"Id": active["id"]}, focus=False)
+
+
 def place_all(niri, places, slots, assigned):
     """assigned のウィンドウを記録どおりに並べ、{ウィンドウ id: slot} を返す。"""
     claims = {}
@@ -800,20 +845,25 @@ class Session:
         self.places = []
         self.claims = {}
         self.pending = []
-        self.waiting = Counter()
         self.seen = set()
         self.excluded = set()
 
     def start(self, niri, state, skip):
-        """足りないアプリを起動し、すでに開いているウィンドウを並べる。"""
+        """前回開いていたアプリのうち足りないものを起動し、すでに開いているウィンドウを並べる。"""
         self.load_places(niri, state)
         slots = slots_of(self.places)
+        # open_windows を書く前の版のファイルでは、いまの組の記録にあるものを、開いていたとみなす。
+        if "open_windows" in state:
+            slots = slots_for(state["open_windows"], slots)
         windows = niri.windows()
         self.seen = {w["id"] for w in windows}
-        self.waiting = spawn_missing(niri, slots, windows, skip)
         assigned = assign(self.places, slots, windows, niri.workspaces())
-        self.set_pending(slots, assigned)
-        self.claims = place_all(niri, self.places, slots, assigned)
+        self.pending = spawn_missing(niri, [slot for slot, wid in zip(slots, assigned) if wid is None], skip)
+        positioned = [None if slot["place"] is None else wid for slot, wid in zip(slots, assigned)]
+        self.claims = place_all(niri, self.places, slots, positioned)
+        for slot, wid in zip(slots, assigned):
+            if wid is not None and slot["place"] is None:
+                self.put_unpositioned(niri, slot, wid)
 
     def load_places(self, niri, state):
         outputs = niri.outputs()
@@ -821,14 +871,9 @@ class Session:
         self.topology = live_topology(outputs)
         self.places = topology_places(state, outputs)
 
-    def set_pending(self, slots, assigned):
-        left = Counter(self.waiting)
-        self.pending = []
-        for slot, wid in zip(slots, assigned):
-            app_id = slot["win"]["app_id"]
-            if wid is None and left[app_id] > 0:
-                left[app_id] -= 1
-                self.pending.append(slot)
+    def put_unpositioned(self, niri, slot, wid):
+        put_in_layer(niri, wid, slot["overlay"])
+        self.excluded.add(wid)
 
     def unplaced(self, windows):
         """記録に合うウィンドウが、まだ位置に戻していないものの中にあれば、戻していないものをすべて返す。"""
@@ -838,18 +883,18 @@ class Session:
     def update(self, niri, windows):
         """開いたウィンドウのうち、記録にあるものを元の位置へ戻す。"""
         self.claims = {wid: slot for wid, slot in self.claims.items() if wid in windows}
-        for wid, w in windows.items():
-            if wid not in self.seen and w.get("app_id") and not is_transient(w):
-                self.seen.add(wid)
-                self.waiting[w["app_id"]] -= 1
+        self.seen |= {wid for wid, w in windows.items() if w.get("app_id") and not is_transient(w)}
         opened = self.unplaced([w for _, w in sorted(windows.items())])
         if not opened:
             return
         assigned = assign(self.places, self.pending, opened, niri.workspaces())
         found = [(slot, wid) for slot, wid in zip(self.pending, assigned) if wid is not None]
         self.pending = [slot for slot, wid in zip(self.pending, assigned) if wid is None]
-        for pair in found:
-            place_window(niri, self.places, self.claims, [pair])
+        for slot, wid in found:
+            if slot["place"] is None:
+                self.put_unpositioned(niri, slot, wid)
+            else:
+                place_window(niri, self.places, self.claims, [(slot, wid)])
 
     def follow_outputs(self, niri, state):
         """モニターの組が変わったあと、いまの組の記録に切り替え、オーバーレイだけを並べ直す。
@@ -860,10 +905,14 @@ class Session:
         self.load_places(niri, state)
         slots = slots_of(self.places)
         windows = niri.windows()
-        # 切り替える前から開いているウィンドウは、使っている場所に残す。
-        self.excluded = {w["id"] for w in windows} & self.seen
-        assigned = assign(self.places, slots, windows, niri.workspaces(), same_layer=True)
-        self.set_pending(slots, assigned)
+        # 切り替える前から開いているウィンドウは、使っている場所に残す。切り替えの途中で開いたものは update が置く。
+        settled = [w for w in windows if w["id"] in self.seen]
+        self.excluded = {w["id"] for w in settled}
+        assigned = assign(self.places, slots, settled, niri.workspaces(), same_layer=True)
+        self.pending = slots_for(
+            [open_window(slot["win"], slot["overlay"]) for slot in self.pending],
+            [slot for slot, wid in zip(slots, assigned) if wid is None],
+        )
         self.claims = {wid: slot for slot, wid in zip(slots, assigned) if wid is not None}
         overlay = [p for p in self.places if is_overlay_place(p)]
         if any(
@@ -871,7 +920,7 @@ class Session:
             != {"columns": p["columns"], "floating": p["floating"]}
             for p in overlay
         ):
-            in_overlay = [wid if is_overlay_place(self.places[slot["place"]]) else None for slot, wid in zip(slots, assigned)]
+            in_overlay = [wid if slot["overlay"] else None for slot, wid in zip(slots, assigned)]
             self.claims.update(place_all(niri, self.places, slots, in_overlay))
 
 
@@ -932,7 +981,8 @@ def workspace_outputs(event):
 def wait_for_outputs(path, settle):
     """モニターの組が settle 秒変わらなくなるまで待つ。
 
-    kanshi は起動後に最初のプロファイルを当てる。その前の組で復元を始めると、その組の記録にあるアプリを起動してしまう。
+    kanshi は起動後に最初のプロファイルを当てる。その前の組の位置に置くと、通常のワークスペースは組が変わっても並べ直さないので、
+    そのまま残る。
     """
     names = None
     stable_since = time.monotonic()

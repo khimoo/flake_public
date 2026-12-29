@@ -413,8 +413,10 @@ class Env:
     def saved(self):
         return json.loads(self.state.read_text(encoding="utf-8"))
 
-    def write_state(self, *topologies):
-        self.write_raw({"version": 2, "topologies": [{"outputs": t} for t in topologies]})
+    def write_state(self, *topologies, open_windows=None):
+        """open_windows を省くと、それを書く前の版が残したファイルになる。"""
+        opened = {} if open_windows is None else {"open_windows": open_windows}
+        self.write_raw({"version": 2, **opened, "topologies": [{"outputs": t} for t in topologies]})
 
     def write_raw(self, data):
         self.state.parent.mkdir(parents=True, exist_ok=True)
@@ -590,7 +592,7 @@ class SaveTest(unittest.TestCase):
 
     def test_save_records_normal_workspaces_and_overlay_per_monitor(self):
         self.assertEqual(self.env.run("save"), 0)
-        self.assertEqual(self.env.saved(), {"version": 2, "topologies": [{"outputs": [EXPECTED_EDP1, EXPECTED_DP1]}]})
+        self.assertEqual(self.env.saved()["topologies"], [{"outputs": [EXPECTED_EDP1, EXPECTED_DP1]}])
         self.assertEqual(stat.S_IMODE(self.env.state.stat().st_mode), 0o600)
 
     def test_transient_windows_are_not_saved(self):
@@ -1006,14 +1008,77 @@ class LoginTest(unittest.TestCase):
 
     def test_restore_starts_after_the_monitor_set_settles(self):
         self.env.write_state(
-            [self.record(DELL, "DP-1", ["firefox"]), self.record(BOE, "eDP-1")],
-            [self.record(DELL, "DP-1", ["kitty"])],
+            [self.record(DELL, "DP-1"), self.record(BOE, "eDP-1", ["firefox"])],
+            [self.record(DELL, "DP-1", ["firefox"])],
+            open_windows=[{"app_id": "firefox", "overlay": False}],
         )
+        self.niri.add_column(ws(1), [("firefox", None)])
         self.login("--login-settle", "0.5")
         time.sleep(0.2)
         self.niri.disable_output("eDP-1")
-        self.assertTrue(wait_until(self.spawned))
-        self.assertEqual(self.spawned(), ["kitty"])
+        self.assertTrue(self.env.server.subscribed.wait(5))
+        self.assertEqual(self.layout(ws(1)), [(("firefox",), "Normal", 700)])
+
+    def test_windows_survive_a_login_with_other_monitors(self):
+        """違うモニターの組でログインしても前回のアプリが同じ層に開き、元の組に戻すと元の位置に戻る。"""
+        dual = [self.record(DELL, "DP-1", ["firefox"], ["discord", "slack"]), self.record(BOE, "eDP-1", [], ["thunderbird"])]
+        overlay_apps = ["discord", "slack", "thunderbird"]
+        opened = [{"app_id": "firefox", "overlay": False}, *({"app_id": a, "overlay": True} for a in overlay_apps)]
+        for others, slow in itertools.product(([], [[self.record(DELL, "DP-1", ["kitty"], ["draft"])]]), (False, True)):
+            with self.subTest(others=others, slow=slow):
+                self.tearDown()
+                self.setUp()
+                self.env.write_state(dual, *others, open_windows=opened)
+                self.niri.disable_output("eDP-1")
+                self.login("--login-settle", "0", "--debounce", "0.1", "--topology-settle", "0.1")
+                self.assertTrue(wait_until(lambda: len(self.spawned()) == len(opened)), self.spawned())
+                self.assertEqual(self.spawned(), ["discord", "firefox", "slack", "thunderbird"])
+                self.assertTrue(self.env.server.subscribed.wait(5))
+
+                def open_apps():
+                    for app_id in ("thunderbird", "firefox", "slack", "discord"):
+                        self.niri.open_window(ws(1), app_id)
+
+                if not slow:
+                    open_apps()
+                    self.assertTrue(wait_until(lambda: len(self.layout(ov("DP-1"))) == 3), self.layout(ov("DP-1")))
+                    self.assertEqual([apps for apps, _, _ in self.layout(ws(1))], [("firefox",)])
+                self.niri.enable_output("eDP-1")
+                if slow:
+                    time.sleep(0.4)
+                    open_apps()
+                expected = [(("discord",), "Normal", 700), (("slack",), "Normal", 700)]
+                self.assertTrue(wait_until(lambda: self.layout(ov("DP-1")) == expected), self.layout(ov("DP-1")))
+                self.assertTrue(wait_until(lambda: self.layout(ov("eDP-1")) == [(("thunderbird",), "Normal", 700)]))
+                self.assertEqual([apps for apps, _, _ in self.layout(ws(1))], [("firefox",)])
+                time.sleep(0.3)
+                self.assertEqual([e["overlay"] for e in self.env.topology("DP-1", "eDP-1")], [dual[1]["overlay"], dual[0]["overlay"]])
+                self.assertEqual(self.env.saved()["open_windows"], opened)
+
+    def test_closed_app_stays_closed_with_other_monitors(self):
+        self.env.write_state([self.record(DELL, "DP-1", ["firefox"], ["slack"]), self.record(BOE, "eDP-1")])
+        self.niri.disable_output("eDP-1")
+        self.niri.add_column(ws(1), [("firefox", None), ("kitty", None)])
+        self.env.run("save")
+        self.niri.enable_output("eDP-1")
+        for wid in list(self.niri.apps):
+            self.niri.close_window(wid)
+        self.login("--login-settle", "0")
+        self.assertTrue(self.env.server.subscribed.wait(5))
+        self.assertEqual(self.spawned(), ["firefox", "kitty"])
+
+    def test_window_returns_to_the_layer_it_was_last_in(self):
+        """別の組の記録より後に層を移したウィンドウは、その組でも移した先の層に開く。"""
+        self.env.write_state(
+            [self.record(DELL, "DP-1", ["draft"], ["slack"]), self.record(BOE, "eDP-1")],
+            open_windows=[{"app_id": "slack", "overlay": False}, {"app_id": "draft", "overlay": True}],
+        )
+        self.login("--login-settle", "0")
+        self.assertTrue(self.env.server.subscribed.wait(5))
+        slack = self.niri.open_window(ov("DP-1"), "slack")
+        draft = self.niri.open_window(ws(1), "draft")
+        self.assertTrue(wait_until(lambda: self.niri.locate(slack)[0] == ws(1)))
+        self.assertTrue(wait_until(lambda: self.niri.locate(draft)[0] == ov("DP-1")))
 
 
 class FollowOutputsTest(unittest.TestCase):
@@ -1022,6 +1087,7 @@ class FollowOutputsTest(unittest.TestCase):
         self.env = Env(self.niri)
         self.client = MOD.Niri(self.env.server.path)
         self.session = MOD.Session()
+        self.session.seen = set(self.niri.apps)
 
     def tearDown(self):
         self.client.close()
