@@ -12,7 +12,6 @@ let
   };
 in
 {
-  # 設定 repo の claude/commands と、Hermes のプラグイン（hermes-claudish）が PATH から呼ぶ。
   home.packages = [
     plamo-translate
     claudish

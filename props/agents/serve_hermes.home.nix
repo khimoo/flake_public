@@ -1,5 +1,3 @@
-# 目的: 常駐する Hermes（local_hermes.home.nix）に、秘密から Webapp の設定と Google の API キーを渡す
-# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes も書き換えるので、.env は GOOGLE_API_KEY の行だけを書く。
 { config, lib, ... }:
 let
   hermes = import ./hermes.nix { inherit lib; };

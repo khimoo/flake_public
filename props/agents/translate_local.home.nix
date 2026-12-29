@@ -1,5 +1,3 @@
-# 目的: Claude Code と Hermes（Qwen）の返信を、local.llm.rewriter に書いた OpenAI 互換のモデルで日本語に書き直す。
-# translate_claude と translate_hermes は PolyStrata（local_llm）を使うので、それが届かないホストではこちらを選ぶ。
 {
   config,
   lib,
@@ -15,7 +13,6 @@ let
   };
 in
 {
-  # 既定値はない。translate_local を選んだユーザーに、書き直すモデルを必ず指定させる。
   options.local.llm.rewriter = lib.mkOption {
     type = lib.types.submodule {
       options = {
@@ -25,7 +22,6 @@ in
     };
   };
   config = {
-    # 設定 repo の claude/commands が PATH から呼ぶ。
     home.packages = [
       plamo-translate
       claudish

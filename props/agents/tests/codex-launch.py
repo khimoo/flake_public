@@ -1,4 +1,3 @@
-"""codex-launch.py の版の選び方と、Codex に渡す引数を検証する。Codex は呼ばない。"""
 import importlib.util
 import unittest
 from pathlib import Path

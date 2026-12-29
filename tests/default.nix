@@ -101,7 +101,6 @@ let
     # The single home of tests/hosts/test-agents.dsl, and the users of the multi-user fixture host.
     agentsHome = (mkFixtureSystem "test-agents").config.home-manager.users.test;
     fixtureUsers = usersHost.home-manager.users;
-    # local_ai_agents with the isolation of the company PC.
     localAiHost = (mkFixtureSystem "test-work-local-ai").config;
   };
 

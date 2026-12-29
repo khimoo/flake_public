@@ -1,4 +1,3 @@
-"""Run t3-pstack-run.sh with a fake t3 and a fake curl, against a real Git repository."""
 import json
 import os
 import subprocess
@@ -9,7 +8,6 @@ from pathlib import Path
 
 SCRIPT = Path(sys.argv.pop(1)).resolve()
 
-# Records the call, and answers as T3 does.
 FAKE_T3 = """#!{python}
 import json, os, sys
 with open(os.environ["FAKE_CALLS"], "a") as calls:
@@ -54,7 +52,6 @@ class T3PstackRun(unittest.TestCase):
         return [json.loads(line) for line in self.calls_file.read_text().splitlines()] if self.calls_file.exists() else []
 
     def started(self):
-        """The arguments of the one `t3 thread start`: the positional ones, and the options with a value."""
         (call,) = [c for c in self.calls() if c["args"][:2] == ["thread", "start"]]
         project, prompt, *rest = call["args"][2:]
         self.assertEqual((call["cwd"], project), (str(self.repo), "."))

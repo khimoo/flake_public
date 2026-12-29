@@ -75,8 +75,6 @@ in
       "bob clones no private repository" = !hasPackage bob "clone-repos";
       "a user without Home Manager gets no home configuration" = !(fixtureUsers ? unmanaged);
 
-      # The company PC may read the agent config with a deploy key of its own (follow_agent_config), and holds
-      # nothing else that belongs to the owner (docs/architecture/wsl.md).
       "the company PC uses neither the owner's LAN key nor the owner's GitHub key" =
         !mentions "id_lan" wsl.environment.etc."ssh/ssh_config".text
         && !mentions "id_github" wsl.environment.etc."ssh/ssh_config".text;
@@ -216,7 +214,6 @@ in
         (builtins.fromTOML host.environment.etc."codex/config.toml".text).developer_instructions or null
         == (host.environment.etc."claude-code/CLAUDE.md".text or null)
     )
-    # A caller that stops waiting first shows only the last part of the reply, in English.
     // forEachUser "claudish gives up on the GPU before Claude Code and Hermes give up on claudish" (
       u:
       let

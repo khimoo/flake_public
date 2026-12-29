@@ -11,7 +11,6 @@ from pathlib import Path
 import yaml
 
 SCRIPT = Path(sys.argv.pop(1)).read_text()
-# agent-sync は自分の Python と PyYAML で動く。テストの PyYAML を見せない。
 ENV = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
 
@@ -167,7 +166,6 @@ class AgentSync(unittest.TestCase):
             "SessionStart": [group(legacy("plamo-translate-hook"), "mine.py", legacy("claudish-hook"))],
             "MessageDisplay": [group(legacy("claudish-hook"))],
         }})
-        # Without the hooks of Nix, those of the checkout are the only ones.
         self.assertEqual(self.run_sync().returncode, 0)
         self.assertIn("MessageDisplay", json.loads(self.settings.read_text())["hooks"])
         self.write_nix({"hooks": {"SessionStart": [start], "MessageDisplay": [show]}})

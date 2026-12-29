@@ -35,7 +35,6 @@ def rewrite(response_text: str, session_id: str, model: str, platform: str = "",
                  "index": 0, "final": True, "delta": response_text, "transcript_path": transcript.name}
         # The hook looks here whether a person reads the session.
         env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
-        # The hook gives up by itself, before Hermes stops the silent turn (rewriter.nix).
         output = subprocess.run([HOOK], env=env, input=json.dumps(event), stdout=subprocess.PIPE, text=True).stdout
     return json.loads(output)["hookSpecificOutput"]["displayContent"] if output else None
 

@@ -1,4 +1,3 @@
-# The scripts of the agent components, the guard of the managed agent skill links, and the agents of an isolated host.
 {
   lib,
   pkgs,
@@ -242,7 +241,6 @@
         touch "$out"
       '';
 
-  # local_ai_agents work on a host that may reach neither the home network nor the owner's secrets.
   local-ai-agents = holds "local-ai-agents" (
     let
       user = localAiHost.home-manager.users.nixos;
@@ -271,7 +269,6 @@
         && claudish.timeout < 86400;
       "the agent config follows its repository" =
         services ? follow-agent-config && user.systemd.user.timers ? follow-agent-config;
-      # carol shares the roles, so the absence comes from the selection.
       "the models of the pstack roles stay on the host" =
         !(user.xdg.configFile ? pstack-t3) && fixtureUsers.carol.xdg.configFile ? pstack-t3;
     }

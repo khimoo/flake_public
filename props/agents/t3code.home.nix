@@ -1,4 +1,3 @@
-# 手段: t3code_standalone のエージェントに、service_host(local_llm) のモデルを使わせる（PolyStrata に直接か、Colab を優先するルーター）。
 { lib, ... }:
 let
   local_llm = import ./local_llm.nix { };

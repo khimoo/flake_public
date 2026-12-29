@@ -1,6 +1,3 @@
-# 手段: T3 Code（Claude Code や Codex などのエージェントを1つの画面で動かす）と、その上で動く pstack-t3 を使う。
-# Hermes や agy は重いコーディング作業を t3-pstack スキル（agents-private）の手順に従い、t3-pstack-run でここへ渡す。
-# ローカルのモデルは local.llm.providers（llm_providers.home.nix）で受け取る。
 {
   config,
   lib,
@@ -89,9 +86,7 @@ in
     pkgs.pi
     t3_pstack_run
   ];
-  # pstack-t3 は flake の入力で revision を固定する。スキルのリンクは pstack-t3-catalog.nix が張る。
   home.file.".local/share/pstack-t3".source = pkgs.pstack-t3;
-  # $setup-pstack が役割ごとのモデルの表（roles.json）を書くディレクトリ。
   # pstack-t3 は一時ファイルからの rename で書き込み、ファイルへのリンクを実ファイルに置き換えるので、ディレクトリをリンクする。
   xdg.configFile.pstack-t3 = lib.mkIf config.local.t3code.shareRolesWithRepo {
     source = config.lib.file.mkOutOfStoreSymlink (agent_links.root + "/pstack-t3");
@@ -110,7 +105,6 @@ in
     };
     Service = {
       ExecStart = "${lib.getExe' pkgs.t3code "t3"} serve --host 127.0.0.1 --port 3773 --no-browser";
-      # ログインセッションの無いホスト（WSL、GCE）でも、T3 が claude や codex を PATH から起動できるようにする。
       Environment = [
         "PATH=%h/.local/share/agent-launchers/bin:/etc/profiles/per-user/%u/bin:/run/current-system/sw/bin:/run/wrappers/bin"
       ];

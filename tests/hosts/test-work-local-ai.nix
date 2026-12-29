@@ -1,4 +1,3 @@
-# The company PC with AI agents that use a model server on the same machine.
 { config, lib, ... }:
 let
   hermes = import ../../props/agents/hermes.nix { inherit lib; };

@@ -1,9 +1,3 @@
-"""Make the aiboard-* Hermes profiles match agents.json.
-
-Owned here: which aiboard-* profiles exist, the config keys listed in agents.json, the skill directories, the
-Vertex provider block, and the API-key lines of each profile's .env. Everything else in a profile (sessions,
-state.db, OAuth logins, keys Hermes writes itself) is left alone.
-"""
 import fcntl
 import json
 import os

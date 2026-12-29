@@ -1,7 +1,3 @@
-# 目的: Hermes の Gateway をユーザーサービスとして常駐させ、アプリが接続しなくても会話と cron が動くようにする
-# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes も書き換えるので、Nix からは config.yaml の
-# skills.external_dirs の 1 項目だけを書く。ほかに宣言する値は /etc/hermes/config.yaml に置く。
-# 秘密と外からの接続を足すのは、このファイルを読み込む serve_hermes.home.nix。
 {
   config,
   lib,
@@ -33,7 +29,6 @@ let
   };
 in
 {
-  # agent-sync は config.yaml があるときだけ書く。Hermes を一度も起動していないホストでも、Gateway が最初から読めるようにする。
   home.activation.hermesExternalSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] (
     lib.concatMapStrings (dir: ''
       run ${lib.getExe' python "python3"} ${./hermes-external-skills.py} \
@@ -47,7 +42,7 @@ in
   home.packages = [ pkgs.python3 ];
 
   # 上流の Nix モジュール（services.hermes-agent）は使わない。HERMES_MANAGED と ~/.hermes/.managed を必ず置き、
-  # `hermes model` と Webapp のモデル選択を止めるため。固定したい設定は /etc/hermes/config.yaml（serve_hermes.nixos.nix か local_hermes.nixos.nix）に置く。
+  # `hermes model` と Webapp のモデル選択を止めるため。
   # 単位名を hermes-gateway にしないのは、Hermes が起動のたびに同名の単位を自分の雛形で書き直そうとし、
   # store へのリンクを壊すため。終了コードの扱いは Hermes の雛形（hermes_cli/gateway_systemd_unit_text.py）に合わせる。
   systemd.user.services.hermes-agent = {
@@ -63,7 +58,6 @@ in
       WorkingDirectory = config.home.homeDirectory;
       Environment = [
         "HERMES_HOME=${config.home.homeDirectory}/.hermes"
-        # 端末ツールに、このユーザーが使えるコマンドと cron の systemd-run を見せる。
         "PATH=${pkgs.hermes-agent}/bin:/run/wrappers/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin"
       ];
       Restart = "always";
@@ -78,7 +72,6 @@ in
     Install.WantedBy = [ "default.target" ];
   };
 
-  # 同じディスクに置くので、誤操作と壊れたデータからは戻せるが、ホストを失うと一緒に失う。
   systemd.user.services.hermes-backup = {
     Unit = {
       Description = "Hermes の会話・記憶・スキル・設定の控えを取る";

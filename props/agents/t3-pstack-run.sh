@@ -36,7 +36,6 @@ while (( $# )); do
 done
 [[ $# == 2 ]] || usage_error 'Expected a repository path and a task.'
 if [[ -z $MODEL ]]; then
-  # Model versions are kept in roles.json only, so that a new release is entered in one place.
   ROLES=${XDG_CONFIG_HOME:-$HOME/.config}/pstack-t3/roles.json
   MODEL=$(jq -r --arg p "$PROVIDER" 'first((.roles["hardest tasks"], .roles[]) | .. | objects
     | select(.providerInstanceId? == $p) | .model) // empty' "$ROLES") || MODEL=
@@ -61,7 +60,6 @@ if ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/"; then
   for _ in $(seq 60); do curl -sf -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
 fi
 
-# Home Manager provides the skills. Never modify the checkout or its Git excludes.
 cd "$REPO"
 if ! registration=$(t3 project add . 2>&1); then
   if [[ $registration != *ProjectAlreadyExistsError* ]]; then

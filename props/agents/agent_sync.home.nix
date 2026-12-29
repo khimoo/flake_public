@@ -58,7 +58,6 @@ let
 in
 {
   imports = [ ./home-file-guard.nix ];
-  # 機能ごとの ~/.claude/settings.json の設定。キーは足す機能の名前。hooks は機能の名前の順に並べ、ほかの値の食い違いは評価を止める。
   options.local.claude.settings = lib.mkOption {
     type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
     default = { };

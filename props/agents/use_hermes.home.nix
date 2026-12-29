@@ -14,8 +14,6 @@ let
   };
 in
 {
-  # hermes は起動時に ~/.hermes/skills へ同梱のスキルを書く。前の世代が設定 repo へのリンクを張っていれば、
-  # linkGeneration が外した後に動かし、リンク越しに書かせない。
   home.activation.hermesMachine = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     run ${lib.getExe register} ${ssh.short server} ${ssh.tailnet server} client \
       || warnEcho "Hermes の接続「${ssh.short server}」を登録できませんでした（docs/howtouse/cli-tools/hermes-agent.md）"

@@ -62,11 +62,8 @@ replace_file() {
   mv -f "$tmp" "$dest"
 }
 
-# ---- Claude Code のユーザー設定 ----
-# Nix の機能が足した設定と設定 repo の設定を合わせる。hooks は両方のフックを並べ、ほかの同じキーは Nix の値にする。
 merged_claude_settings() {
   jq -n --argjson nix "$1" --argjson repo "$2" '
-    # 設定 repo に残る翻訳のフックと、Nix が足した翻訳のフックを二重に動かさない。
     def without_rewriters:
       map_values(
         map(.hooks |= map(select(.command // "" | test("claudish-hook|plamo-translate-hook") | not))
@@ -86,7 +83,6 @@ sync_claude_settings() {
   local applied_file="$state_dir/claude-applied.json"
   local repo_json='{}' current_json='{}' previous_keys='[]' applied_json='{}'
   local source_json paths new_json key
-  # 管理するキーの記録は state_dir にある。リンクの先の記録で設定を消さないよう、ここで終える。
   if [ "$state_ok" = 0 ]; then
     warn "$state_dir を読み書きできないので、Claude Code の設定は変えない"
     return 0
@@ -120,7 +116,6 @@ sync_claude_settings() {
     return 0
   fi
 
-  # 管理するパス：値がオブジェクトのキーは [キー, 下のキー]、それ以外は [キー]。
   paths=$(jq -c '[to_entries[] | .key as $k | if (.value | type) == "object" then (.value | keys[] | [$k, .]) else [$k] end]' <<< "$source_json")
   jq -r -n --argjson src "$source_json" --argjson cur "$current_json" --argjson app "$applied_json" --argjson paths "$paths" '
     def value($o; $p): try ($o | getpath($p)) catch null;
@@ -299,8 +294,6 @@ if [ "$skills_ok" = 1 ]; then
   fi
 fi
 
-# ---- Hermes が読むスキルの置き場 ----
-# Hermes を使っていないホームに config.yaml を作らない。
 hermes_config="$home_dir/.hermes/config.yaml"
 if [ -f "$hermes_config" ]; then
   hermes_args=("$hermes_config" "$root/hermes-skills")

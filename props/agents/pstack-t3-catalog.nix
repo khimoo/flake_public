@@ -1,5 +1,3 @@
-# 固定版の pstack-t3 の全スキルを、Claude Code（~/.claude/skills の向け先）、Codex（~/.codex/skills）、Antigravity（~/.gemini/config/skills）に1つずつリンクする。
-# スキルの一覧は flake の入力から読むので、コンポーネント定義ではなくここで作る（props/agents/t3code_standalone.home.nix が読み込む）。
 { lib, pkgs, ... }:
 let
   catalog = "${pkgs.pstack-t3}/skills";

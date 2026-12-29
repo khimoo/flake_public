@@ -1,16 +1,9 @@
-"""系列名から Codex のモデルの最新版を選び、その版で Codex を起動する。
-
-agent-sync が作る起動コマンド codex-<系列> から呼ばれる。
-
-    codex-launch.py <codex の実行ファイル> <系列> [codex への引数...]
-"""
 import json
 import os
 import re
 import subprocess
 import sys
 
-# 親の系列にかかわらず、モデルを指定せずに spawn した子エージェントはこの系列で動かす。
 # 指定しないと子は親のモデルを引き継ぐので、Astra のセッションの子も Astra になる。
 SUBAGENT_FAMILY = "sol"
 
@@ -32,8 +25,7 @@ def load_catalog(codex="codex"):
 
 
 def latest(models, family):
-    # Codex の priority は一覧の並び順で、新旧の順の保証はない。新旧は ID の版番号で比べ、
-    # この形にならない ID は推測せずに候補から外す。
+    # Codex の priority は一覧の並び順で、新旧の順の保証はない。
     pattern = re.compile(rf"gpt-(\d+(?:\.\d+)*)-{re.escape(family)}")
     found = []
     for model in models:
@@ -46,8 +38,6 @@ def latest(models, family):
 
 
 def build_command(codex, family, model, subagent_model, args):
-    # -m ではなく -c で渡す。root の -c は exec などのサブコマンドにも引き継がれる
-    # （Codex 0.160.0 の codex-rs/cli/src/main.rs の prepend_config_flags）。-m が引き継がれるかは確かめていない。
     return [
         codex, "--profile", family,
         "-c", f'model="{model}"',

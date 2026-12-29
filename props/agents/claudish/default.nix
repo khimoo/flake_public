@@ -18,7 +18,6 @@
   plamo-translate,
   model,
   url,
-  # GPU の順番を待つ時間も含む、書き直しの制限時間（秒）。
   timeout ? (import ../rewriter.nix).claudish_timeout,
 }:
 assert timeout > 0;
@@ -63,7 +62,6 @@ let
     runtimeInputs = runtimeInputs ++ [ plamo-translate ];
     text = ''
       ${settings}
-      # PolyStrata は、GPU の順番が来るまで要求を待たせる。
       export CLAUDISH_TIMEOUT=${toString timeout}
       # 書きかけの返信を、ほかのユーザーが読める /tmp に置かない。
       export TMPDIR=$XDG_RUNTIME_DIR

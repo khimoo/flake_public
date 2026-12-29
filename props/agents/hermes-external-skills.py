@@ -1,7 +1,5 @@
 """Hermes の config.yaml の skills.external_dirs に、スキルの置き場を 1 つ足す。すでにあれば何も変えない。
 
-    hermes-external-skills.py [--dry-run] <config.yaml> <置き場の絶対パス>
-
 Hermes 1.0.6 は、この値を利用者の config.yaml からだけ読む（agent/skill_utils.py の get_external_skills_dirs）。
 /etc/hermes/config.yaml に置いても読まれず、`hermes config set skills.external_dirs` まで拒まれるようになる。
 """
@@ -17,7 +15,6 @@ import yaml
 
 
 def with_entry(config, entry):
-    """entry を足した設定を返す。すでにあれば None を返す。"""
     config = {} if config is None else config
     if not isinstance(config, dict):
         raise ValueError('最上位がマッピングではない')

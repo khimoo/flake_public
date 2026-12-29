@@ -10,7 +10,6 @@ let
   };
 in
 {
-  # 設定 repo の claude/commands が PATH から呼ぶ。
   home.packages = [
     plamo-translate
     claudish

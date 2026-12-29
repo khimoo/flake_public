@@ -1,5 +1,3 @@
-# 目的: このホストの中だけで使う Hermes の設定の骨格を固定する。Webapp は動かさず、外からの接続も、秘密も持たない。
-# serve_hermes も同じファイルを書くので、同じホストで両方を選ぶと評価が止まる。
 {
   config,
   lib,
@@ -11,7 +9,6 @@ let
   inherit (config.local.hermes) providers;
 in
 {
-  # config.yaml の providers。hermes.nix の provider_entry で作れる。
   options.local.hermes.providers = lib.mkOption {
     type = lib.types.attrsOf lib.types.anything;
     default = { };

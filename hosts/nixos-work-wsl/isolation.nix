@@ -1,5 +1,3 @@
-# 会社 PC の WSL には、自宅への接続経路と、持ち主の秘密・鍵・Git の identity を入れない（docs/architecture/wsl.md）。
-# 利用目的を足した結果これらが入ったら、黙って入れずに評価を止める。
 { config, lib, ... }:
 let
   inherit (config.local) owner;
@@ -7,12 +5,11 @@ let
   local_llm = import ../../props/agents/local_llm.nix { };
 
   mentions = needles: text: lib.any (needle: lib.hasInfix needle text) needles;
-  # 自宅のモデルの接続先と、Colab を起動するモデル。
   home_models = mentions [
     tailnet_web.names.local_llm
     local_llm.router.colab_model
   ];
-  # 生成するファイルの中身。pkgs.formats で作ったものは、元の値を source.value に持つ。
+  # pkgs.formats で作ったものは、元の値を source.value に持つ。
   content = file: builtins.toJSON (file.source.value or file.text or null);
   declares = lib.any (items: items != [ ]);
 
@@ -58,7 +55,6 @@ in
       message = "nixos-work-wsl: builds must not be sent home from the company PC (a purpose pulled in remote_build)";
     }
     {
-      # 設定 repo を読むだけの deploy key（id_agents_private、follow_agent_config）は許す。
       assertion =
         !mentions [
           "id_lan"
