@@ -433,7 +433,7 @@ SORT_KEYS: dict[str, Callable[[sqlite3.Row], Any]] = {
 }
 ORDER = [SORT_KEYS[name] for name in os.environ["TASK_ORDER"].split()]
 REMIND_DAYS = int(os.environ["TASK_REMIND_DAYS"])
-MODELS: list[dict[str, str]] = json.loads(os.environ["TASK_MODELS"])
+MODELS: list[dict[str, str]] = json.loads(Path(os.environ["TASK_MODELS_FILE"]).read_text())
 
 
 def rank(task: sqlite3.Row) -> tuple[Any, ...]:

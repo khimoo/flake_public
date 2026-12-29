@@ -48,7 +48,7 @@ let
       WORKSTATION_HOST = ssh.tailnet workspace;
       TASK_ORDER = toString order;
       TASK_REMIND_DAYS = toString remind_days;
-      TASK_MODELS = builtins.toJSON models;
+      TASK_MODELS_FILE = (pkgs.formats.json { }).generate "hermes-task-models.json" models;
     };
     # order の名前の誤りを、サーバの上ではなく build で止める。
     derivationArgs.postCheck = ''

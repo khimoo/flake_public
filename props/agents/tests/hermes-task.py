@@ -181,6 +181,8 @@ class TaskTest(unittest.TestCase):
             {"provider": "local-router", "model": "local", "health_url": self.desktop.as_uri()},
             {"provider": "claude-cli", "model": "opus"},
         ]
+        models_file = self.root / "models.json"
+        models_file.write_text(json.dumps(models))
         format_dir = self.root / "pylib"
         format_dir.mkdir()
         format_src = Path(os.environ.get("FORMAT_UNDER_TEST", Path(__file__).resolve().parents[1] / "hermes_memex_format.py"))
@@ -198,7 +200,7 @@ class TaskTest(unittest.TestCase):
             "WORKSTATION_HOST": "workstation",
             "TASK_ORDER": "deadline scheduled paperwork oldest",
             "TASK_REMIND_DAYS": "3",
-            "TASK_MODELS": json.dumps(models),
+            "TASK_MODELS_FILE": str(models_file),
         }
 
     def run_tool(self, *command, stdin="", status=0):
