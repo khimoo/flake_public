@@ -110,6 +110,8 @@ exit node を使うことにしたら、`useRoutingFeatures = "client"` を足�
 
 停電後に電源を自動で入れるかどうかは BIOS の設定（AC 復電時の動作）で決まり、この repo の管理外だ。
 
+`stay_awake` を選ばないホスト（ラップトップ）は、電池で動いているときだけ無操作 30 分でサスペンドする。SSH の接続は swayidle の操作に数えられないので、AC 電源でもサスペンドさせると、tailnet から使っている最中でも切れる。
+
 ## ログインしていなくてもユーザーの timer を動かす
 
 `users.users.pomu.linger = true` で、OS の起動時から pomu のユーザーのサービスマネージャーを動かす。

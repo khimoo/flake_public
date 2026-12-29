@@ -1,4 +1,4 @@
-# 手段: 放置したときの画面ロックと消灯、スリープ前のロック。自動 suspend は、local.swayidle.disable_suspend を書く機能（stay_awake）があると外す。
+# 手段: 放置したときの画面ロックと消灯、スリープ前のロック。自動 suspend は電池で動いているときだけ行い、local.swayidle.disable_suspend を書く機能（stay_awake）があると外す。
 # 起動は NixOS のユーザーユニットにする。suspend を外すかどうかが NixOS の option で決まるので、Home Manager の Niri の起動の寄与では組み立てられない。
 {
   config,
@@ -22,8 +22,12 @@ let
       + lock
     )
     + "'";
+  # swayidle は無操作になるたびに一度しか実行しないので、30 分を過ぎてから AC 電源を抜いても、次に操作して再び放置するまで suspend しない。
   args'' =
-    if !config.local.swayidle.disable_suspend then args + " timeout 1800 'systemctl suspend'" else args;
+    if !config.local.swayidle.disable_suspend then
+      args + " timeout 1800 'systemd-ac-power || systemctl suspend'"
+    else
+      args;
 in
 {
   options.local.swayidle.disable_suspend = lib.mkOption {
