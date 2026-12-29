@@ -175,16 +175,16 @@ GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `
 
 ## Claude の返信を日本語に書き直す
 
-[hosts/purposes.dsl](../../hosts/purposes.dsl) で `translate_claude(<ホスト>, <ユーザー>)` を選ぶと、[claudish-to-english](https://github.com/gvzdv/claudish-to-english) が Gemma 4 で、Claude Code の返信、質問の画面、T3 Code の `send_to_user` の文章を日本語に書き直します。フックは設定 repo の `claude/settings.json` が呼びます。
+[hosts/purposes.dsl](../../hosts/purposes.dsl) で `translate_claude(<ホスト>, <ユーザー>)` を選ぶと、[claudish-to-english](https://github.com/gvzdv/claudish-to-english) が Gemma 4 で、Claude Code の返信、質問の画面、T3 Code の `send_to_user` の文章を日本語に書き直します。フックは、この選択が [`~/.claude/settings.json` に登録します](agent-config.md#claude-の同期方針)。設定 repo の `claude/settings.json` には書きません。
 
 - 書き直すのは、端末、T3 Code、[Hermes](cli-tools/hermes-agent.md#claude-のモデルで使う) で開いたセッションの返信です。`claude -p` とサブエージェントの返信は、そのまま出します。
-- GPU をほかの処理が使っている間は、順番が来るまで待ちます。その間、返信は表示されず、Claude も次の作業に進みません。4 時間近く待っても順番が来なければ、英語のまま出します。待たずに続けるには、[PLaMo に切り替えます](#gpu-を待たずに作業を続ける)。
+- GPU をほかの処理が使っている間は、順番が来るまで待ちます。その間、返信は表示されず、Claude も次の作業に進みません。24 時間近く（86000 秒）待っても順番が来なければ、英語のまま出します。待たずに続けるには、[PLaMo に切り替えます](#gpu-を待たずに作業を続ける)。
 - `/claudish off` で止め、`/claudish on` で戻します。待っている返信には効きません。`/claudish last` は、直前の返信の原文を出します。ほかの操作は `/claudish` で確かめられます。
 - `polystrata` が動いていないときは、すぐに原文を出します。
 
-`claude/settings.json` の `MessageDisplay` と `PreToolUse` の `timeout` は 14400 秒にします。[claudish](../../props/agents/claudish/default.nix) が待つ時間の上限より短くすると、待っている途中で打ち切られます。
+待つ時間は [rewriter.nix](../../props/agents/rewriter.nix) で変えます。claudish が待つ時間（`claudish_timeout`、86000 秒）は、Claude Code と Hermes が claudish を待つ時間（`caller_timeout`、86400 秒）より短くします。長くすると、待っている途中で打ち切られ、返信の最後の部分だけが英語で出ます。
 
-GPU のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。同じ `claude/settings.json` のフックが動き、Gemma 4 には `llm.home.arpa` でつなぎます。PLaMo は使えないので、待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
+GPU のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。同じフックが動き、Gemma 4 には `llm.home.arpa` でつなぎます。PLaMo は使えないので、待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
 
 ### GPU を待たずに作業を続ける
 

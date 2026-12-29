@@ -1,7 +1,6 @@
 """Hermes plugin: hand the replies of Qwen to the hook that rewrites those of Claude Code."""
 
 import json
-import logging
 import os
 import shutil
 import subprocess
@@ -12,9 +11,6 @@ from hermes_constants import get_hermes_home, profile_layout_name
 from tools.skill_provenance import is_background_review
 
 HOOK = "claudish-hook"
-# Hermes gives up on a turn that is silent for 30 minutes (agent.gateway_timeout), and the reply is not stored yet.
-PATIENCE_S = 25 * 60
-logger = logging.getLogger(__name__)
 questions: dict[str, str] = {}
 
 
@@ -39,13 +35,8 @@ def rewrite(response_text: str, session_id: str, model: str, platform: str = "",
                  "index": 0, "final": True, "delta": response_text, "transcript_path": transcript.name}
         # The hook looks here whether a person reads the session.
         env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
-        with subprocess.Popen([HOOK], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as hook:
-            try:
-                output, _ = hook.communicate(json.dumps(event), timeout=PATIENCE_S)
-            except subprocess.TimeoutExpired:
-                hook.terminate()
-                logger.warning("The reply stays as it is: no rewrite after %d s", PATIENCE_S)
-                return None
+        # The hook gives up by itself, before Hermes stops the silent turn (rewriter.nix).
+        output = subprocess.run([HOOK], env=env, input=json.dumps(event), stdout=subprocess.PIPE, text=True).stdout
     return json.loads(output)["hookSpecificOutput"]["displayContent"] if output else None
 
 

@@ -1,6 +1,7 @@
 """Run agent-sync against a temporary agent configuration checkout and home."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,10 @@ ENV = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"
 MARKER = "# agent-sync が生成する。手で編集しない。"
 
 
+def group(*commands, **fields):
+    return fields | {"hooks": [{"type": "command", "command": command} for command in commands]}
+
+
 class AgentSync(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -26,11 +31,19 @@ class AgentSync(unittest.TestCase):
         self.bin = self.home / ".local/share/agent-launchers/bin"
         self.settings = self.home / ".claude/settings.json"
         self.skills = self.home / ".local/share/agent-skills/claude"
+        self.nix_settings = self.home / "nix-settings.json"
+        self.write_nix({})
 
     def run_sync(self, *args, prelude="", **kwargs):
-        script = prelude + SCRIPT.replace("@test-home@", str(self.home))
+        script, found = re.subn("^nix_settings_file=.*$", f"nix_settings_file={self.nix_settings}",
+                                SCRIPT.replace("@test-home@", str(self.home)), flags=re.MULTILINE)
+        self.assertEqual(found, 1)
+        script = prelude + script
         return subprocess.run(["bash", "-euo", "pipefail", "-c", script, "agent-sync", *args],
                               capture_output=True, text=True, env=ENV | {"HOME": str(self.home)}, **kwargs)
+
+    def write_nix(self, data):
+        self.nix_settings.write_text(json.dumps(data))
 
     def write_source(self, data):
         (self.root / "claude/settings.json").write_text(json.dumps(data))
@@ -134,6 +147,78 @@ class AgentSync(unittest.TestCase):
         result = self.run_sync()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.settings.read_text(), '{"theme": "dark"}')
+
+    def test_hooks_of_nix_and_of_the_checkout_run_side_by_side(self):
+        ask = group("/nix/store/x/bin/claudish-hook", matcher="AskUserQuestion")
+        gate = group("memory-write-gate.py", matcher="Edit|Write")
+        catalog = group("catalog.py")
+        self.write_nix({"hooks": {"PreToolUse": [ask]}})
+        self.write_source({"hooks": {"PreToolUse": [gate], "Stop": [catalog]}})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"hooks": {"PreToolUse": [ask, gate], "Stop": [catalog]}})
+
+    def test_the_translation_hooks_run_once_while_the_checkout_still_lists_them(self):
+        start = group("/nix/store/x/bin/plamo-translate-hook", "/nix/store/x/bin/claudish-hook")
+        show = group("/nix/store/x/bin/claudish-hook")
+        legacy = "command -v {0} >/dev/null || exit 0; exec {0}".format
+        self.write_source({"hooks": {
+            "SessionStart": [group(legacy("plamo-translate-hook"), "mine.py", legacy("claudish-hook"))],
+            "MessageDisplay": [group(legacy("claudish-hook"))],
+        }})
+        # Without the hooks of Nix, those of the checkout are the only ones.
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertIn("MessageDisplay", json.loads(self.settings.read_text())["hooks"])
+        self.write_nix({"hooks": {"SessionStart": [start], "MessageDisplay": [show]}})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"hooks": {"SessionStart": [start, group("mine.py")], "MessageDisplay": [show]}})
+
+    def test_hook_events_that_nix_or_the_checkout_drops_are_removed(self):
+        ask, gate, own = group("claudish-hook"), group("gate.py"), group("own.py")
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text(json.dumps({"model": "opus", "hooks": {"Notification": [own]}}))
+        self.write_nix({"hooks": {"MessageDisplay": [ask], "PreToolUse": [ask]}})
+        self.write_source({"hooks": {"PreToolUse": [gate], "Stop": [gate]}})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.write_nix({})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"model": "opus", "hooks": {"Notification": [own], "PreToolUse": [gate], "Stop": [gate]}})
+        self.write_source({})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(json.loads(self.settings.read_text()), {"model": "opus", "hooks": {"Notification": [own]}})
+
+    def test_nix_wins_over_the_checkout_only_for_the_same_key(self):
+        self.write_nix({"env": {"A": "nix", "B": "nix"}, "outputStyle": "nix"})
+        self.write_source({"env": {"A": "repo", "C": "repo"}, "outputStyle": "repo", "language": "ja"})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"env": {"A": "nix", "B": "nix", "C": "repo"}, "outputStyle": "nix", "language": "ja"})
+
+    def test_unreadable_hooks_in_the_checkout_leave_settings_alone(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('{"theme": "dark"}')
+        self.write_nix({"hooks": {"Stop": [group("claudish-hook")]}})
+        self.write_source({"hooks": {"Stop": "text"}})
+        result = self.run_sync()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.settings.read_text(), '{"theme": "dark"}')
+
+    def test_nix_settings_are_applied_without_a_checkout(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('{"theme": "dark"}')
+        for path in sorted(self.root.rglob("*"), reverse=True):
+            path.rmdir()
+        self.root.rmdir()
+        hooks = {"MessageDisplay": [group("claudish-hook")]}
+        self.write_nix({"hooks": hooks})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()), {"theme": "dark", "hooks": hooks})
 
     def test_dry_run_changes_nothing(self):
         (self.root / "claude/profiles/opus.json").write_text("{}")

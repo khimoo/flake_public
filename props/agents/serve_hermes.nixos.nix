@@ -17,17 +17,13 @@ in
   environment.etc."hermes/config.yaml".source =
     (pkgs.formats.yaml { }).generate "hermes-managed.yaml"
       (
-        hermes.settings
-        // {
+        lib.recursiveUpdate hermes.settings {
           agent.disabled_toolsets = [
             "tts"
             "image_gen"
             "video_gen"
           ];
           stt.enabled = false;
-          # プラグインを時間で打ち切らない。返信の書き直し（hermes-claudish）は GPU の順番を待ち、設定できる上限の 600 秒を超えることがある。
-          # 固まったプラグインは、30 分動きのない会話を止める agent.gateway_timeout が止める。
-          plugins.hook_callback_timeout = 0;
           # Claude は Claude Code（プロバイダー claude-cli）だけで動かす。これが無いと、同梱の anthropic が Claude Code のログインを
           # 借りて API を直接呼び、サブスクリプションの枠ではなく追加の料金になる。
           auth.adopt_external_logins = false;

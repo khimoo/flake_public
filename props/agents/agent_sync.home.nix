@@ -11,6 +11,21 @@ let
     home = config.home.homeDirectory;
   };
   agent_sync = import ./agent_sync.nix { };
+  agreed =
+    path: values:
+    if lib.all (value: value == lib.head values) values then
+      lib.head values
+    else
+      throw "local.claude.settings: 複数の機能が ${path} に違う値を設定している";
+  nix_settings = lib.zipAttrsWith (
+    key: values:
+    if key == "hooks" then
+      lib.zipAttrsWith (_: lib.concatLists) values
+    else if lib.all lib.isAttrs values then
+      lib.zipAttrsWith (subkey: agreed "${key}.${subkey}") values
+    else
+      agreed key values
+  ) (lib.attrValues config.local.claude.settings);
 in
 let
   inherit (agent_links) root;
@@ -28,6 +43,7 @@ let
       state_dir = "${config.home.homeDirectory}/.local/state/agent-sync";
       codex_dir = "${config.home.homeDirectory}/.codex";
       settings_file = "${config.home.homeDirectory}/.claude/settings.json";
+      nix_settings_file = "${pkgs.writeText "claude-nix-settings.json" (builtins.toJSON nix_settings)}";
       home_dir = config.home.homeDirectory;
       claude_skills_dir = claude_skills;
       claude_bin = lib.getExe' pkgs.claude-code "claude";
@@ -42,21 +58,26 @@ let
 in
 {
   imports = [ ./home-file-guard.nix ];
+  # 機能ごとの ~/.claude/settings.json の設定。キーは足す機能の名前。hooks は機能の名前の順に並べ、ほかの値の食い違いは評価を止める。
+  options.local.claude.settings = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.attrsOf lib.types.anything);
+    default = { };
+  };
   # 設定 repo を直接指さず、個人スキルと pstack-t3 のカタログを並べた実体のディレクトリを Claude Code に読ませる。
-  home.file.".claude/skills".source = config.lib.file.mkOutOfStoreSymlink claude_skills;
+  config.home.file.".claude/skills".source = config.lib.file.mkOutOfStoreSymlink claude_skills;
   # 以前の世代の Home Manager のリンク以外があれば、.bak に退避させずに switch を止める。
-  homeFileGuard.targets = [ ".claude/skills" ];
-  home.packages = [ sync ];
-  home.sessionPath = [ launcher_dir ];
+  config.homeFileGuard.targets = [ ".claude/skills" ];
+  config.home.packages = [ sync ];
+  config.home.sessionPath = [ launcher_dir ];
   # JSON が壊れていても switch は止めず、ユーザー設定を保持する。
-  home.activation.agentSync = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+  config.home.activation.agentSync = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     if [ -n "''${DRY_RUN_CMD:-}" ]; then
       ${syncExe} --dry-run || true
     else
       ${syncExe} || echo "agent-sync が失敗した。設定 repo の内容を確かめて agent-sync を実行し直す" >&2
     fi
   '';
-  systemd.user.paths.agent-sync = {
+  config.systemd.user.paths.agent-sync = {
     Unit = {
       Description = "エージェント設定 repo のプロファイル、設定、個人スキルの変更を反映する";
     };
@@ -73,7 +94,7 @@ in
       WantedBy = [ "default.target" ];
     };
   };
-  systemd.user.services.agent-sync = {
+  config.systemd.user.services.agent-sync = {
     Unit = {
       Description = "エージェント設定 repo のプロファイル、設定、個人スキルを反映する";
     };

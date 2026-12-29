@@ -1,7 +1,7 @@
 # エージェント設定の設計
 
 使い方: [エージェント設定](../howtouse/agent-config.md)
-実装: [codex_policy.nixos.nix](../../props/agents/codex_policy.nixos.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[同期スクリプト](../../props/agents/agent-sync.sh)、[pstack-t3 のカタログ](../../props/agents/pstack-t3-catalog.nix)
+実装: [codex_policy.nixos.nix](../../props/agents/codex_policy.nixos.nix)、[agent_links.nix](../../props/agents/agent_links.nix)、[agent_sync.nix](../../props/agents/agent_sync.nix)、[agent_sync.home.nix](../../props/agents/agent_sync.home.nix)、[同期スクリプト](../../props/agents/agent-sync.sh)、[pstack-t3 のカタログ](../../props/agents/pstack-t3-catalog.nix)
 
 ## 設定 repo の clone へ out-of-store symlink する
 
@@ -132,16 +132,20 @@ TOML では、テーブルの見出しの後に書いたキーはそのテーブ
 
 `~/.claude/settings.json` には、Claude Code が `/model`、`/config`、`/plugin` のたびに書き込む。
 残したい方針は設定 repo の `claude/settings.json` に置き、`agent-sync` が `~/.claude/settings.json` の同じキーへ反映する。
+flake_public の機能が必要とする設定は、機能の側が `local.claude.settings.<機能>` で宣言し、`agent-sync` が設定 repo の設定と合わせる。翻訳のフックを設定 repo に置いていたときは、フックの `timeout` と claudish の待ち時間を2つの repo で合わせる必要があり、機能を選ばないホストのために `command -v` での確認も要った。
 
-- 設定 repo にあるキーは設定 repo の値を優先する（ユーザーの判断）。前回の反映の後にアプリの中で変わっていたキーは、警告してから上書きする
-- 値がオブジェクトのキーは一段下のキーごとに管理し、ユーザーが `/plugin` で足したキーを残す。配列は値ごと置き換える
-- 前回反映したキーを `~/.local/state/agent-sync/` に記録し、設定 repo から消えたものだけを消す
+- 宣言したキーは、アプリの中の値より優先する（ユーザーの判断）。前回の反映の後にアプリの中で変わっていたキーは、警告してから上書きする
+- 機能どうしが同じキーに違う値を宣言すると、評価を止める。機能と設定 repo が同じキーを持つときは、機能の動作に要る Nix の値を使う。`hooks` だけは、どちらの配列も残して並べる。個人のフックと翻訳のフックが同じイベントを使うため
+- 設定 repo を clone していないホストでも、機能の設定は反映する
+- 値がオブジェクトのキーは一段下のキーごとに管理し、ユーザーが `/plugin` で足したキーを残す。`~/.claude/settings.json` の配列は値ごと置き換える
+- 前回反映したキーを `~/.local/state/agent-sync/` に記録し、Nix と設定 repo の両方から消えたものだけを消す
 - どちらかの JSON が壊れていれば反映を止める。switch は止めない
 - ユーザー設定は project の設定や `--settings` より優先度が低いので、プロジェクト側の設定で上書きされうる
 
 退けた案と理由:
 
 - `~/.claude/settings.json` を設定 repo へ直接リンクする: アプリの書き込みを、コミットのたびに diff で選り分けることになる
+- 翻訳のフックを Claude Code のプラグインとして入れる: 上流の `hooks.json` は 60 秒で打ち切るので、GPU の順番を待てない
 - `/etc/claude-code/managed-settings.json` を設定 repo へのリンクにする: managed settings はマシンの全ユーザーに掛かる組織向けの層で（[設定スコープ](https://code.claude.com/docs/en/settings)）、個人の checkout をマシン全体から参照することになる
 - 毎回 `--settings` で重ねる: ラッパーを通さない起動（IDE など）に適用されない
 

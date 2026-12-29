@@ -218,5 +218,22 @@ in
         (builtins.fromTOML host.environment.etc."codex/config.toml".text).developer_instructions or null
         == (host.environment.etc."claude-code/CLAUDE.md".text or null)
     )
+    # A caller that stops waiting first shows only the last part of the reply, in English.
+    // forEachUser "claudish gives up on the GPU before Claude Code and Hermes give up on claudish" (
+      u:
+      let
+        hooks = u.user.local.claude.settings.translate.hooks or { };
+        waits =
+          lib.concatMap (group: map (hook: hook.timeout or 0) group.hooks) (
+            (hooks.MessageDisplay or [ ]) ++ (hooks.PreToolUse or [ ])
+          )
+          ++ lib.optional (u.host.environment.etc ? "hermes/config.yaml") (
+            u.host.environment.etc."hermes/config.yaml".source.value.agent.gateway_timeout or 0
+          );
+      in
+      builtins.all (p: builtins.all (wait: p.timeout < wait) waits) (
+        builtins.filter (p: lib.getName p == "claudish-to-english") u.user.home.packages
+      )
+    )
   );
 }

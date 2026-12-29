@@ -46,7 +46,8 @@ hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
 
 `translate_hermes` を選んだホストでは、Qwen（`local-qwen4` と `glimmer-or-qwen4`）の返信も、[Claude の返信と同じ claudish](../local-llm.md#claude-の返信を日本語に書き直す) が日本語に書き直す。元の返信がまず表示され、書き直しが済むと置き換わる。会話の履歴にも書き直した文が残る。
 
-- GPU の順番を 25 分待っても書き直せなければ、元の返信のままにする。待っている間、Hermes はその会話の次の発言に答えない。
+- GPU の順番を 24 時間近く待っても書き直せなければ、元の返信のままにする。待っている間、Hermes はその会話の次の発言に答えない。
+- この待ち時間に合わせて、Hermes が動きのない会話を止めるまでの時間（`agent.gateway_timeout`）も 24 時間にしている。
 - GPU には 1 つのモデルしか載らないので、書き直しの後の Qwen は、読み込み直す分だけ答え始めるのが遅い。
 - `claudish-ctl off` で止め、`claudish-ctl on` で戻す。Claude の返信にも効く。
 - サブエージェントと、aiboard の住人など、ほかのプロファイルの返信は書き直さない。

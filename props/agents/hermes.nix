@@ -3,6 +3,7 @@
 let
   tailnet_web = import ../network/tailnet_web.nix { inherit lib; };
   local_llm = import ./local_llm.nix { };
+  rewriter = import ./rewriter.nix;
   llm_provider = name: path: models: {
     inherit name;
     api = "http://${tailnet_web.names.local_llm}${path}/v1";
@@ -51,6 +52,10 @@ in
       esac
     '') (shared_skills config);
   settings = {
+    # 返信の書き直し（hermes-claudish）は GPU の順番を待ち、その間は会話に動きがない。Hermes の既定の 30 分では、書き直しの前に会話が止まる。
+    agent.gateway_timeout = rewriter.caller_timeout;
+    # プラグインには、上限の 600 秒を超える制限時間を設定できない。0 で打ち切らない。固まったプラグインは gateway_timeout が止める。
+    plugins.hook_callback_timeout = 0;
     # 別のモデルへ自動で切り替えず、選んだモデルだけを呼ぶ。
     fallback_providers = [ ];
     # 検索と本文取得を Codex の枠から外す。Nix 版には ddgs が入っていないので、鍵なしの Tavily を使う。
