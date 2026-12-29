@@ -1,5 +1,5 @@
 attachmentsRepository: desksRepository:
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   inherit (import ../system/failure_notify.nix { }) on_failure;
   memex = config.services.memex;
@@ -18,9 +18,17 @@ in
   services.library-sync.collections.desks = {
     directory = "${memex.vaultDir}/Desks";
     repository = desksRepository;
-    gitExtensions = [
-      ".pdf" ".png" ".jpg" ".jpeg" ".webp" ".gif" ".svg" ".mp4" ".csv"
+    include = map (ext: "**/*.${ext}") [
+      "pdf" "png" "jpg" "jpeg" "webp" "gif" "svg" "mp4" "csv"
     ];
+    exclude = map (dir: "**/${dir}/**") [
+      "target" "node_modules" "dist" "build" "__pycache__" "venv" "result"
+    ];
+    fileFilter = lib.getExe (pkgs.writeShellApplication {
+      name = "desk-files";
+      runtimeInputs = [ pkgs.gitMinimal pkgs.python3 ];
+      text = "exec python3 -I ${./desk_files.py}";
+    });
   };
   services.quaderno-sync.directory = "${memex.vaultDir}/QUADERNO";
   services.memex.excludePaths = [
