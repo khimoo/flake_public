@@ -106,7 +106,7 @@ for profile in "$root"/codex/*.config.toml; do
     warn "$profile: 名前に使えない文字があるので飛ばす"
     continue
   fi
-  write_launcher "codex-$name" "exec $(printf '%q' "$python_bin") $(printf '%q' "$root/codex/launch.py") $(printf '%q' "$codex_bin") $(printf '%q' "$name") \"\$@\""
+  write_launcher "codex-$name" "exec $(printf '%q' "$python_bin") $(printf '%q' "$codex_launch") $(printf '%q' "$codex_bin") $(printf '%q' "$name") \"\$@\""
   # Codex はプロファイルを CODEX_HOME 直下のファイルとして探すので、名前ごとに張る。
   link="$codex_dir/$name.config.toml"
   linked="$linked$name.config.toml "
@@ -211,6 +211,17 @@ if [ "$skills_ok" = 1 ]; then
       echo "$name"
     done | sort | replace_file "$skill_record" 600
   fi
+fi
+
+# ---- Hermes が読むスキルの置き場 ----
+# Hermes を使っていないホームに config.yaml を作らない。
+hermes_config="$home_dir/.hermes/config.yaml"
+if [ -f "$hermes_config" ]; then
+  hermes_args=("$hermes_config" "$root/hermes-skills")
+  if [ "$dry_run" = 1 ]; then
+    hermes_args=(--dry-run "${hermes_args[@]}")
+  fi
+  "$python_bin" "$hermes_external_skills" "${hermes_args[@]}" || status=1
 fi
 
 # ---- Claude Code のユーザー設定 ----

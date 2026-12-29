@@ -1,5 +1,6 @@
 # 目的: Hermes の Gateway をユーザーサービスとして常駐させ、アプリが接続しなくても会話・cron・Webapp が動くようにする
-# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes も書き換えるので、Nix からは .env の GOOGLE_API_KEY の行だけを書く。
+# （docs/architecture/hermes-architecture.md）。~/.hermes は Hermes も書き換えるので、Nix からは .env の GOOGLE_API_KEY の行と、
+# config.yaml の skills.external_dirs の 1 項目だけを書く。
 # ほかに宣言する値は、/etc/hermes/config.yaml（serve_hermes.nixos.nix）と Gateway の環境変数で渡す。
 {
   config,
@@ -9,6 +10,7 @@
 }:
 let
   hermes = import ./hermes.nix { inherit lib; };
+  python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
   google_api_key = "${config.xdg.configHome}/${hermes.google_api_key}";
   webapp_env = "${config.xdg.configHome}/hermes-agent/webapp.env";
   failure_notify = import ../system/failure_notify.nix { };
@@ -66,6 +68,15 @@ in
       )
     fi
   '';
+
+  # agent-sync は config.yaml があるときだけ書く。Hermes を一度も起動していないホストでも、Gateway が最初から読めるようにする。
+  home.activation.hermesExternalSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] (
+    lib.concatMapStrings (dir: ''
+      run ${lib.getExe' python "python3"} ${./hermes-external-skills.py} \
+        ${lib.escapeShellArg "${config.home.homeDirectory}/.hermes/config.yaml"} ${lib.escapeShellArg dir} \
+        || warnEcho "Hermes に設定 repo のスキルを読ませる設定を書けませんでした（~/.hermes/config.yaml）"
+    '') (hermes.shared_skills config)
+  );
 
   # Hermes Desktop は ssh で接続するとき、更新中かの確認とプロセスの管理を接続先の python3 で行う。
   # 無いと「Could not prove that the remote Hermes install is clear for SSH startup.」を出し、接続を繰り返す。

@@ -9,9 +9,6 @@
   "profile_defaults": {
     "config": {
       "agent.coding_context": "auto",
-      "skills.external_dirs": [
-        "{home}/.hermes/skills"
-      ],
       "skills.write_approval": true,
       "memory.memory_enabled": false,
       "memory.user_profile_enabled": false,

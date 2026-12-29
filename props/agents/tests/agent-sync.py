@@ -7,7 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 SCRIPT = Path(sys.argv.pop(1)).read_text()
+# agent-sync は自分の Python と PyYAML で動く。テストの PyYAML を見せない。
+ENV = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
 
 
@@ -26,7 +30,7 @@ class AgentSync(unittest.TestCase):
     def run_sync(self, *args, prelude="", **kwargs):
         script = prelude + SCRIPT.replace("@test-home@", str(self.home))
         return subprocess.run(["bash", "-euo", "pipefail", "-c", script, "agent-sync", *args],
-                              capture_output=True, text=True, **kwargs)
+                              capture_output=True, text=True, env=ENV | {"HOME": str(self.home)}, **kwargs)
 
     def write_source(self, data):
         (self.root / "claude/settings.json").write_text(json.dumps(data))
@@ -40,7 +44,8 @@ class AgentSync(unittest.TestCase):
         self.assertIn(f"--settings {self.root}/claude/profiles/opus.json", claude.read_text())
         self.assertTrue(os.access(claude, os.X_OK))
         codex = (self.bin / "codex-astra").read_text()
-        self.assertIn(f"{self.root}/codex/launch.py", codex)
+        self.assertIn("-codex-launch.py ", codex)
+        self.assertNotIn(f"{self.root}/codex/launch.py", codex)
         self.assertIn(' astra "$@"', codex)
         link = self.home / ".codex/astra.config.toml"
         self.assertEqual(os.readlink(link), str(self.root / "codex/astra.config.toml"))
@@ -338,6 +343,69 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("mine", result.stdout)
         self.assertFalse(self.skills.exists())
+
+    def write_hermes_config(self, text):
+        config = self.home / ".hermes/config.yaml"
+        config.parent.mkdir(parents=True)
+        config.write_text(text)
+        config.chmod(0o600)
+        return config
+
+    def test_hermes_reads_the_skills_of_the_checkout_beside_its_own_settings(self):
+        config = self.write_hermes_config(
+            "model:\n  default: 日本語\nskills:\n  write_approval: true\n  external_dirs:\n    - ~/mine\n")
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(yaml.safe_load(config.read_text()), {
+            "model": {"default": "日本語"},
+            "skills": {"write_approval": True, "external_dirs": ["~/mine", f"{self.root}/hermes-skills"]},
+        })
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+        before = config.stat()
+        again = self.run_sync()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertNotIn("hermes-skills", again.stdout)
+        after = config.stat()
+        self.assertEqual((after.st_ino, after.st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+
+    def test_hermes_settings_without_a_skill_directory_get_one(self):
+        for text in ("", "skills:\n", "skills:\n  external_dirs:\n", "skills: {external_dirs: []}\n"):
+            with self.subTest(text=text):
+                self.setUp()
+                config = self.write_hermes_config(text)
+                result = self.run_sync()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(yaml.safe_load(config.read_text()),
+                                 {"skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+
+    def test_a_skill_directory_the_user_already_listed_is_not_repeated(self):
+        text = "skills:\n  external_dirs: ~/config/hermes-skills  # mine\n"
+        config = self.write_hermes_config(text)
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(config.read_text(), text)
+
+    def test_a_home_without_hermes_gets_no_hermes_settings(self):
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertFalse((self.home / ".hermes").exists())
+
+    def test_broken_hermes_settings_are_left_alone_and_do_not_stop_the_rest(self):
+        for text in ("skills: [broken", "skills: text\n", "- list\n"):
+            with self.subTest(text=text):
+                self.setUp()
+                self.write_source({"outputStyle": "x"})
+                config = self.write_hermes_config(text)
+                result = self.run_sync()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(config.read_text(), text)
+                self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
+
+    def test_dry_run_does_not_touch_the_hermes_settings(self):
+        config = self.write_hermes_config("skills: {}\n")
+        result = self.run_sync("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("hermes-skills", result.stdout)
+        self.assertEqual(config.read_text(), "skills: {}\n")
+        self.assertEqual([p.name for p in config.parent.iterdir()], ["config.yaml"])
 
     def test_missing_checkout_is_not_an_error(self):
         for path in sorted(self.root.rglob("*"), reverse=True):

@@ -14,7 +14,7 @@ hermes setup
 
 「ChatGPT or Codex Subscription」を選ぶと、ChatGPT か Codex のサブスクリプションで使える。後から選び直すときは `hermes model` を使う。
 同じマシンで動かす Muse Glimmer 1.5 を使うときは、[ローカル LLM](../local-llm.md#hermes-から使う) の設定にする。
-設定、認証情報、記憶は `~/.hermes/` に保存される（Nix store や Git には入れない）。スキル（`~/.hermes/skills/`）は [agent_links.nix](../../../props/agents/agent_links.nix) により設定リポジトリ（`agents-private`）配下の `hermes-skills/` へシンボリックリンクされる。
+設定、認証情報、記憶は `~/.hermes/` に保存される（Nix store や Git には入れない）。設定リポジトリ（`agents-private`）の `hermes-skills/` にあるスキルも、`skills.external_dirs` を通して読む（[設計](#hermes-が書くスキルを設定リポジトリと分ける)）。
 
 ## 使う
 
@@ -181,11 +181,16 @@ nix flake update llm-agents
 
 ## 設計
 
-### スキルだけ `agents-private/hermes-skills/` に隔離してリンクする
+### Hermes が書くスキルを設定リポジトリと分ける
 
-設定・認証情報・記憶は `~/.hermes/` に留め、スキル（`~/.hermes/skills/`）だけを [agent_links.nix](../../../props/agents/agent_links.nix) で `agents-private/hermes-skills/` へリンクする。
-Claude Code と Codex が live symlink で読んでいる `shared/skills/` とはディレクトリを分けているため、Hermes が自動でスキルを書き足しても Claude Code や Codex の挙動には即座に影響せず、かつ他環境（Web 版 Gemini の Tasks VM 等）から `agents-private` 経由で Hermes のスキルを参照できる。
-他のエージェントへ正式に展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
+Hermes が新しく書くスキルと同梱のスキルは `~/.hermes/skills/`（実体のディレクトリ）に入れ、設定リポジトリの作業ツリーには入れない。
+共有するスキルは `agents-private/hermes-skills/` に置き、`~/.hermes/config.yaml` の `skills.external_dirs` で読ませる。この項目は [hermes-external-skills.py](../../../props/agents/hermes-external-skills.py) が足す。
+
+- Hermes 1.0.6 は `skills.external_dirs` を利用者の `config.yaml` からだけ読む（`agent/skill_utils.py` の `get_external_skills_dirs`）。`/etc/hermes/config.yaml` に置いても効かず、`hermes config set skills.external_dirs` が拒まれるようになる。
+- 同じ名前のスキルは `~/.hermes/skills/` が優先される。`external_dirs` の置き場どうしで名前が重なると、Hermes はどちらも読み込まない。
+- 分かれるのは新しいスキルだけである。Hermes が `external_dirs` にある既存のスキルを直すと、設定リポジトリの作業ツリーに書かれる。自動の整理（curator）は `external_dirs` のスキルを消さない（`tools/skill_manager_guards.py`）。
+
+`shared/skills/` とは分けているので、Hermes 用のスキルは Claude Code や Codex には見えない。他のエージェントへも展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
 
 ### Claude は Claude Code に丸ごと任せる
 

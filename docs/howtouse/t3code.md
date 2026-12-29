@@ -68,7 +68,7 @@ OpenCode のプロバイダ定義は、Pi を T3 の画面で確かめ終わる�
 
 ## Hermes から使う
 
-Hermes の `t3-pstack` スキルは、`t3 project add` でプロジェクトを登録し、`t3 thread start <repo> '$poteto-mode <タスク>' --provider <instanceId> --model <slug> --wait --json` でスレッドを立てる。スキルはユーザー単位で入っているので、リポジトリへの導入は要らない。Hermes が立てたスレッドは画面の同じプロジェクトに出るので、利用者はそこから直接続けられる。
+Hermes の `t3-pstack` スキルが使う `t3-pstack-run`（[t3-pstack-run.sh](../../props/agents/t3-pstack-run.sh)）は、`t3 project add` でプロジェクトを登録し、`t3 thread start <repo> '$poteto-mode <タスク>' --provider <instanceId> --model <slug> --wait --json` でスレッドを立てる。スキルはユーザー単位で入っているので、リポジトリへの導入は要らない。Hermes が立てたスレッドは画面の同じプロジェクトに出るので、利用者はそこから直接続けられる。
 
 `--wait` は、完了で 0、失敗で 1、エージェントがユーザーの回答を待つと 2 で終わる。選択式の質問には CLI から答えられないので、画面で答える。
 

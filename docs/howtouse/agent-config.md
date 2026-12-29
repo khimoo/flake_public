@@ -1,7 +1,7 @@
 # エージェント設定（Claude Code / Codex）
 
 Claude Code と Codex のユーザー設定（共通の指示、スキル、Claude の settings / output style、Codex の実行ポリシーなど）は、専用の設定リポジトリ（`agents-private`）で一元管理しています。
-`~/.claude/`、`~/.codex/`、`~/.agents/`、`~/.hermes/skills/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。Claude Code のスキルだけは、個人スキルと pstack-t3 のカタログを並べた `~/.local/share/agent-skills/claude` を経由します（[スキルの置き場](#スキルの置き場)）。
+`~/.claude/`、`~/.codex/`、`~/.agents/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。Claude Code のスキルだけは、個人スキルと pstack-t3 のカタログを並べた `~/.local/share/agent-skills/claude` を経由します（[スキルの置き場](#スキルの置き場)）。Hermes は、設定リポジトリの `hermes-skills/` を追加のスキルの置き場として読みます。
 
 設計: [エージェント設定の設計](../architecture/agent-config.md)
 
@@ -22,9 +22,8 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
 └── codex/
     ├── skills/               # ~/.agents/skills に反映。Codex 専用スキルおよび ../../shared/skills/<name> へのリンク
     ├── <name>.config.toml    # codex-<name> で上書き適用するプロファイル
-    ├── launch.py             # codex-<name> から呼び出される起動スクリプト
     └── rules/base.rules      # ~/.codex/rules/base.rules。手動で記述する実行ポリシー
-├── hermes-skills/            # ~/.hermes/skills に反映。Hermes が生成するスキル（shared/skills と分離）
+├── hermes-skills/            # Hermes だけが読むスキル（~/.hermes/config.yaml の skills.external_dirs）
 ├── gemini/GEMINI.md          # ~/.gemini/GEMINI.md。Antigravity CLI（agy）が全プロジェクトで読む指示
 └── pstack-t3/                # ~/.config/pstack-t3 に反映。pstack-t3 の役割ごとのモデルの表（t3code.md）
 ```
@@ -51,6 +50,8 @@ Claude Code や Codex が新しい種別の設定ディレクトリを読み込�
 - `shared/skills/<name>` へのリンク：`agent-sync` が1つずつ張ります。リンク先が設定リポジトリなので、スキルの編集は即座に反映されます。`shared/skills/` にスキルを追加すると、path unit が `agent-sync` を実行してリンクを張り、削除するとリンクを外します。
 - pstack-t3 のカタログへのリンク：T3 Code を使うユーザーにだけ、Home Manager が張ります（[t3code.md](./t3code.md)）。
 - Claude Code が直接作ったスキル：そのホストに残り、`agent-sync` は触りません。ほかのホストでも使うなら `shared/skills/` へ移します。
+
+Hermes が作るスキルは、そのホストの `~/.hermes/skills`（実体のディレクトリ）に入ります。設定リポジトリの `hermes-skills/` は、`agent-sync` が `~/.hermes/config.yaml` の `skills.external_dirs` に足すので、Hermes はそこも読みます。ほかのホストでも使うスキルは `hermes-skills/` へ移します。
 
 Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定リポジトリの `codex/skills/`）から読みます。pstack-t3 のカタログは `~/.codex/skills` に入ります。Antigravity には個人スキルを配らず、カタログだけが `~/.gemini/config/skills` に入ります。
 
@@ -104,7 +105,7 @@ T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同�
 ### 持ち主の GitHub の鍵を置かないホストへの導入
 
 常駐サーバー（`nixos-oci`）では、`use_ai_agents` の代わりに `follow_agent_config` を選びます。設定リポジトリは読み取り専用の deploy key で読み、15 分ごとに `git pull --ff-only` で更新します。
-リンク先がないまま switch すると Hermes がスキルを読めないため、先に clone します。
+clone するまで、更新の timer は何もしません。
 
 1. そのホストで鍵を作ります。秘密鍵はそのホストの外に出しません。
 
@@ -126,9 +127,9 @@ T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同�
    git -C ~/sagyo/agents-private remote set-url origin git@github-agents-private:khimoo/agents-private.git
    ```
 
-4. `~/.claude/skills` と `~/.hermes/skills` に実体のディレクトリがあれば、中身を確かめて移してから switch します。
+4. `~/.claude/skills` に実体のディレクトリがあれば、中身を確かめて移してから switch します。
 
-更新に失敗したときは `systemctl --user status follow-agent-config` で原因を確かめます。Hermes がそのホストで書いたスキルは push できないため、共有するものは PC に写してコミットします。
+更新に失敗したときは `systemctl --user status follow-agent-config` で原因を確かめます。Hermes がそのホストで書いたスキル（`~/.hermes/skills`）を共有するときは、PC の設定リポジトリに写してコミットします。
 
 ### アンインストール手順
 

@@ -20,7 +20,7 @@ flake_public が設定 repo について知るのは、`shared/`、`claude/`、`
 `nixos-oci` ではエージェントが常に動いているので、持ち主の権限をすべて持つ GitHub の鍵を置かない。age 鍵も専用で、`secrets/secrets.yaml` を復号できない。
 そこで `agent_config` の代わりに `follow_agent_config` を選ぶ。リンクと同期は `agent_config` と同じ部品を使い、clone の方法だけが違う。設定 repo だけを読める deploy key をそのホストで作り、15 分ごとに `git pull --ff-only` する。
 
-代償として、設定 repo の内容はそのホストから読める。そのホストで Hermes が書いたスキルは push できず、共有するには PC に写してコミットする。
+代償として、設定 repo の内容はそのホストから読める。そのホストで Hermes が書いたスキルは `~/.hermes/skills` に残り、共有するには PC に写してコミットする。
 
 ## 設定 repo を `shared/`、`claude/`、`codex/` に分ける
 
@@ -79,12 +79,11 @@ Claude Code は `--settings <file>` をコマンドラインの層としてユ�
 Claude Code は `opus`、`fable` のような別名を、インストールされている Claude Code が知る最新のモデルに解決する（2.1.287 の `claude --help`）。プロファイルには別名を書く。
 
 Codex には系列を指す別名がない。0.160.0 の `codex debug models` の ID はどれも版を含み、古いモデルに付く `upgrade` も、新しい版の出ている `gpt-6-sol` で `null` だった。
-そこで設定 repo の `codex/launch.py` が起動のたびに一覧を読み、ID の版番号を数値として比べて最新版を選ぶ。
+そこで [codex-launch.py](../../props/agents/codex-launch.py) が起動のたびに一覧を読み、ID の版番号を数値として比べて最新版を選ぶ。
 
 - 一覧の `priority` は使わない。Codex での用途は並び順と既定モデルの選択で（`codex-rs/models-manager/src/manager.rs` の `build_available_models`、tag `rust-v0.160.0`）、新旧の順を保証しない
-- ID の形（`gpt-<版>-<系列>`）が変わると候補がなくなり、`codex-<系列>` は起動せずに止まる。そのときは `launch.py` の規則を直す
+- ID の形（`gpt-<版>-<系列>`）が変わると候補がなくなり、`codex-<系列>` は起動せずに止まる。そのときは `codex-launch.py` の規則を直す
 - 子エージェントのモデルも `-c agents.default_subagent_model=...` で渡す。Codex は spawn でモデルが指定されず、役割の定義にも `model` がなければこの値を使う（`codex-rs/core/src/agent/child_config.rs` と `role.rs`、tag `rust-v0.160.0`）
-- 選ぶ処理は sol-handoff の `run.py` も使うので、設定 repo に置く。flake_public は起動コマンドの配線だけを持つ
 
 退けた案と理由:
 

@@ -8,7 +8,8 @@ workspace:
 let
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
-  local_router = (import ./hermes.nix { inherit lib; }).settings.providers.local-router;
+  hermes = import ./hermes.nix { inherit lib; };
+  local_router = hermes.settings.providers.local-router;
   hermes_home = "${config.home.homeDirectory}/.hermes";
 
   # タスクを差し出す順。上の項目で差が付かないときだけ、下の項目で比べる。
@@ -82,15 +83,9 @@ in
 {
   home.packages = [ hermes_task ];
 
-  home.activation.hermesTaskSkill = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-    skills_dir=${lib.escapeShellArg "${hermes_home}/skills"}
-    if [ ! -L "$skills_dir" ]; then
-      run install -Dm0644 ${./hermes-task-skill.md} "$skills_dir/task-pacemaker/SKILL.md"
-    elif [ -d "$skills_dir" ]; then
-      run mkdir -p "$skills_dir/task-pacemaker"
-      run ln -sfn ${./hermes-task-skill.md} "$skills_dir/task-pacemaker/SKILL.md"
-    fi
-  '';
+  home.activation.hermesTaskSkill = lib.hm.dag.entryAfter [ "linkGeneration" ] (
+    hermes.install_skill config "task-pacemaker" ./hermes-task-skill.md
+  );
 
   systemd.user.services = {
     hermes-task-pacemaker-morning = push "朝";

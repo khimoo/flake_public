@@ -1,5 +1,5 @@
 # 手段: T3 Code（Claude Code や Codex などのエージェントを1つの画面で動かす）と、その上で動く pstack-t3 を使う。
-# Hermes や agy は重いコーディング作業を t3-pstack スキル（agents-private）経由でここへ渡す。
+# Hermes や agy は重いコーディング作業を t3-pstack スキル（agents-private）の手順に従い、t3-pstack-run でここへ渡す。
 {
   config,
   lib,
@@ -90,10 +90,25 @@ let
     local-router = piProvider routerApi routerModels;
     polystrata = piProvider polystrataApi { ${polystrataModel} = polystrataName; };
   };
+  t3_pstack_run = pkgs.writeShellApplication {
+    name = "t3-pstack-run";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.git
+      pkgs.jq
+      pkgs.systemd
+      pkgs.t3code
+    ];
+    text = builtins.readFile ./t3-pstack-run.sh;
+  };
 in
 {
   imports = [ ./pstack-t3-catalog.nix ];
-  home.packages = [ pkgs.pi ];
+  home.packages = [
+    pkgs.pi
+    t3_pstack_run
+  ];
   # pstack-t3 は flake の入力で revision を固定する。スキルのリンクは pstack-t3-catalog.nix が張る。
   home.file.".local/share/pstack-t3".source = pkgs.pstack-t3;
   # $setup-pstack が書く役割ごとのモデルの表（roles.json）を、設定 repo に置いて全ホストで共有する。

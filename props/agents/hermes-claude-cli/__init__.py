@@ -38,7 +38,7 @@ BACKGROUND_S = 600
 FOLLOW_UP_S = 10
 NOTE = """
 The text above was written for the tools of Hermes, which you do not have. Use your own tools for the same purpose.
-`skill_view(NAME)` means: read `~/.hermes/skills/NAME/SKILL.md` or `~/.hermes/skills/*/NAME/SKILL.md`.
+`skill_view(NAME)` means: read `NAME/SKILL.md` or `*/NAME/SKILL.md` in the first of these directories that has it: %s.
 """
 
 
@@ -302,7 +302,8 @@ class Client:
         agent = any(tool["function"]["name"] == "terminal" for tool in tools or [])
         # Hermes loads its providers while it loads this module.
         from agent.runtime_cwd import resolve_agent_cwd
-        from hermes_constants import get_hermes_home, profile_layout_name
+        from agent.skill_utils import get_external_skills_dirs
+        from hermes_constants import get_hermes_home, get_skills_dir, profile_layout_name
 
         cwd = str(resolve_agent_cwd())
         system = "\n\n".join(_text(message) for message in messages if message["role"] in ("system", "developer"))
@@ -320,7 +321,8 @@ class Client:
                 command += ["--mcp-config", json.dumps({"mcpServers": {"browser": {"command": BROWSER}}})]
         else:
             command += ["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
-        prompt = ("--append-system-prompt-file", system + NOTE) if agent else ("--system-prompt-file", system)
+        note = NOTE % ", ".join(f"`{path}`" for path in (get_skills_dir(), *get_external_skills_dirs()))
+        prompt = ("--append-system-prompt-file", system + note) if agent else ("--system-prompt-file", system)
         launch = (command, prompt, cwd)
         process = place and IDLE.take(place, launch)
         if not process:

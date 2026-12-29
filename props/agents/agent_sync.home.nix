@@ -32,7 +32,9 @@ let
       claude_skills_dir = claude_skills;
       claude_bin = lib.getExe' pkgs.claude-code "claude";
       codex_bin = lib.getExe' pkgs.codex "codex";
-      python_bin = lib.getExe' pkgs.python3 "python3";
+      python_bin = lib.getExe' (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) "python3";
+      codex_launch = "${./codex-launch.py}";
+      hermes_external_skills = "${./hermes-external-skills.py}";
     };
     text = builtins.readFile ./agent-sync.sh;
   };

@@ -151,6 +151,13 @@ in
     // forEachUser "Home Manager writes nothing through ~/.claude/skills" (
       u: !builtins.any (target: lib.hasPrefix ".claude/skills/" target) (lib.attrNames u.user.home.file)
     )
+    # Hermes writes its own skills into ~/.hermes/skills while it runs; through a link they would land in a repository.
+    // forEachUser "Home Manager owns nothing at or below ~/.hermes/skills" (
+      u:
+      !builtins.any (target: target == ".hermes/skills" || lib.hasPrefix ".hermes/skills/" target) (
+        lib.attrNames u.user.home.file
+      )
+    )
     # Without the guard, Home Manager moves the user's own entry to .bak and replaces it (docs/architecture/agent-config.md).
     // forEachUser "every managed agent skill entry is guarded" (
       u:

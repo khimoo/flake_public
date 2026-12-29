@@ -1,8 +1,8 @@
 """Make the aiboard-* Hermes profiles match agents.json.
 
-Owned here: which aiboard-* profiles exist, the config keys listed in agents.json, the Vertex provider block,
-and the API-key lines of each profile's .env. Everything else in a profile (sessions, state.db, OAuth logins,
-keys Hermes writes itself) is left alone.
+Owned here: which aiboard-* profiles exist, the config keys listed in agents.json, the skill directories, the
+Vertex provider block, and the API-key lines of each profile's .env. Everything else in a profile (sessions,
+state.db, OAuth logins, keys Hermes writes itself) is left alone.
 """
 import fcntl
 import json
@@ -29,6 +29,7 @@ class Sync:
         self.gcloud = spec['gcloud']
         self.gemini_key_file = Path(spec['gemini_key_file'])
         self.vertex_file = Path(spec['vertex_provider_file'])
+        self.external_skills_dirs = spec['external_skills_dirs']
         self.manifest = json.loads(Path(spec['agents_file']).read_text(encoding='utf-8'))
         self.env = os.environ | {'HOME': str(self.home), 'HERMES_HOME': str(self.root)}
         self.env.pop('AIBOARD_AGENT', None)
@@ -78,6 +79,7 @@ class Sync:
             'model.provider': agent['provider'],
             'platform_toolsets.cli': toolsets,
             'agent.reasoning_effort': agent.get('reasoning', defaults.get('reasoning')),
+            'skills.external_dirs': self.external_skills_dirs,
         }
         for key, value in self.manifest.get('profile_defaults', {}).get('config', {}).items():
             desired[key] = self.expand(value)

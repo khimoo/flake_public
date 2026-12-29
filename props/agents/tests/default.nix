@@ -20,7 +20,10 @@
     args = [
       (pkgs.writeText "agent-sync.sh" (mockPaths "/home/test" (package agentsHome "agent-sync").text))
     ];
-    env.packages = [ (package agentsHome "agent-sync") ];
+    env = {
+      packages = [ (package agentsHome "agent-sync") ];
+      PYTHONPATH = "${pkgs.python3Packages.pyyaml}/${pkgs.python3.sitePackages}";
+    };
   };
 
   # Fits the residents' profiles to agents.json, with a fake hermes.
@@ -65,6 +68,8 @@
     args = [ ../alook-open.sh ];
     env.packages = named "alook-open";
   };
+
+  codex-launch = python "codex-launch" ./codex-launch.py { repo = [ ../codex-launch.py ]; };
 
   # The GPU tasks of the agents and their callers, with the real queue, fake model servers and a fake GPU.
   gpu-queue-agents =
@@ -269,6 +274,16 @@
       PI_MODELS_JSON = fixtureUsers.carol.home.file.".pi/agent/models.json".source;
       PI_LOOP_GUARD = fixtureUsers.carol.home.file.".pi/agent/extensions/local-loop-guard.ts".source;
     };
+  };
+
+  t3-pstack-run = python "t3-pstack-run" ./t3-pstack-run.py {
+    tools = [
+      pkgs.bash
+      pkgs.git
+      pkgs.jq
+    ];
+    args = [ ../t3-pstack-run.sh ];
+    env.packages = named "t3-pstack-run";
   };
 
   remote-agent-dispatch = python "remote-agent-dispatch" ./remote-agent-dispatch.py {
