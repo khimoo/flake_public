@@ -8,6 +8,7 @@ workspace:
 let
   ssh = import ../network/ssh.nix { inherit lib; };
   failure_notify = import ../system/failure_notify.nix { };
+  local_router = (import ./hermes.nix { inherit lib; }).settings.providers.local-router;
   hermes_home = "${config.home.homeDirectory}/.hermes";
 
   # タスクを差し出す順。上の項目で差が付かないときだけ、下の項目で比べる。
@@ -19,6 +20,18 @@ let
   ];
   # 期限までこの日数以内なら、PC の要るタスクもスマホへ送り、返事があるまで朝夕に送り直す。
   remind_days = 3;
+  # 次にすることを書くモデル。前のモデルが止まっているか、使える答えを返さないときだけ、次のモデルに頼む。
+  models = [
+    {
+      provider = "local-router";
+      model = local_router.default_model;
+      health_url = "${local_router.api}/models";
+    }
+    {
+      provider = "claude-cli";
+      model = "opus";
+    }
+  ];
 
   hermes_task = pkgs.writeShellApplication {
     name = "hermes-task";
@@ -35,6 +48,7 @@ let
       WORKSTATION_HOST = ssh.tailnet workspace;
       TASK_ORDER = toString order;
       TASK_REMIND_DAYS = toString remind_days;
+      TASK_MODELS = builtins.toJSON models;
     };
     # order の名前の誤りを、サーバの上ではなく build で止める。
     derivationArgs.postCheck = ''
@@ -44,19 +58,20 @@ let
       exec python3 "${./hermes-task.py}" "$@"
     '';
   };
-  service = part: {
+  service = description: command: {
     Unit = {
-      Description = "${part}のタスクを 1 件、Hermes push に送る";
+      Description = description;
       OnFailure = failure_notify.on_failure;
     };
     Service = {
       Type = "oneshot";
-      ExecStart = "${lib.getExe hermes_task} next --context mobile --offer --push";
+      ExecStart = "${lib.getExe hermes_task} ${command}";
       UMask = "0077";
     };
   };
-  timer = part: calendar: {
-    Unit.Description = "${part}にタスクを 1 件送る";
+  push = part: service "${part}のタスクを 1 件、Hermes push に送る" "next --context mobile --offer --push";
+  timer = description: calendar: {
+    Unit.Description = description;
     Timer = {
       OnCalendar = calendar;
       Persistent = true;
@@ -78,11 +93,14 @@ in
   '';
 
   systemd.user.services = {
-    hermes-task-pacemaker-morning = service "朝";
-    hermes-task-pacemaker-evening = service "夕方";
+    hermes-task-pacemaker-morning = push "朝";
+    hermes-task-pacemaker-evening = push "夕方";
+    hermes-task-prep = service "次に出すタスクを下ごしらえする" "prep";
   };
   systemd.user.timers = {
-    hermes-task-pacemaker-morning = timer "朝" "*-*-* 08:30:00";
-    hermes-task-pacemaker-evening = timer "夕方" "*-*-* 18:30:00";
+    hermes-task-pacemaker-morning = timer "朝にタスクを 1 件送る" "*-*-* 08:30:00";
+    hermes-task-pacemaker-evening = timer "夕方にタスクを 1 件送る" "*-*-* 18:30:00";
+    # PC が毎時 0 分に揃えた後に動かす。
+    hermes-task-prep = timer "1 時間ごとに、次に出すタスクを下ごしらえする" "*-*-* *:10:00";
   };
 }

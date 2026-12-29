@@ -109,6 +109,8 @@ journalctl -u hermes-watch -u hermes-watch-investigate
 
 出す順と、送り直しを始める日数は、[hermes_task_briefing.home.nix](../../../props/agents/hermes_task_briefing.home.nix) の `order` と `remind_days` で決める。変えた値は、サーバに適用すると効く。
 
+次の一手は、同じファイルの `models` のモデルが先頭から順に書く。手元の PC の `glimmer-or-qwen4` に頼み、PC が止まっているときや使える答えが返らないときは、Claude Code の `opus` に頼む。どちらも書けなければ、次の一手なしで通知する。Hermes の既定のモデルは使わない。
+
 - `🛫` の日が来るまでは出さない。
 - 期限の無いメールやカードも、判定が「至急」なら `remind_days` 日後が期限のものとして並べる。
 - 返事をしていないタスクは、もう一度は通知しない。順が上のタスクが入ると、そちらを通知する。前の番号への返事も効く。
@@ -133,9 +135,12 @@ Memex で直接チェックした行と、手で外したカードも、済ん�
 
 PC とは 1 時間ごとと、答えた直後に揃える。PC が眠っていても答えられ、起きたときに反映する。
 
+PC のモデルは 1 件に 1 分ほどかかるので、サーバは 1 時間ごとに、スマホと PC のそれぞれで次に出る 3 件を先に下ごしらえする。
+
 ```bash
 hermes-task list                                # サーバで実行する。残りのタスクと、書き戻せなかった変更
 hermes-task next --offer --push --force-remind  # サーバで実行する。いま一番上の 1 件を、送った後でももう一度送る
+systemctl --user start hermes-task-prep         # サーバで実行する。すぐに下ごしらえする
 systemctl --user start hermes-task-collect      # PC で実行する。すぐに揃える
 journalctl --user -u hermes-task-collect        # PC で実行する。揃えられなかった理由
 ```
@@ -143,8 +148,8 @@ journalctl --user -u hermes-task-collect        # PC で実行する。揃えら
 - 新しく使うときは、サーバを先に switch する。PC の収集は、サーバの `hermes-task` が無いと失敗する。
 - 答える前に Memex の行を書き換えたときや、同じ文の行が 2 つあるときは、書き戻さずに、1 週間のあいだ `hermes-task list` の最後に出す。その行は手で直す。
 - `🔁` の付いた繰り返しのタスクは Obsidian で完了にする。Hermes から完了にすると、次回の行ができない。
-- `LifeState/Action/` と `LifeState/Admin/` のノートは、下ごしらえと相談に使うため、本文の写しをサーバの `~/.local/state/hermes-task-triage/` に置き、Hermes が使うモデルに渡す。
-- メールの差出人、件名、添付の名前、本文の冒頭は、判定のために Gemini API へ送る。タスクになったものはサーバの同じ場所に置き、Hermes が使うモデルに渡す。
+- `LifeState/Action/` と `LifeState/Admin/` のノートは、下ごしらえと相談に使うため、本文の写しをサーバの `~/.local/state/hermes-task-triage/` に置き、`models` のモデルと、会話で選んだモデルに渡す。
+- メールの差出人、件名、添付の名前、本文の冒頭は、判定のために Gemini API へ送る。タスクになったものはサーバの同じ場所に置き、同じモデルに渡す。
 - 読むフォルダを変えるときは、[hermes_task_collect.home.nix](../../../props/agents/hermes_task_collect.home.nix) の `runtimeEnv` に `THUNDERBIRD_ACTION_FOLDERS`（`,` 区切り）を足す。受信トレイは常に読む。
 
 動作は [hermes-task.py](../../../props/agents/hermes-task.py) と [hermes-task-collect.py](../../../props/agents/hermes-task-collect.py)、返事の扱い方はスキル [hermes-task-skill.md](../../../props/agents/hermes-task-skill.md) が決める。
@@ -199,6 +204,12 @@ Claude が作業の途中で書いた文は、ツールの呼び出しと一緒�
 待ち行列（`tasks.db`）はサーバの `hermes-task` だけが書き、Memex とボードは PC の `hermes-task-collect` だけが書く。互いの変更は ssh で渡し、PC が眠っている間の変更は待ち行列に残す。`hermes-task-collect` は、残った変更を反映してから写しを送る。順を逆にすると、答えたばかりのタスクが未完了として戻る。
 
 Memex のタスクは、行番号ではなくパスと文のハッシュで見分ける。ノートに段落を足しても同じタスクのままで、文を書き換えると、前のタスクは済み、新しいタスクが入ったものとして扱う。
+
+### 下ごしらえの答えは、ラベルだけをコードブロックに入れる
+
+Qwen の答えは、サーバの Hermes で claudish が日本語に書き直す。claudish は JSON とコードブロックを書き換えないので、次の一手を JSON に入れると、崩れた日本語がそのまま残る。
+
+別のモデルへの切り替えに `fallback_providers` を使わないのは、普通の会話のモデルまで変わるため。
 
 ### メールは読むだけにし、本文はツールのないモデルに渡す
 

@@ -35,14 +35,23 @@ if name == "hermes" and args[0] == "send":
 if name == "hermes" and args[0] == "chat":
     if args[args.index("-t") + 1] != "no_mcp":
         sys.exit("unknown or invalid toolset name")
+    model = args[args.index("-m") + 1]
     with (fake / "chats").open("a") as f:
-        f.write(json.dumps({{"args": args, "prompt": sys.stdin.read()}}) + "\\n")
-    print((fake / "answer").read_text())
+        f.write(json.dumps({{"model": model, "args": args, "prompt": sys.stdin.read()}}) + "\\n")
+    answer = fake / f"answer-{{model}}"
+    if not answer.exists():
+        sys.exit(1)
+    print(answer.read_text())
 if name == "qml-media-pinboard":
     board = Path(os.environ["BOARD_JSON"])
     cards = json.loads(board.read_text())["cards"]
     board.write_text(json.dumps({{"cards": [c for c in cards if c["path"] != args[1]]}}))
 """
+ANSWER = """```json
+{"context": "%s", "urgency": "soon"}
+```
+
+%s"""
 SCRIPTS = {"hermes-task": "TASK_UNDER_TEST", "hermes-task-collect": "COLLECT_UNDER_TEST"}
 THESIS = "LifeState/Action/卒論.md"
 GLODA = """
@@ -166,7 +175,12 @@ class TaskTest(unittest.TestCase):
             tool = self.fake / "bin" / name
             tool.write_text(text)
             tool.chmod(0o755)
-        (self.fake / "answer").write_text("no JSON")
+        self.desktop = self.fake / "desktop"
+        self.desktop.touch()
+        models = [
+            {"provider": "local-router", "model": "local", "health_url": self.desktop.as_uri()},
+            {"provider": "claude-cli", "model": "opus"},
+        ]
         format_dir = self.root / "pylib"
         format_dir.mkdir()
         format_src = Path(os.environ.get("FORMAT_UNDER_TEST", Path(__file__).resolve().parents[1] / "hermes_memex_format.py"))
@@ -184,6 +198,7 @@ class TaskTest(unittest.TestCase):
             "WORKSTATION_HOST": "workstation",
             "TASK_ORDER": "deadline scheduled paperwork oldest",
             "TASK_REMIND_DAYS": "3",
+            "TASK_MODELS": json.dumps(models),
         }
 
     def run_tool(self, *command, stdin="", status=0):
@@ -198,9 +213,22 @@ class TaskTest(unittest.TestCase):
     def ingest(self, **snapshot):
         self.task("ingest", stdin=json.dumps(snapshot))
 
+    def answer(self, model, text):
+        (self.fake / f"answer-{model}").write_text(text)
+
+    def chats(self):
+        path = self.fake / "chats"
+        chats = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        path.unlink(missing_ok=True)
+        return chats
+
     def listed(self, *statuses):
         flags = [flag for status in statuses for flag in ("--status", status)]
         return {task["title"]: task for task in json.loads(self.task("list", "--json", *flags))["tasks"]}
+
+    def next_of(self, title):
+        self.ingest(memex=[memex(title)])
+        return self.task("next", "--offer")
 
     def tick(self, status=0):
         self.task("next", "--context", "mobile", "--offer", "--push", status=status)
@@ -280,18 +308,46 @@ class QueueTest(TaskTest):
 
     def test_the_model_can_reserve_a_task_for_the_pc_and_its_failure_blocks_nothing(self):
         self.ingest(memex=[memex("返信")])
-        (self.fake / "answer").write_text('ok: {"context": "pc", "urgency": "soon", "prep": "下書きを貼る"}')
+        self.answer("local", ANSWER % ("pc", "下書きを貼る"))
         self.assertEqual(self.tick(), [])
         self.assertIn("下書きを貼る", self.task("next", "--context", "pc"))
         self.ingest(memex=[memex("返信"), memex("電話")])
-        (self.fake / "answer").write_text("{broken")
+        self.answer("local", "{broken")
         self.assertEqual(len(self.tick()), 1)
+
+    def test_the_second_model_answers_only_when_the_first_one_cannot(self):
+        self.answer("opus", ANSWER % ("mobile", "予備の下書き"))
+        self.answer("local", ANSWER % ("mobile", "手元の下書き"))
+        self.ingest(memex=[memex("返信")])
+        self.assertIn("手元の下書き", self.tick()[0])
+        self.assertEqual([chat["model"] for chat in self.chats()], ["local"])
+
+        self.answer("local", '```json\n{"context": "mobile", "urgency": "soon"}\n```')
+        self.assertIn("予備の下書き", self.next_of("電話"))
+        self.assertEqual([chat["model"] for chat in self.chats()], ["local", "opus"])
+
+        self.desktop.unlink()
+        self.assertIn("予備の下書き", self.next_of("予約"))
+        self.assertEqual([chat["model"] for chat in self.chats()], ["opus"])
+
+    def test_the_first_tasks_are_prepared_in_advance_and_wait_while_no_model_answers(self):
+        self.ingest(memex=[memex(title) for title in ("返信", "電話", "予約", "確認")] + [memex("書く", context="pc")])
+        self.task("prep", "--ahead", "2")
+        self.assertEqual([chat["model"] for chat in self.chats()], ["local", "opus"])
+        self.assertEqual(self.listed("ready"), {})
+
+        self.answer("local", ANSWER % ("mobile", "下書き"))
+        self.task("prep", "--ahead", "2")
+        self.assertEqual(list(self.listed("ready")), ["返信", "電話"])
+        self.chats()
+        self.assertIn("下書き", self.task("next", "--offer"))
+        self.assertEqual(self.chats(), [])
 
     def test_the_model_reads_a_mail_without_tools(self):
         self.ingest(mail=[mail("請求書", detail="Subject: 請求書\n\n5,000 円を 12 月 30 日までに")], mail_active_keys=["mail:1"])
-        (self.fake / "answer").write_text('{"context": "mobile", "urgency": "soon", "prep": "5,000 円を振り込む"}')
+        self.answer("local", ANSWER % ("mobile", "5,000 円を振り込む"))
         self.assertIn("5,000 円を振り込む", self.tick()[0])
-        (chat,) = [json.loads(line) for line in (self.fake / "chats").read_text().splitlines()]
+        (chat,) = self.chats()
         self.assertIn("5,000 円を 12 月 30 日までに", chat["prompt"])
         self.assertNotIn("5,000 円", " ".join(chat["args"]))
 
