@@ -5,11 +5,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1798569098,
-        "narHash": "sha256-woSVrh4VX9gpW2E2HysWzgqFCljnIjj6epqxymDzsCU=",
+        "lastModified": 1798571644,
+        "narHash": "sha256-g8Md7LDJZ5A8ZWzsSS1yAfarff15ZCVZswq5rHhsHQ8=",
         "owner": "khimoo",
         "repo": "book-map",
-        "rev": "1b2f45d77af7fd301208da9741aa0d0a528f841c",
+        "rev": "710a79b28e6d460c019a2642439c0fed7af148c6",
         "type": "github"
       },
       "original": {
