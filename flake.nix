@@ -116,7 +116,7 @@
         inherit (inputs.twindesk.packages.x86_64-linux) twindesk;
       };
 
-      nixosConfigurations = import ./hosts { inherit inputs plan; };
+      nixosConfigurations = import ./hosts/configurations.nix { inherit inputs plan; };
 
       checks = import ./tests { inherit inputs; };
 

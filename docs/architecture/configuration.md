@@ -1,11 +1,11 @@
 # ホストとユーザープロファイルの境界
 
 使い方: [ユーザー管理](../howtouse/users.md) / [検証](../howtouse/validation.md)
-実装: [flake.nix](../../flake.nix) / [hosts/default.nix](../../hosts/default.nix) / [hosts/common.nix](../../hosts/common.nix) / [持ち主の値](../../hosts/owner.nix)
+実装: [flake.nix](../../flake.nix) / [hosts/configurations.nix](../../hosts/configurations.nix) / [hosts/common.nix](../../hosts/common.nix) / [持ち主の値](../../hosts/owner.nix)
 
 ## 責務
 
-[hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの値の正本とし、通常の NixOS モジュールとして `nixosConfigurations` を作ります（`networking.hostName`、`system.stateVersion`、`users.users` などの標準のオプション）。利用目的の選択は [hosts/purposes.dsl](../../hosts/purposes.dsl)、機械ごとの事実は [hosts/facts.dsl](../../hosts/facts.dsl) に置き、[flake.nix](../../flake.nix) が [props/](../../props/) と一緒に purposes でコンパイルします。得られた plan（`plan.nixos`）を、[hosts/default.nix](../../hosts/default.nix) が `hosts/common.nix` とホストの `default.nix` とともに NixOS 構成へ渡します。ユーザーごとの値はホストのファイルに[設定の適用範囲](purpose-config.md)に従って書きます。
+[hosts/](../../hosts/) の各ディレクトリの `default.nix` をマシンの値の正本とし、通常の NixOS モジュールとして `nixosConfigurations` を作ります（`networking.hostName`、`system.stateVersion`、`users.users` などの標準のオプション）。利用目的の選択は [hosts/purposes.dsl](../../hosts/purposes.dsl)、機械ごとの事実は [hosts/facts.dsl](../../hosts/facts.dsl) に置き、[flake.nix](../../flake.nix) が [props/](../../props/) と一緒に purposes でコンパイルします。得られた plan（`plan.nixos`）を、[hosts/configurations.nix](../../hosts/configurations.nix) が `hosts/common.nix` とホストの `default.nix` とともに NixOS 構成へ渡します。ユーザーごとの値はホストのファイルに[設定の適用範囲](purpose-config.md)に従って書きます。
 
 [hosts/purposes.dsl](../../hosts/purposes.dsl) の `select` が機械と各ユーザーの利用目的を選ぶ。[props/](../../props/) の DSL ファイルの十分条件をたどって有効なコンポーネントが決まり、規則の要求と、規則が `unsafe` で import する Nix ファイルが設定を生成する。利用目的によらず入るのは、ホストのファイルに挙げる `hardware.nix`、[hosts/common.nix](../../hosts/common.nix) が全ホストに入れるもの（Home Manager の統合、overlay、[起動順序の検査](disk-tiering.md#マウントの起動順序の循環は-toplevel-のビルドで止める)、持ち主の option）、ホストごとの assertion だけである。会社 PC は `isolation.nix` も挙げる。運用の方針と権限は規則にして選ぶ（[分担](purpose-config.md#利用目的とホストのモジュールの分担)）。値をホストのファイル、選択と事実を `hosts/purposes.dsl`、処理をコンポーネントに分けることで、選択と実装を二重管理しない（[purpose-config.md](purpose-config.md)）。
 
