@@ -1,6 +1,14 @@
 # 耳コピ（楽曲の自動採譜）のスキルが使う ML モデルを、uv が取得する Python と manylinux wheel で動かす環境。
 # データは dataDir の subvol に寄せる。設計判断: docs/architecture/mimikopi-env.md
-{ lib, buildFHSEnv, writeShellScript, dataDir, hsaOverrideGfxVersion ? null }:
+{
+  lib,
+  buildFHSEnv,
+  writeShellScript,
+  dataDir,
+  hsaOverrideGfxVersion ? null,
+  # 環境の中だけで使うコマンド。
+  extraPackages ? [ ],
+}:
 
 buildFHSEnv {
   name = "mimikopi-env";
@@ -17,7 +25,7 @@ buildFHSEnv {
     bzip2
     ffmpeg
     util-linux
-  ];
+  ] ++ extraPackages;
   runScript = writeShellScript "mimikopi-env-run" ''
     # dataDir の subvol は nofail でマウントする。マウントに失敗したまま続けると、ルート側の
     # 同じパスへ数十 GB を書き込んでルートを埋めるので、ここで止める。

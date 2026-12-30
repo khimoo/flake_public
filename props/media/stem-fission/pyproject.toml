@@ -1,0 +1,25 @@
+[project]
+name = "stem-fission-env"
+version = "0"
+requires-python = "==3.11.*"
+dependencies = [
+    # 耳コピのスキルのモデルと同じ版にそろえ、uv のキャッシュから共有させる。
+    "torch==2.9.1+rocm6.4",
+    "torchaudio==2.9.1+rocm6.4",
+    # torch の ROCm 版が依存する。PyPI に無く、uv の sources は直接の依存にしか当たらないので、ここに書く。
+    "pytorch-triton-rocm==3.5.1",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-rocm" }
+torchaudio = { index = "pytorch-rocm" }
+pytorch-triton-rocm = { index = "pytorch-rocm" }
+
+[[tool.uv.index]]
+name = "pytorch-rocm"
+url = "https://download.pytorch.org/whl/rocm6.4"
+explicit = true

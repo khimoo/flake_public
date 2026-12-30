@@ -44,6 +44,29 @@ GPU を使うコマンドは `mimikopi-gpu` で、使わないコマンドは `m
 データディレクトリ内のどこにモデル環境を展開するかは、耳コピスキル側で制御します。
 また、モデル環境内の Python をホスト環境から直接呼び出した場合、`Could not start dynamically linked executable` エラーが発生して起動できません。
 
+## 曲をパートに分ける（stem-fission）
+
+`stem-fission` は、曲をボーカル、ドラム、ベース、その他に分けます。`ffmpeg` で読める音声ファイルを渡せます。
+
+```bash
+stem-fission 曲.mp3                          # ./separated/曲/ に vocals.wav、drums.wav、bass.wav、other.wav
+stem-fission --stems vocals 曲.flac           # 一部のステムだけ
+stem-fission --quality high --output-dir ~/音楽/stems 曲1.wav 曲2.wav
+```
+
+初回だけ、専用の環境と重み（取得は 4.1 GB、保存は 2.1 GB）を用意します。
+`mimikopi-gpu` と同じ列に並び、曲が終わるまでほかの GPU の処理を待たせます。複数の曲を渡すと、曲ごとに並び直します。
+4 分の曲にかかる時間の目安は次のとおりです（8 秒の区切りごとの実測から計算した値。RX 6600）。`vocals`、`drums`、`bass` のどれか 1 つだけなら、約 3 分の 1 です。
+
+| `--quality` | 時間 |
+|---|---|
+| `medium`（既定） | 約 25 分 |
+| `high` | 約 70 分 |
+| `highest` | 約 2.4 時間 |
+
+保存先に同じ名前のステムがあると、計算を始める前に止まります。途中でやめるには、Ctrl+C を押します。
+重みは `~/.local/share/stem-fission/weights` にあります。消すと、次の実行で取得し直します。
+
 ## 環境内での変更点
 
 - `/lib64/ld-linux-x86-64.so.2` や `/usr/lib` 配下の `libstdc++.so.6`、`libz.so.1` が認識されるようになり、一般的な Linux 向けバイナリをそのまま実行できます。

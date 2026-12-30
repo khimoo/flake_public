@@ -18,6 +18,7 @@
 - torch 2.9.1+rocm6.4 は、上の二つに加えて `zstd`、`libdrm`、`numactl`、`elfutils`、`xz`、`bzip2` を `LD_LIBRARY_PATH` に入れると import できた。
 - `HSA_OVERRIDE_GFX_VERSION=10.3.0` を付けると、GPU で 4096 次の行列積 10 回が 0.39 秒で終わり、Conv1d も通った。付けないと HIP のカーネルエラーで失敗した。
 - torch 2.9.1+rocm6.4 の環境は展開後に約 15GB あり、ルートの空き（約 18GB）が 119MB まで減った。
+- `HSA_OVERRIDE_GFX_VERSION=10.3.0` は、torch 2.11.0+rocm7.1 でも通った（行列積、Conv1d、STFT が CPU の結果と一致した。2026-12-31）。
 - `mimikopi-env` の中では、`LD_LIBRARY_PATH` を使わずに、uv が取得した Python 3.11 の torch 2.9.1+rocm6.4 で同じ行列積と Conv1d が GPU で通った。
 - uv のキャッシュは `du` で 15GB だったが、sda1 の使用量は約 5GB しか増えなかった。`compress=zstd` で ROCm のライブラリが縮むためと考えられる。
 
@@ -39,6 +40,25 @@ GPU（ROCm）が要るので、[shell.home.nix](../../props/development/shell.ho
 
 `mimikopi-gpu` は、同じ環境を [GPU Queue](../../projects/gpu-queue/README.md) のタスクとして実行する。コマンドが GPU を使うかどうかは中身を実行するまで分からないので、呼び出す側が入口を選ぶ。
 入口を間違えても GPU の計算が列の外で動かないように、`mimikopi-env` は `HIP_VISIBLE_DEVICES=-1` で torch から GPU を隠す（torch 2.9.1+rocm6.4 で `torch.cuda.is_available()` が `False` になる）。
+
+## 音源分離に Stem Fission を使う
+
+[stem-fission](../../props/media/stem-fission/default.nix) は、Meta の [Stem Fission](https://github.com/facebookresearch/stem-fission) の `v1-Large` を動かす。
+環境の中のコマンド `stem-fission-core` が計算を受け持ち、利用者が呼ぶ `stem-fission` と、耳コピのスキルの分離のアダプタの両方が使う。
+アダプタは GPU のタスクの中で動くので、列に並び直す `stem-fission` は呼べない。
+
+上流のコードと配布物は、`68b464e` の時点では RX 6600 でそのまま動かない。次の 4 点で合わせている。
+
+- **attention を分けて計算する。** PyTorch の ROCm 版は、省メモリの attention（AOTriton）を gfx1030 向けに持たない（2.14.1 と 2.16.0 の `aotriton.cmake` で確認）。代わりに使われる計算は、テンソルの形から求めると最大で約 17 GiB 要る。
+- **周波数の層と畳み込みをフレームで分ける。** ROCm 6.4 の MIOpen は、最も大きい畳み込みで 2.64 GiB の作業領域を確保しようとして失敗した。
+- **bfloat16 ではなく float16 で計算する。** gfx1030 は bfloat16 を直接計算できない。float16 は約 2.2 倍速く、出力の差は 54 dB だった。重みも float16 に変えて、半分の大きさで置く。
+- **torch は 2.9.1+rocm6.4 を使う。** 上流は 2.11 以降を求めるが、使う範囲は 2.9.1 で動く。2.11.0+rocm7.1 との出力の差は 66 dB 以上で、速さも同じだった。ほかのモデルと版をそろえると、uv のキャッシュを共有できる。
+
+分ける計算はどれも独立していて、式は変わらない。上流の版を上げるときは、同じ曲を前の版と新しい版で分けて比べる。
+
+CPU では動かさない。8 秒の区切り 1 つに、小さい `v1-Small` でも約 80 秒かかり、`v1-Large` はその約 40 倍かかる（README の値）。
+
+重みは読み込みのたびに全部読むので、`@mimikopi` ではなく、空きのあるルートの `~/.local/share/stem-fission` に置く。
 
 ## データを SATA の専用 subvol に置く
 
@@ -63,5 +83,4 @@ subvol は手で作るので、作る前に switch や再起動をすると、�
 
 ## 未確定
 
-- ROCm 7.x の wheel で同じ回避策が通るか。試したのは ROCm 6.4 だけ。
 - `/opt/amdgpu/share/libdrm/amdgpu.ids` が見つからないという警告が出るが、GPU の名前が汎用の「AMD Radeon Graphics」になるだけで、計算には影響しなかった。
