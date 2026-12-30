@@ -1,19 +1,17 @@
 """Run agent-sync against a temporary agent configuration checkout and home."""
-from concurrent.futures import ThreadPoolExecutor
-import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 import yaml
 
 SCRIPT = Path(sys.argv.pop(1)).read_text()
+HERMES = os.environ["HERMES"]
 ENV_WITHOUT_PYTHONPATH = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
 WRAPPED_PLAMO = "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
@@ -39,9 +37,9 @@ class AgentSync(unittest.TestCase):
         self.nix_settings = self.home / "nix-settings.json"
         self.write_nix({})
 
-    def run_sync(self, *args, prelude="", hermes_enabled=False, **kwargs):
+    def run_sync(self, *args, prelude="", hermes="", **kwargs):
         script = SCRIPT.replace("@test-home@", str(self.home))
-        for name, value in {"nix_settings_file": self.nix_settings, "hermes_enabled": int(hermes_enabled)}.items():
+        for name, value in {"nix_settings_file": self.nix_settings, "hermes_bin": hermes}.items():
             script, found = re.subn(f"^{name}=.*$", f"{name}={value}", script, flags=re.MULTILINE)
             self.assertEqual(found, 1, name)
         script = prelude + script
@@ -474,16 +472,18 @@ class AgentSync(unittest.TestCase):
 
     def test_hermes_reads_the_skills_of_the_checkout_beside_its_own_settings(self):
         config = self.write_hermes_config(
-            "model:\n  default: 日本語\nskills:\n  write_approval: true\n  external_dirs:\n    - ~/mine\n")
-        result = self.run_sync()
+            "# keep\nmodel:\n  default: 日本語  # note\nskills:\n  write_approval: true\n  external_dirs:\n    - ~/mine\n")
+        result = self.run_sync(hermes=HERMES)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(yaml.safe_load(config.read_text()), {
             "model": {"default": "日本語"},
             "skills": {"write_approval": True, "external_dirs": ["~/mine", f"{self.root}/hermes-skills"]},
         })
+        self.assertIn("# keep\n", config.read_text())
+        self.assertIn("日本語  # note\n", config.read_text())
         self.assertEqual(config.stat().st_mode & 0o777, 0o600)
         before = config.stat()
-        again = self.run_sync()
+        again = self.run_sync(hermes=HERMES)
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertNotIn("hermes-skills", again.stdout)
         after = config.stat()
@@ -494,7 +494,7 @@ class AgentSync(unittest.TestCase):
             with self.subTest(text=text):
                 self.setUp()
                 config = self.write_hermes_config(text)
-                result = self.run_sync()
+                result = self.run_sync(hermes=HERMES)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(yaml.safe_load(config.read_text()),
                                  {"skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
@@ -502,7 +502,7 @@ class AgentSync(unittest.TestCase):
     def test_a_skill_directory_the_user_already_listed_is_not_repeated(self):
         text = "skills:\n  external_dirs: ~/config/hermes-skills  # mine\n"
         config = self.write_hermes_config(text)
-        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(self.run_sync(hermes=HERMES).returncode, 0)
         self.assertEqual(config.read_text(), text)
 
     def test_hermes_finds_the_skills_of_the_checkout_at_its_first_launch(self):
@@ -511,12 +511,11 @@ class AgentSync(unittest.TestCase):
                 self.setUp()
                 if not cloned:
                     self.remove_checkout()
-                result = self.run_sync(hermes_enabled=True)
+                result = self.run_sync(hermes=HERMES)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 config = self.home / ".hermes/config.yaml"
                 self.assertEqual(yaml.safe_load(config.read_text()),
                                  {"skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
-                self.assertEqual(config.stat().st_mode & 0o777, 0o600)
 
     def test_linked_hermes_settings_are_changed_in_the_file_they_link_to(self):
         dotfiles = self.home / "dotfiles"
@@ -527,64 +526,37 @@ class AgentSync(unittest.TestCase):
         config = self.home / ".hermes/config.yaml"
         config.parent.mkdir()
         config.symlink_to(linked)
-        result = self.run_sync()
+        result = self.run_sync(hermes=HERMES)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(os.readlink(config), str(linked))
         self.assertEqual(yaml.safe_load(linked.read_text()),
                          {"model": "qwen", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
         self.assertEqual(linked.stat().st_mode & 0o777, 0o640)
-        # Hermes locks beside the linked file too, so that every home that shares the file waits for the others.
-        self.assertEqual(sorted(p.name for p in dotfiles.iterdir()), ["hermes.yaml", "hermes.yaml.lock"])
-        self.assertEqual([p.name for p in config.parent.iterdir()], ["config.yaml"])
 
-    def wait_until_contended(self, lock):
-        inode = os.fstat(lock.fileno()).st_ino
-        deadline = time.monotonic() + 10
-        while not re.search(rf"-> FLOCK .*:{inode} ", Path("/proc/locks").read_text()):
-            self.assertLess(time.monotonic(), deadline, f"nothing waits for {lock.name}")
-            time.sleep(0.01)
-
-    def test_repointing_a_linked_hermes_config_while_waiting_for_its_lock_switches_locks(self):
-        old, new = self.home / "old.yaml", self.home / "new.yaml"
-        old.write_text("model: old\n")
-        new.write_text("model: new\n")
-        config = self.home / ".hermes/config.yaml"
-        config.parent.mkdir()
-        config.symlink_to(old)
-        repointed = self.home / "repointed"
-        repointed.symlink_to(new)
-        with (ThreadPoolExecutor(1) as pool, open(f"{old}.lock", "w") as old_lock,
-              open(f"{new}.lock", "w") as new_lock):
-            fcntl.flock(old_lock, fcntl.LOCK_EX)
-            fcntl.flock(new_lock, fcntl.LOCK_EX)
-            sync = pool.submit(self.run_sync)
-            self.wait_until_contended(old_lock)
-            repointed.replace(config)
-            fcntl.flock(old_lock, fcntl.LOCK_UN)
-            self.wait_until_contended(new_lock)
-            self.assertEqual(new.read_text(), "model: new\n")
-            fcntl.flock(new_lock, fcntl.LOCK_UN)
-            result = sync.result()
+    def test_hermes_settings_of_another_active_profile_are_left_alone(self):
+        config = self.write_hermes_config("model: default\n")
+        profile = config.parent / "profiles/work/config.yaml"
+        profile.parent.mkdir(parents=True)
+        profile.write_text("model: work\n")
+        (config.parent / "active_profile").write_text("work\n")
+        result = self.run_sync(hermes=HERMES)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(yaml.safe_load(new.read_text()),
-                         {"model": "new", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
-        self.assertEqual(old.read_text(), "model: old\n")
+        self.assertEqual(yaml.safe_load(config.read_text()),
+                         {"model": "default", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+        self.assertEqual(profile.read_text(), "model: work\n")
 
     def test_a_linked_hermes_directory_is_refused(self):
-        for hermes_enabled in (True, False):
-            with self.subTest(hermes_enabled=hermes_enabled):
-                self.setUp()
-                self.write_source({"outputStyle": "x"})
-                elsewhere = self.home / "elsewhere"
-                elsewhere.mkdir()
-                (elsewhere / "config.yaml").write_text("model: qwen\n")
-                (self.home / ".hermes").symlink_to(elsewhere)
-                result = self.run_sync(hermes_enabled=hermes_enabled)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(".hermes", result.stderr)
-                self.assertEqual([p.name for p in elsewhere.iterdir()], ["config.yaml"])
-                self.assertEqual((elsewhere / "config.yaml").read_text(), "model: qwen\n")
-                self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
+        self.write_source({"outputStyle": "x"})
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "config.yaml").write_text("model: qwen\n")
+        (self.home / ".hermes").symlink_to(elsewhere)
+        result = self.run_sync(hermes=HERMES)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".hermes", result.stderr)
+        self.assertEqual([p.name for p in elsewhere.iterdir()], ["config.yaml"])
+        self.assertEqual((elsewhere / "config.yaml").read_text(), "model: qwen\n")
+        self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
 
     def test_a_home_without_hermes_gets_no_hermes_settings(self):
         self.assertEqual(self.run_sync().returncode, 0)
@@ -596,14 +568,14 @@ class AgentSync(unittest.TestCase):
                 self.setUp()
                 self.write_source({"outputStyle": "x"})
                 config = self.write_hermes_config(text)
-                result = self.run_sync()
+                result = self.run_sync(hermes=HERMES)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(config.read_text(), text)
                 self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
 
     def test_dry_run_does_not_touch_the_hermes_settings(self):
         config = self.write_hermes_config("skills: {}\n")
-        result = self.run_sync("--dry-run")
+        result = self.run_sync("--dry-run", hermes=HERMES)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("hermes-skills", result.stdout)
         self.assertEqual(config.read_text(), "skills: {}\n")

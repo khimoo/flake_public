@@ -31,6 +31,7 @@ let
   inherit (agent_links) root;
   claude_skills = "${config.home.homeDirectory}/${agent_sync.claude_skills}";
   launcher_dir = "${config.home.homeDirectory}/.local/share/agent-launchers/bin";
+  hermes = lib.findFirst (package: lib.getName package == "hermes-agent") null config.home.packages;
   sync = pkgs.writeShellApplication {
     name = "agent-sync";
     runtimeInputs = [
@@ -51,8 +52,7 @@ let
       python_bin = lib.getExe' (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) "python3";
       codex_launch = "${./codex-launch.py}";
       hermes_external_skills = "${./hermes-external-skills.py}";
-      hermes_enabled =
-        if lib.any (package: lib.getName package == "hermes-agent") config.home.packages then "1" else "0";
+      hermes_bin = lib.optionalString (hermes != null) (lib.getExe' hermes "hermes");
     };
     text = builtins.readFile ./agent-sync.sh;
   };

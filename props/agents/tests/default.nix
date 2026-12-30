@@ -24,6 +24,7 @@
     ];
     env = {
       packages = [ (package agentsHome "agent-sync") ];
+      HERMES = lib.getExe real.nixos-spin713.pkgs.hermes-agent;
       PYTHONPATH = "${pkgs.python3Packages.pyyaml}/${pkgs.python3.sitePackages}";
     };
   };

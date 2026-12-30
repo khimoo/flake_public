@@ -148,18 +148,19 @@ sync_claude_settings() {
 }
 
 sync_hermes_skills() {
-  local config="$home_dir/.hermes/config.yaml" dry_run_flag=()
-  if ! no_linked_ancestor "$home_dir/.hermes"; then
-    status=1
+  local dry_run_flag=()
+  if [ -z "$hermes_bin" ]; then
     return 0
   fi
-  if [ "$hermes_enabled" = 0 ] && [ ! -f "$config" ] && [ ! -L "$config" ]; then
+  if ! no_linked_ancestor "$home_dir/.hermes"; then
+    status=1
     return 0
   fi
   if [ "$dry_run" = 1 ]; then
     dry_run_flag=(--dry-run)
   fi
-  "$python_bin" "$hermes_external_skills" "${dry_run_flag[@]}" "$config" "$root/hermes-skills" || status=1
+  "$python_bin" "$hermes_external_skills" "${dry_run_flag[@]}" \
+    "$hermes_bin" "$home_dir/.hermes/config.yaml" "$root/hermes-skills" || status=1
 }
 
 if [ ! -d "$root" ]; then

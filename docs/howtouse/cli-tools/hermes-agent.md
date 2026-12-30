@@ -195,7 +195,7 @@ nix flake update llm-agents
 ### Hermes が書くスキルを設定リポジトリと分ける
 
 Hermes が新しく書くスキルと同梱のスキルは `~/.hermes/skills/`（実体のディレクトリ）に入れ、設定リポジトリの作業ツリーには入れない。
-共有するスキルは `agents-private/hermes-skills/` に置き、`~/.hermes/config.yaml` の `skills.external_dirs` で読ませる。この項目は、`agent-sync` が [hermes-external-skills.py](../../../props/agents/hermes-external-skills.py) で足す。Hermes を入れたユーザーには、`config.yaml` がまだなくても作る。
+共有するスキルは `agents-private/hermes-skills/` に置き、`~/.hermes/config.yaml` の `skills.external_dirs` で読ませる。この項目は、`agent-sync` が [hermes-external-skills.py](../../../props/agents/hermes-external-skills.py) から `hermes config set` を呼んで足す。Hermes を入れたユーザーには、`config.yaml` がまだなくても作る。
 
 - Hermes 1.0.6 は `skills.external_dirs` を利用者の `config.yaml` からだけ読む（`agent/skill_utils.py` の `get_external_skills_dirs`）。`/etc/hermes/config.yaml` に置いても効かず、`hermes config set skills.external_dirs` が拒まれるようになる。
 - 同じ名前のスキルは `~/.hermes/skills/` が優先される。`external_dirs` の置き場どうしで名前が重なると、Hermes はどちらも読み込まない。
