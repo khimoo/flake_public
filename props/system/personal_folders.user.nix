@@ -66,6 +66,9 @@ in
         options = [
           "bind"
           "x-systemd.requires=${service}.service"
+          # GLib は bind mount をシステム内部とみなし、この指定がないとゴミ箱への移動を拒む。
+          # remount では反映されないので、変えたら再起動する。
+          "x-gvfs-trash"
         ];
       };
     }) folders
