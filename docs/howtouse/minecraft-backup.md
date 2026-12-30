@@ -15,19 +15,14 @@ Drive 上のリポジトリはマシンごとに隔離されており、各マ�
 
 ID の指定を省略すると全インスタンスが対象になります。指定した ID に一致するインスタンスが 1 つも存在しない場合は、非ゼロのステータスコードで終了します。
 
-## 新しいマシンでのセットアップ
+## Prism Launcher の設定
 
-PrismLauncher を終了してから、フック処理を設定します。
+起動前の `mc-check "$INST_ID"` と終了後の `mc-backup "$INST_ID"` は、switch のたびに `prismlauncher.cfg` へ書き込まれます。言語、Java の選び方、GameMode などの設定も同じ方法で書き込まれます（[minecraft.home.nix](../../props/media/minecraft.home.nix)、[minecraft_backup.home.nix](../../props/media/minecraft_backup.home.nix)）。
 
-```sh
-mc-setup-hooks --dry-run   # 変更前後の行を表示するだけで変更は行わない
-mc-setup-hooks
-grep -E 'PreLaunchCommand|PostExitCommand' ~/.local/share/PrismLauncher/prismlauncher.cfg
-```
-
-`prismlauncher.cfg` の `[General]` セクションに、起動前処理の `mc-check "$INST_ID"` と終了後処理の `mc-backup "$INST_ID"` が記述されます。
-PrismLauncher が起動中だと終了時に設定ファイルが上書きされてしまうため、起動中に実行した場合は何もせずに終了します。
-インスタンスごとの個別設定にも同項目の設定欄がありますが、そちらは `Override commands` を有効にしたインスタンスにのみ適用されます。
+- **switch の前に Prism Launcher を終了します。** 起動中のランチャーは、設定が変わるたびにファイル全体を書き直すので、switch で書いた値が消えます。消えたときは、終了してからもう一度 switch します。
+- Nix に書いた設定をランチャーの画面で変えても、次の switch で Nix の値に戻ります。Nix に書いていない設定は、そのまま残ります。
+- Nix から設定を消しても、ファイルには最後の値が残ります。
+- インスタンスで `Override commands` を有効にすると、そのインスタンスでは、上の 2 つの代わりにインスタンス側の欄のコマンドが使われます。
 
 リポジトリは初回の `mc-backup` 実行時に自動作成されるため、あらかじめ `restic init` を実行しておく必要はありません。
 

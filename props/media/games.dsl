@@ -11,9 +11,13 @@ blender(m, u) <= {
 game(m, u) <= { steam(m, u), minecraft(m, u), gamemode(m, u), use_ai_agents(m, u) }
 game_development(m, u) <= { blender(m, u), use_ai_agents(m, u) }
 gamemode(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./gamemode.home.nix
+  ```,
   nixos.unsafe(m) ```nix
     import ./gamemode.nixos.nix
   ```,
+  gpu_queue(m, u),
   "gamemode" in account.extraGroups(m, u),
   nixos.local.gamemode.gpu_device(m) = gpu_device(m),
   nixos.programs.gamemode.enable(m) = true,

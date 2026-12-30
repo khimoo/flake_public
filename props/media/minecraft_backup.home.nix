@@ -40,22 +40,14 @@ let
       text = builtins.readFile ./minecraft-common.sh + builtins.readFile (./. + "/minecraft-${name}.sh");
     }
   );
-  setup = pkgs.writeShellApplication {
-    name = "mc-setup-hooks";
-    runtimeInputs = [
-      pkgs.procps
-      pkgs.coreutils
-      pkgs.gnugrep
-      pkgs.gawk
-    ];
-    runtimeEnv = {
-      MC_PRISM_CFG = config.home.homeDirectory + "/.local/share/PrismLauncher/prismlauncher.cfg";
-    };
-    text = builtins.readFile ./minecraft-setup-hooks.sh;
-  };
 in
 {
-  home.packages = builtins.attrValues commands ++ [ setup ];
+  home.packages = builtins.attrValues commands;
+  # 値は Qt の INI の書式で書く。$INST_ID は Prism Launcher が展開する。
+  programs.prismlauncher.settings = {
+    PreLaunchCommand = ''mc-check \"$INST_ID\"'';
+    PostExitCommand = ''mc-backup \"$INST_ID\"'';
+  };
   systemd.user.services.mc-sync = {
     Unit = {
       Description = "Minecraft バックアップの刈り込みと Drive への同期";

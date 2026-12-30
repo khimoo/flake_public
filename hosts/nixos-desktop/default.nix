@@ -45,6 +45,9 @@
     pin_cores = "0-7,16-23";
   };
 
+  # Minecraft に割り当てるメモリの上限（MiB）。
+  home-manager.users.pomu.programs.prismlauncher.settings.MaxMemAlloc = 12416;
+
   # 持ち主の個人リポジトリを pomu のホームに clone する（props/personal/personal_files.home.nix）。
   home-manager.users.pomu.local.personalFiles.repos = [
     {
