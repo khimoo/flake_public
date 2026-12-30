@@ -1,6 +1,6 @@
 # memex の Google Drive 同期の設計
 
-[reading_in_memex](../../props/notes/reading_in_memex.home.nix) が Vault の `attachments/` と `Library/` を [library-sync](https://github.com/khimoo/library-sync) に渡す。保存先は [利用目的の設定](../../hosts/purposes.dsl) に置く。机の文書とコードは Git で共有する。
+[reading_in_memex](../../props/notes/reading_in_memex.home.nix) が選ぶ memex-nix のモジュールが、Vault の `attachments/`、`Desks/`、`Library/` を [library-sync](https://github.com/khimoo/memex-nix/tree/main/packages/library-sync) に渡す。保存先は [利用目的の設定](../../hosts/purposes.dsl) に置く。机の文書とコードは Git で共有する。
 
 - `attachments/` は Obsidian の添付。新規の貼り付け先は `attachments/`。
 - `Desks/` は `Desks/.gitignore` の `*` に該当する未追跡ファイルのうち、指定拡張子だけを同期・バックアップする。`.Desks-sync/` は Git と memex backup から除外する。

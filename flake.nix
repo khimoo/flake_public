@@ -77,9 +77,6 @@
       url = "github:khimoo/memex-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    library-sync.url = "github:khimoo/library-sync";
-    quaderno-sync.url = "github:khimoo/quaderno-sync";
-    book-map.url = "github:khimoo/book-map";
     # comma と command-not-found が引く nix-index のデータベース。週次で生成済みのものを
     # 取り、手元で nixpkgs 全体を索引しない。判断は docs/howtouse/cli-tools/comma.md に置いた。
     nix-index-database = {

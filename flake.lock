@@ -18,21 +18,19 @@
     },
     "book-map": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1798602136,
-        "narHash": "sha256-C/6JY4D4uq4en8JdX9A9htyXrTFedczi2c4xNbk6skY=",
-        "owner": "khimoo",
-        "repo": "book-map",
-        "rev": "571dc1a4967e1e7c701a500f21d160dabb8b539d",
-        "type": "github"
+        "path": "./packages/book-map",
+        "type": "path"
       },
       "original": {
-        "owner": "khimoo",
-        "repo": "book-map",
-        "type": "github"
-      }
+        "path": "./packages/book-map",
+        "type": "path"
+      },
+      "parent": [
+        "memex-nix"
+      ]
     },
     "bun2nix": {
       "inputs": {
@@ -217,7 +215,7 @@
       "inputs": {
         "flake-parts": "flake-parts",
         "home-manager": "home-manager",
-        "nixpkgs": "nixpkgs_2",
+        "nixpkgs": "nixpkgs",
         "pyproject-build-systems": "pyproject-build-systems",
         "pyproject-nix": "pyproject-nix",
         "uv2nix": "uv2nix"
@@ -280,27 +278,25 @@
     },
     "library-sync": {
       "inputs": {
-        "nixpkgs": "nixpkgs_3"
+        "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1798570368,
-        "narHash": "sha256-Txd9kPwpst3jLSYO/BJ78ygbtPwmNNGILyzoGa+WuPg=",
-        "owner": "khimoo",
-        "repo": "library-sync",
-        "rev": "1b8502113087a9ec49c30b43a22cda61a51c31de",
-        "type": "github"
+        "path": "./packages/library-sync",
+        "type": "path"
       },
       "original": {
-        "owner": "khimoo",
-        "repo": "library-sync",
-        "type": "github"
-      }
+        "path": "./packages/library-sync",
+        "type": "path"
+      },
+      "parent": [
+        "memex-nix"
+      ]
     },
     "llm-agents": {
       "inputs": {
         "bun2nix": "bun2nix",
         "flake-parts": "flake-parts_2",
-        "nixpkgs": "nixpkgs_4",
+        "nixpkgs": "nixpkgs_2",
         "systems": "systems"
       },
       "locked": {
@@ -319,16 +315,19 @@
     },
     "memex-nix": {
       "inputs": {
+        "book-map": "book-map",
+        "library-sync": "library-sync",
         "nixpkgs": [
           "nixpkgs"
-        ]
+        ],
+        "quaderno-sync": "quaderno-sync"
       },
       "locked": {
-        "lastModified": 1798555179,
-        "narHash": "sha256-dmA5Slq0RhaEJOJTaZ41Ba204fAcFtwyfxHI5//KoaI=",
+        "lastModified": 1798619366,
+        "narHash": "sha256-aDvle+i5LAxMcF1Z0CwZUVz/ZcGdiesjzYvN9fd75+k=",
         "owner": "khimoo",
         "repo": "memex-nix",
-        "rev": "0dc378ee424ede9b381bab41f4c11d541a68946d",
+        "rev": "215fb52ae7ba3025ca671614f44092366d0ff852",
         "type": "github"
       },
       "original": {
@@ -355,7 +354,7 @@
     },
     "musnix": {
       "inputs": {
-        "nixpkgs": "nixpkgs_5"
+        "nixpkgs": "nixpkgs_6"
       },
       "locked": {
         "lastModified": 1796172368,
@@ -436,17 +435,17 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797808816,
-        "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
+        "lastModified": 1792502884,
+        "narHash": "sha256-IoNisKcGbUjdd45qCqywGMCYmZ5EnkxezvLII0FWwNA=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "rev": "02c087f3fe673c9e317f206a627cb6b910336dbe",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
+        "ref": "nixos-unstable",
         "repo": "nixpkgs",
-        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
         "type": "github"
       }
     },
@@ -499,16 +498,16 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1792502884,
-        "narHash": "sha256-IoNisKcGbUjdd45qCqywGMCYmZ5EnkxezvLII0FWwNA=",
+        "lastModified": 1797493581,
+        "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "02c087f3fe673c9e317f206a627cb6b910336dbe",
+        "rev": "1e69be93f90631933f1b6cb823bc985c152d2575",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-unstable",
+        "ref": "nixpkgs-unstable",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -531,21 +530,37 @@
     },
     "nixpkgs_4": {
       "locked": {
-        "lastModified": 1797493581,
-        "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
+        "lastModified": 1797808816,
+        "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1e69be93f90631933f1b6cb823bc985c152d2575",
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixpkgs-unstable",
         "repo": "nixpkgs",
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
         "type": "github"
       }
     },
     "nixpkgs_5": {
+      "locked": {
+        "lastModified": 1797808816,
+        "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
+        "type": "github"
+      }
+    },
+    "nixpkgs_6": {
       "locked": {
         "lastModified": 1795911899,
         "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
@@ -561,7 +576,7 @@
         "type": "github"
       }
     },
-    "nixpkgs_6": {
+    "nixpkgs_7": {
       "locked": {
         "lastModified": 1798525466,
         "narHash": "sha256-AV/dLwfn0HGrHFC0+CuFF8jTvdygZOooMIMN8dcycwc=",
@@ -574,22 +589,6 @@
         "owner": "NixOS",
         "ref": "nixos-26.11",
         "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "nixpkgs_7": {
-      "locked": {
-        "lastModified": 1797808816,
-        "narHash": "sha256-vJFigjmXHH8iHNqF5rExgZeRZktXNgyxaGLo+jFnY28=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "1fbe61b5b2777efca71359c92e61e1a638760997",
         "type": "github"
       }
     },
@@ -772,21 +771,19 @@
     },
     "quaderno-sync": {
       "inputs": {
-        "nixpkgs": "nixpkgs_7"
+        "nixpkgs": "nixpkgs_5"
       },
       "locked": {
-        "lastModified": 1798614185,
-        "narHash": "sha256-zO+Qi/R3irsP25jQ2AlhH4a7NyieclhAWab4LsiPXic=",
-        "owner": "khimoo",
-        "repo": "quaderno-sync",
-        "rev": "dd316e3c2e30423bacc7c32c452b5b44c4e1565c",
-        "type": "github"
+        "path": "./packages/quaderno-sync",
+        "type": "path"
       },
       "original": {
-        "owner": "khimoo",
-        "repo": "quaderno-sync",
-        "type": "github"
-      }
+        "path": "./packages/quaderno-sync",
+        "type": "path"
+      },
+      "parent": [
+        "memex-nix"
+      ]
     },
     "rnote": {
       "inputs": {
@@ -809,12 +806,10 @@
     "root": {
       "inputs": {
         "awesome-claude-output-styles": "awesome-claude-output-styles",
-        "book-map": "book-map",
         "claude-history": "claude-history",
         "fxtwitter-skill": "fxtwitter-skill",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",
-        "library-sync": "library-sync",
         "llm-agents": "llm-agents",
         "memex-nix": "memex-nix",
         "meta-harness": "meta-harness",
@@ -822,14 +817,13 @@
         "niri": "niri",
         "nix-index-database": "nix-index-database",
         "nixos-wsl": "nixos-wsl",
-        "nixpkgs": "nixpkgs_6",
+        "nixpkgs": "nixpkgs_7",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvirt": "nixvirt",
         "piano-rhythm": "piano-rhythm",
         "pstack-t3": "pstack-t3",
         "purposes": "purposes",
         "qml-media-pinboard": "qml-media-pinboard",
-        "quaderno-sync": "quaderno-sync",
         "rnote": "rnote",
         "rustowl": "rustowl",
         "skk-jisyo": "skk-jisyo",
