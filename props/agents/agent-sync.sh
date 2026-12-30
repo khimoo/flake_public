@@ -64,20 +64,10 @@ replace_file() {
 
 merged_claude_settings() {
   jq -n --argjson nix "$1" --argjson repo "$2" '
-    def runs_rewriter:
-      any(.[].hooks[].command // ""; endswith("/bin/reply-hook"));
-    def without_superseded_wrappers:
-      map(.hooks |= map(select(.command | IN(
-            "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook",
-            "command -v claudish-hook >/dev/null || exit 0; exec claudish-hook",
-            "if command -v claudish-hook >/dev/null; then exec claudish-hook; fi; command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
-          ) | not))
-          | select(.hooks != []));
     reduce ($nix | to_entries[]) as {$key, $value} ($repo;
       if $key == "hooks" then
         reduce ($value | to_entries[]) as $event (.;
-          .hooks[$event.key] |= $event.value + (
-            . // [] | if $event.value | runs_rewriter then without_superseded_wrappers else . end))
+          .hooks[$event.key] |= $event.value + (. // []))
       elif ($value | type) == "object" and (.[$key] | type) == "object" then .[$key] += $value
       else .[$key] = $value end)'
 }

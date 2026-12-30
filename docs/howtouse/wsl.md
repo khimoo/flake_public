@@ -125,8 +125,6 @@ Neovim の pyright にプロジェクト固有の `.venv` を認識させるに�
    t3-pstack-run --provider pi --model "local/<モデルの ID>" <リポジトリ> "<作業>"
    ```
 
-   Hermes の `t3-pstack` スキルが以前のスクリプトを呼んでいる間は、この PC から作業を渡せません。先に自宅で[設定リポジトリの呼び出しを切り替えて](./t3code.md#設定-repo-の呼び出しを切り替える)ください。
-
 `translate_local` は、Claude Code の返信と、Hermes の返信のうち ID に `qwen` を含むモデルのものを書き直します。
 
 やめるときは、手順 1 の選択と手順 2 の値を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes`、`~/.pi`、`~/.t3` と clone した設定リポジトリは残るので、手で消してください。

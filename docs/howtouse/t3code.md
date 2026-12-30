@@ -93,15 +93,6 @@ Hermes の `t3-pstack` スキルは、作業を `t3-pstack-run`（[t3-pstack-run
 何も指定しなければ、`~/.config/pstack-t3/roles.json` で Claude に割り当てたモデルを使う。表に Claude の役がなければ、表にある最初のプロバイダとモデルを使う。
 手元のモデルだけを使うホストでは、T3 のスレッドで `$setup-pstack` を実行し、[そのホストの表](#自宅のモデルを使わないホストに入れる)で役を Pi に割り当てる。その後は、指定なしで Pi が動く。割り当てる前に使うときは、`--provider pi --model <プロバイダ>/<モデルの ID>` を付ける。
 
-### 設定 repo の呼び出しを切り替える
-
-`t3-pstack` スキルと、agy が読む `gemini/GEMINI.md` は、設定 repo（agents-private）にある以前のスクリプトを呼んでいる。次の順で `t3-pstack-run` に切り替える。以前のスクリプトを先に消すと、Hermes と agy は T3 Code に作業を渡せなくなる。
-
-1. T3 Code を使うホストをすべて switch する。それぞれのホストで `command -v t3-pstack-run` がパスを返すことを確かめる。
-2. `hermes-skills/autonomous-ai-agents/t3-pstack/SKILL.md` を書き換える。`device` で `desktop` を選べるときだけ `device="desktop"` で実行し、選べないときは手元で実行する手順にする。どちらも `PATH` の `t3-pstack-run` を呼ばせる。
-3. `gemini/GEMINI.md` の呼び出しを `t3-pstack-run` に変える。
-4. `hermes-skills/autonomous-ai-agents/t3-pstack/scripts/t3-pstack-run.sh` を消す。
-
 ## モデルの割り当て
 
 役割ごとのモデルを変えるときは、T3 のスレッドで `$setup-pstack` を実行する。結果は設定 repo の `pstack-t3/roles.json` に書かれ、[表を共有する](#自宅のモデルを使わないホストに入れる)全ホストで使われる。Codex にログインしていないホストでは、Codex の役は親と同じモデルに置き換わる。
