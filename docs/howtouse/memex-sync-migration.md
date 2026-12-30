@@ -9,10 +9,11 @@
 | `Reading-v1/` | 旧 Reading の同期・バックアップ世代 |
 | `Legacy-Reading-20261229/desktop/`、`Legacy-Reading-20261229/spin713/` | 各 PC の旧 Reading、同期記録、Git の退避データ |
 | `memex-annex/` | 旧 git-annex のファイル本体。履歴の確認には当時の Git 作業コピーを別に用意します |
+| `Sessions-20261231/` | 廃止した AI セッションの記録。Markdown のまま置いています |
 
 ## 以前の世代を取り出す
 
-`memex-annex/` 以外は restic で開けます。以下は本棚の例です。`repo` を表の保存先に合わせ、世代と収録パスを確認します。rclone は [両 PC の設定](./memex-drive-sync.md#新しい-pc)を使います。
+`memex-annex/` と `Sessions-20261231/` 以外は restic で開けます。以下は本棚の例です。`repo` を表の保存先に合わせ、世代と収録パスを確認します。rclone は [両 PC の設定](./memex-drive-sync.md#新しい-pc)を使います。
 
 ```sh
 repo=Library-v1

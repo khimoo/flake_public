@@ -157,13 +157,13 @@ class AgentSync(unittest.TestCase):
     def test_hooks_of_nix_and_of_the_checkout_run_side_by_side(self):
         ask = group("/nix/store/x/bin/reply-hook", matcher="AskUserQuestion")
         gate = group("memory-write-gate.py", matcher="Edit|Write")
-        catalog = group("catalog.py")
+        stop = group("on-stop.py")
         self.write_nix({"hooks": {"PreToolUse": [ask]}})
-        self.write_source({"hooks": {"PreToolUse": [gate], "Stop": [catalog]}})
+        self.write_source({"hooks": {"PreToolUse": [gate], "Stop": [stop]}})
         result = self.run_sync()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.settings.read_text()),
-                         {"hooks": {"PreToolUse": [ask, gate], "Stop": [catalog]}})
+                         {"hooks": {"PreToolUse": [ask, gate], "Stop": [stop]}})
 
     def test_hook_events_that_nix_or_the_checkout_drops_are_removed(self):
         ask, gate, own = group("claudish-hook"), group("gate.py"), group("own.py")

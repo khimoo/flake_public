@@ -17,7 +17,6 @@ let
     ".agents/skills" = "codex/skills";
     ".codex/rules/base.rules" = "codex/rules/base.rules";
     ".codex/agents" = "codex/agents";
-    ".codex/hooks.json" = "codex/hooks.json";
     # Antigravity CLI（agy）が全プロジェクトで読む指示。
     ".gemini/GEMINI.md" = "gemini/GEMINI.md";
   }
