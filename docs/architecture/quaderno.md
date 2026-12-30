@@ -6,11 +6,9 @@
 
 | 場所 | 管理方法 |
 |---|---|
-| `Library/` と `attachments/` | 通常ファイルを library-sync で PC 間共有。reading_backup を選んだ PC が毎日バックアップする |
-| `QUADERNO/` | 各 PC と端末の間で PDF の配置と手書きを同期。リンク先の資料は Library に残せる |
+| `Library/` と `attachments/` | Git 管理外の通常ファイルを library-sync で PC 間共有。reading_backup を選んだ PC が毎日バックアップする |
+| `QUADERNO/` | 各 PC と端末の間で PDF の配置と手書きを同期。原本は Library、Desks、attachments に置ける |
 | `Desks/` | 文書と配置は Git、指定された画像などは library-sync で共有・バックアップする |
-| `Knowledge/ノート/` | 既存のリンクと読書メモ |
-| `Reading/`、`.Reading-share/`、`.Library-sync/`、`.attachments-sync/`、`.Desks-sync/` | 移行前のデータと同期記録。新しい同期では参照しない |
 
 `Library`、`attachments`、`QUADERNO` と移行前のフォルダは Vault の Git と memex backup から除外する。同期の範囲と記録の場所は [Drive 同期の設計](memex-drive-sync.md) に置く。QUADERNO だけにあるノートを PC 間共有や日次バックアップに含めるには、[手順](../howtouse/quaderno.md)に沿って原本を Library に置く。
 

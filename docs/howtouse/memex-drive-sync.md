@@ -1,6 +1,6 @@
 # memex の Google Drive 同期
 
-Vault の `Library/`、`Desks/`、`attachments/` を、一つの保存先と世代でまとめて同期・バックアップします。Obsidian で貼り付けた画像は `attachments/` に、読書資料は `Library/` に置きます。ノートと机の配置は Git で共有します。[保存先の設計](../architecture/memex-drive-sync.md)、[本棚の使い方](./quaderno.md)、[以前の3つの保存先からの移行](./memex-sync-migration.md)も参照してください。
+Vault の `Library/`、`Desks/`、`attachments/` を、Google Drive の `Memex-v1` にまとめて同期・バックアップします。Obsidian で貼り付けた画像は `attachments/` に、読書資料は `Library/` に置きます。ノートと机の配置は Git で共有します。[保存先の設計](../architecture/memex-drive-sync.md)、[本棚の使い方](./quaderno.md)、[旧バックアップからの復元](./memex-sync-migration.md)も参照してください。
 
 ## 同期と復元
 

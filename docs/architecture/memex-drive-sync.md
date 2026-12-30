@@ -8,6 +8,4 @@
 - バックアップの対象は同期と同じにする。隠しファイルとリンクは含まない。
 - 同期記録は Vault の隣の `.memex-sync/` に置く。Vault の外なので、Git と memex backup の除外規則は要らない。別の PC にコピーしない。
 
-以前の3つの保存先（`Library-v1`、`Attachments-v1`、`Desks-v1`）と、Vault 内の `.Library-sync/`、`.attachments-sync/`、`.Desks-sync/` は使わない。過去の版の[取り出し](../howtouse/memex-sync-migration.md#以前の世代を取り出す)のために残し、Git と memex backup からの除外も続ける。
-
-旧 git-annex の履歴と保存先は過去の版の復旧用に保持する。Git の古いコミットだけでは当時の添付の中身を取得できない。過去の版の確認には別の作業コピーを使う。
+現在の保存先は `Memex-v1`。統合前の世代と旧 git-annex の実体は [Memex-Archive](../howtouse/memex-sync-migration.md) に残す。古い Git コミットだけでは当時の添付を復元できない。Vault に残る旧同期記録は Git と memex backup から引き続き除外する。
