@@ -11,26 +11,15 @@ let
   hermes = import ./hermes.nix { inherit lib; };
 in
 {
+  imports = [ ./hermes_mode.nixos.nix ];
+
   # Hermes は /etc/hermes/config.yaml を利用者の config.yaml へキーごとに上書きして読み、ここのキーへの書き込みを拒む
   # （hermes_cli/managed_scope.py）。model.* を入れると /model の変更が次の読み込みで黙って戻るので入れない。
   # 全員が読めるファイルなので秘密は置かない。
   environment.etc."hermes/config.yaml".source =
     (pkgs.formats.yaml { }).generate "hermes-managed.yaml"
       (
-        hermes.settings
-        // {
-          agent.disabled_toolsets = [
-            "tts"
-            "image_gen"
-            "video_gen"
-          ];
-          stt.enabled = false;
-          # プラグインを時間で打ち切らない。返信の書き直し（hermes-claudish）は GPU の順番を待ち、設定できる上限の 600 秒を超えることがある。
-          # 固まったプラグインは、30 分動きのない会話を止める agent.gateway_timeout が止める。
-          plugins.hook_callback_timeout = 0;
-          # Claude は Claude Code（プロバイダー claude-cli）だけで動かす。これが無いと、同梱の anthropic が Claude Code のログインを
-          # 借りて API を直接呼び、サブスクリプションの枠ではなく追加の料金になる。
-          auth.adopt_external_logins = false;
+        lib.recursiveUpdate (lib.recursiveUpdate hermes.settings hermes.resident_settings) {
           # aiboard の住人（profiles/aiboard-*）も 1 つの Gateway で動かす。無いと、住人ごとに Gateway が立ち上がって残る。
           gateway.multiplex_profiles = true;
           # 待ち受けは loopback に限り、tailnet からは下の Tailscale Serve を通す。public_url は tailnet の名前を含むので、

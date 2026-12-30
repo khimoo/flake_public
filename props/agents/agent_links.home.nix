@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
@@ -18,7 +17,6 @@ let
     ".codex/rules/base.rules" = "codex/rules/base.rules";
     ".codex/agents" = "codex/agents";
     ".codex/hooks.json" = "codex/hooks.json";
-    ".hermes/skills" = "hermes-skills";
     # Antigravity CLI（agy）が全プロジェクトで読む指示。
     ".gemini/GEMINI.md" = "gemini/GEMINI.md";
   }
@@ -30,6 +28,4 @@ in
   home.file = builtins.mapAttrs (_: source: {
     source = config.lib.file.mkOutOfStoreSymlink "${agent_links.root}/${source}";
   }) links;
-  # agents-private の english-draft skill が使う cold-reader は、vale が無いと検査を始めずに止まる。
-  home.packages = [ pkgs.vale ];
 }

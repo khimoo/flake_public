@@ -75,7 +75,7 @@ class SyncProfilesTest(unittest.TestCase):
         self.manifest = {
             'defaults': {'toolsets': 'file,web', 'reasoning': None},
             'profile_defaults': {
-                'config': {'memory.memory_enabled': False, 'skills.external_dirs': ['{home}/.hermes/skills']},
+                'config': {'memory.memory_enabled': False},
                 'env': {'WIKI_PATH': '{home}/wiki'},
             },
             'agents': {
@@ -95,6 +95,7 @@ class SyncProfilesTest(unittest.TestCase):
         spec = {
             'home': str(self.home), 'hermes': str(self.hermes), 'agents_file': str(agents),
             'gcloud': '/nix/store/new-google-cloud-sdk/bin/gcloud',
+            'external_skills_dirs': ['/h/.hermes/skills', '/h/config/hermes-skills'],
             'gemini_key_file': str(self.home / 'gemini-key'), 'vertex_provider_file': str(self.home / 'vertex.yaml'),
         }
         path = self.home / 'spec.json'
@@ -116,7 +117,7 @@ class SyncProfilesTest(unittest.TestCase):
         self.assertEqual(opus['model'], {'default': 'opus', 'provider': 'claude-x'})
         self.assertEqual(opus['platform_toolsets']['cli'], ['file', 'web'])
         self.assertIs(opus['memory']['memory_enabled'], False)
-        self.assertEqual(opus['skills']['external_dirs'], [f'{self.home}/.hermes/skills'])
+        self.assertEqual(opus['skills']['external_dirs'], ['/h/.hermes/skills', '/h/config/hermes-skills'])
         self.assertNotIn('agent', opus)  # reasoning null is left unset
         self.assertIn('aiboard-cx: openai-codex にログインしていません', result.stderr)
 

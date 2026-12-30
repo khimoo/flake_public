@@ -14,7 +14,6 @@ let
   };
 in
 {
-  # hermes は起動時に ~/.hermes/skills を作るので、agent_links がそこにリンクを張る linkGeneration の後に動かす。
   home.activation.hermesMachine = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     run ${lib.getExe register} ${ssh.short server} ${ssh.tailnet server} client \
       || warnEcho "Hermes の接続「${ssh.short server}」を登録できませんでした（docs/howtouse/cli-tools/hermes-agent.md）"

@@ -1,14 +1,26 @@
 """Run agent-sync against a temporary agent configuration checkout and home."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 SCRIPT = Path(sys.argv.pop(1)).read_text()
+HERMES = os.environ["HERMES"]
+ENV_WITHOUT_PYTHONPATH = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
+WRAPPED_PLAMO = "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
+WRAPPED_CLAUDISH = "command -v claudish-hook >/dev/null || exit 0; exec claudish-hook"
+WRAPPED_EITHER = f"if command -v claudish-hook >/dev/null; then exec claudish-hook; fi; {WRAPPED_PLAMO}"
+
+
+def group(*commands, **fields):
+    return fields | {"hooks": [{"type": "command", "command": command} for command in commands]}
 
 
 class AgentSync(unittest.TestCase):
@@ -22,14 +34,29 @@ class AgentSync(unittest.TestCase):
         self.bin = self.home / ".local/share/agent-launchers/bin"
         self.settings = self.home / ".claude/settings.json"
         self.skills = self.home / ".local/share/agent-skills/claude"
+        self.nix_settings = self.home / "nix-settings.json"
+        self.write_nix({})
 
-    def run_sync(self, *args, prelude="", **kwargs):
-        script = prelude + SCRIPT.replace("@test-home@", str(self.home))
+    def run_sync(self, *args, prelude="", hermes="", **kwargs):
+        script = SCRIPT.replace("@test-home@", str(self.home))
+        for name, value in {"nix_settings_file": self.nix_settings, "hermes_bin": hermes}.items():
+            script, found = re.subn(f"^{name}=.*$", f"{name}={value}", script, flags=re.MULTILINE)
+            self.assertEqual(found, 1, name)
+        script = prelude + script
         return subprocess.run(["bash", "-euo", "pipefail", "-c", script, "agent-sync", *args],
-                              capture_output=True, text=True, **kwargs)
+                              capture_output=True, text=True,
+                              env=ENV_WITHOUT_PYTHONPATH | {"HOME": str(self.home)}, **kwargs)
+
+    def write_nix(self, data):
+        self.nix_settings.write_text(json.dumps(data))
 
     def write_source(self, data):
         (self.root / "claude/settings.json").write_text(json.dumps(data))
+
+    def remove_checkout(self):
+        for path in sorted(self.root.rglob("*"), reverse=True):
+            path.rmdir()
+        self.root.rmdir()
 
     def test_profiles_become_launchers_and_codex_links(self):
         (self.root / "claude/profiles/opus.json").write_text("{}")
@@ -40,7 +67,8 @@ class AgentSync(unittest.TestCase):
         self.assertIn(f"--settings {self.root}/claude/profiles/opus.json", claude.read_text())
         self.assertTrue(os.access(claude, os.X_OK))
         codex = (self.bin / "codex-astra").read_text()
-        self.assertIn(f"{self.root}/codex/launch.py", codex)
+        self.assertIn("-codex-launch.py ", codex)
+        self.assertNotIn(f"{self.root}/codex/launch.py", codex)
         self.assertIn(' astra "$@"', codex)
         link = self.home / ".codex/astra.config.toml"
         self.assertEqual(os.readlink(link), str(self.root / "codex/astra.config.toml"))
@@ -129,6 +157,102 @@ class AgentSync(unittest.TestCase):
         result = self.run_sync()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.settings.read_text(), '{"theme": "dark"}')
+
+    def test_hooks_of_nix_and_of_the_checkout_run_side_by_side(self):
+        ask = group("/nix/store/x/bin/claudish-hook", matcher="AskUserQuestion")
+        gate = group("memory-write-gate.py", matcher="Edit|Write")
+        catalog = group("catalog.py")
+        self.write_nix({"hooks": {"PreToolUse": [ask]}})
+        self.write_source({"hooks": {"PreToolUse": [gate], "Stop": [catalog]}})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"hooks": {"PreToolUse": [ask, gate], "Stop": [catalog]}})
+
+    def test_the_translation_hooks_run_once_while_the_checkout_still_lists_them(self):
+        start = group("/nix/store/x/bin/plamo-translate-hook", "/nix/store/x/bin/claudish-hook")
+        show = group("/nix/store/x/bin/claudish-hook")
+        self.write_source({"hooks": {
+            "SessionStart": [group(WRAPPED_PLAMO, "mine.py", WRAPPED_CLAUDISH)],
+            "MessageDisplay": [group(WRAPPED_EITHER)],
+        }})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertIn("MessageDisplay", json.loads(self.settings.read_text())["hooks"])
+        self.write_nix({"hooks": {"SessionStart": [start], "MessageDisplay": [show]}})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"hooks": {"SessionStart": [start, group("mine.py")], "MessageDisplay": [show]}})
+
+    def test_only_the_wrappers_that_nix_replaces_are_dropped_from_the_checkout(self):
+        checkout = {
+            "SessionStart": [group(WRAPPED_PLAMO, WRAPPED_CLAUDISH, matcher="startup")],
+            "MessageDisplay": [group(WRAPPED_EITHER)],
+            "UserPromptSubmit": [group(WRAPPED_PLAMO)],
+            "PreToolUse": [group("python3 ~/.claude/hooks/log-plamo-translate-hook.py"),
+                           group(WRAPPED_EITHER, matcher="AskUserQuestion")],
+            "Stop": [group("python3 ~/.claude/hooks/check-claudish-hook.py")],
+        }
+        self.write_source({"hooks": checkout})
+        notify = {"Notification": [group("notify.sh")]}
+        self.write_nix({"hooks": notify})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()), {"hooks": checkout | notify})
+
+        rewrite = group("/nix/store/x/bin/claudish-hook")
+        nix = {"SessionStart": [group("/nix/store/x/bin/plamo-translate-hook")],
+               "MessageDisplay": [rewrite], "PreToolUse": [rewrite]}
+        self.write_nix({"hooks": nix})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()), {"hooks": nix | {
+            "UserPromptSubmit": checkout["UserPromptSubmit"],
+            "PreToolUse": [rewrite, group("python3 ~/.claude/hooks/log-plamo-translate-hook.py")],
+            "Stop": checkout["Stop"],
+        }})
+
+    def test_hook_events_that_nix_or_the_checkout_drops_are_removed(self):
+        ask, gate, own = group("claudish-hook"), group("gate.py"), group("own.py")
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text(json.dumps({"model": "opus", "hooks": {"Notification": [own]}}))
+        self.write_nix({"hooks": {"MessageDisplay": [ask], "PreToolUse": [ask]}})
+        self.write_source({"hooks": {"PreToolUse": [gate], "Stop": [gate]}})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.write_nix({})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"model": "opus", "hooks": {"Notification": [own], "PreToolUse": [gate], "Stop": [gate]}})
+        self.write_source({})
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertEqual(json.loads(self.settings.read_text()), {"model": "opus", "hooks": {"Notification": [own]}})
+
+    def test_nix_wins_over_the_checkout_only_for_the_same_key(self):
+        self.write_nix({"env": {"A": "nix", "B": "nix"}, "outputStyle": "nix"})
+        self.write_source({"env": {"A": "repo", "C": "repo"}, "outputStyle": "repo", "language": "ja"})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()),
+                         {"env": {"A": "nix", "B": "nix", "C": "repo"}, "outputStyle": "nix", "language": "ja"})
+
+    def test_unreadable_hooks_in_the_checkout_leave_settings_alone(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('{"theme": "dark"}')
+        self.write_nix({"hooks": {"Stop": [group("claudish-hook")]}})
+        self.write_source({"hooks": {"Stop": "text"}})
+        result = self.run_sync()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.settings.read_text(), '{"theme": "dark"}')
+
+    def test_nix_settings_are_applied_without_a_checkout(self):
+        self.settings.parent.mkdir(parents=True)
+        self.settings.write_text('{"theme": "dark"}')
+        self.remove_checkout()
+        hooks = {"MessageDisplay": [group("claudish-hook")]}
+        self.write_nix({"hooks": hooks})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()), {"theme": "dark", "hooks": hooks})
 
     def test_dry_run_changes_nothing(self):
         (self.root / "claude/profiles/opus.json").write_text("{}")
@@ -339,10 +463,126 @@ class AgentSync(unittest.TestCase):
         self.assertIn("mine", result.stdout)
         self.assertFalse(self.skills.exists())
 
+    def write_hermes_config(self, text):
+        config = self.home / ".hermes/config.yaml"
+        config.parent.mkdir(parents=True)
+        config.write_text(text)
+        config.chmod(0o600)
+        return config
+
+    def test_hermes_reads_the_skills_of_the_checkout_beside_its_own_settings(self):
+        config = self.write_hermes_config(
+            "# keep\nmodel:\n  default: 日本語  # note\nskills:\n  write_approval: true\n  external_dirs:\n    - ~/mine\n")
+        result = self.run_sync(hermes=HERMES)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(yaml.safe_load(config.read_text()), {
+            "model": {"default": "日本語"},
+            "skills": {"write_approval": True, "external_dirs": ["~/mine", f"{self.root}/hermes-skills"]},
+        })
+        self.assertIn("# keep\n", config.read_text())
+        self.assertIn("日本語  # note\n", config.read_text())
+        self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+        before = config.stat()
+        again = self.run_sync(hermes=HERMES)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertNotIn("hermes-skills", again.stdout)
+        after = config.stat()
+        self.assertEqual((after.st_ino, after.st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+
+    def test_hermes_settings_without_a_skill_directory_get_one(self):
+        for text in ("", "skills:\n", "skills:\n  external_dirs:\n", "skills: {external_dirs: []}\n"):
+            with self.subTest(text=text):
+                self.setUp()
+                config = self.write_hermes_config(text)
+                result = self.run_sync(hermes=HERMES)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(yaml.safe_load(config.read_text()),
+                                 {"skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+
+    def test_a_skill_directory_the_user_already_listed_is_not_repeated(self):
+        text = "skills:\n  external_dirs: ~/config/hermes-skills  # mine\n"
+        config = self.write_hermes_config(text)
+        self.assertEqual(self.run_sync(hermes=HERMES).returncode, 0)
+        self.assertEqual(config.read_text(), text)
+
+    def test_hermes_finds_the_skills_of_the_checkout_at_its_first_launch(self):
+        for cloned in (True, False):
+            with self.subTest(cloned=cloned):
+                self.setUp()
+                if not cloned:
+                    self.remove_checkout()
+                result = self.run_sync(hermes=HERMES)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                config = self.home / ".hermes/config.yaml"
+                self.assertEqual(yaml.safe_load(config.read_text()),
+                                 {"skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+
+    def test_linked_hermes_settings_are_changed_in_the_file_they_link_to(self):
+        dotfiles = self.home / "dotfiles"
+        dotfiles.mkdir()
+        linked = dotfiles / "hermes.yaml"
+        linked.write_text("model: qwen\n")
+        linked.chmod(0o640)
+        config = self.home / ".hermes/config.yaml"
+        config.parent.mkdir()
+        config.symlink_to(linked)
+        result = self.run_sync(hermes=HERMES)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(config), str(linked))
+        self.assertEqual(yaml.safe_load(linked.read_text()),
+                         {"model": "qwen", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+        self.assertEqual(linked.stat().st_mode & 0o777, 0o640)
+
+    def test_hermes_settings_of_another_active_profile_are_left_alone(self):
+        config = self.write_hermes_config("model: default\n")
+        profile = config.parent / "profiles/work/config.yaml"
+        profile.parent.mkdir(parents=True)
+        profile.write_text("model: work\n")
+        (config.parent / "active_profile").write_text("work\n")
+        result = self.run_sync(hermes=HERMES)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(yaml.safe_load(config.read_text()),
+                         {"model": "default", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+        self.assertEqual(profile.read_text(), "model: work\n")
+
+    def test_a_linked_hermes_directory_is_refused(self):
+        self.write_source({"outputStyle": "x"})
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "config.yaml").write_text("model: qwen\n")
+        (self.home / ".hermes").symlink_to(elsewhere)
+        result = self.run_sync(hermes=HERMES)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".hermes", result.stderr)
+        self.assertEqual([p.name for p in elsewhere.iterdir()], ["config.yaml"])
+        self.assertEqual((elsewhere / "config.yaml").read_text(), "model: qwen\n")
+        self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
+
+    def test_a_home_without_hermes_gets_no_hermes_settings(self):
+        self.assertEqual(self.run_sync().returncode, 0)
+        self.assertFalse((self.home / ".hermes").exists())
+
+    def test_broken_hermes_settings_are_left_alone_and_do_not_stop_the_rest(self):
+        for text in ("skills: [broken", "skills: text\n", "- list\n"):
+            with self.subTest(text=text):
+                self.setUp()
+                self.write_source({"outputStyle": "x"})
+                config = self.write_hermes_config(text)
+                result = self.run_sync(hermes=HERMES)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(config.read_text(), text)
+                self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
+
+    def test_dry_run_does_not_touch_the_hermes_settings(self):
+        config = self.write_hermes_config("skills: {}\n")
+        result = self.run_sync("--dry-run", hermes=HERMES)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("hermes-skills", result.stdout)
+        self.assertEqual(config.read_text(), "skills: {}\n")
+        self.assertEqual([p.name for p in config.parent.iterdir()], ["config.yaml"])
+
     def test_missing_checkout_is_not_an_error(self):
-        for path in sorted(self.root.rglob("*"), reverse=True):
-            path.rmdir()
-        self.root.rmdir()
+        self.remove_checkout()
         result = self.run_sync()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("clone-repos", result.stderr)

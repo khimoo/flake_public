@@ -1,6 +1,7 @@
-# The scripts of the agent components, and the guard of the managed agent skill links.
 {
+  lib,
   pkgs,
+  holds,
   named,
   python,
   mockPaths,
@@ -8,6 +9,7 @@
   inputs,
   agentsHome,
   fixtureUsers,
+  localAiHost,
   real,
   ...
 }:
@@ -20,7 +22,11 @@
     args = [
       (pkgs.writeText "agent-sync.sh" (mockPaths "/home/test" (package agentsHome "agent-sync").text))
     ];
-    env.packages = [ (package agentsHome "agent-sync") ];
+    env = {
+      packages = [ (package agentsHome "agent-sync") ];
+      HERMES = lib.getExe real.nixos-spin713.pkgs.hermes-agent;
+      PYTHONPATH = "${pkgs.python3Packages.pyyaml}/${pkgs.python3.sitePackages}";
+    };
   };
 
   # Fits the residents' profiles to agents.json, with a fake hermes.
@@ -65,6 +71,8 @@
     args = [ ../alook-open.sh ];
     env.packages = named "alook-open";
   };
+
+  codex-launch = python "codex-launch" ./codex-launch.py { repo = [ ../codex-launch.py ]; };
 
   # The GPU tasks of the agents and their callers, with the real queue, fake model servers and a fake GPU.
   gpu-queue-agents =
@@ -185,6 +193,18 @@
     repo = [ ../gh-oneshot-token.py ];
   };
 
+  hermes-claudish =
+    let
+      hermes = real.nixos-spin713.pkgs.hermes-agent;
+    in
+    pkgs.runCommand "hermes-claudish"
+      { HERMES_BUNDLED_PLUGINS = "${hermes}/share/hermes-agent/plugins"; }
+      ''
+        export HOME="$TMPDIR"
+        ${hermes.hermesVenv}/bin/python -B ${./hermes-claudish.py}
+        touch "$out"
+      '';
+
   # The connection of use_hermes, registered with the hermes that the client installs.
   hermes-register-machine =
     pkgs.runCommand "hermes-register-machine"
@@ -234,6 +254,60 @@
         touch "$out"
       '';
 
+  local-ai-agents = holds "local-ai-agents" (
+    let
+      user = localAiHost.home-manager.users.nixos;
+      services = user.systemd.user.services;
+      hermes = localAiHost.environment.etc."hermes/config.yaml".source.value;
+      pi = builtins.fromJSON user.home.file.".pi/agent/models.json".text;
+      claudish = lib.findFirst (p: lib.getName p == "claudish-to-english") { } user.home.packages;
+      hooks = user.local.claude.settings.translate.hooks;
+      server = "http://127.0.0.1:11434/v1";
+      rejects_rewriter =
+        rewriter:
+        let
+          isolation = import ../../../hosts/nixos-work-wsl/isolation.nix {
+            inherit lib;
+            config = lib.recursiveUpdate localAiHost {
+              home-manager.users.nixos.local.llm = { inherit rewriter; };
+            };
+          };
+        in
+        lib.any (
+          a: !a.assertion && lib.hasInfix "must not use the models at home" a.message
+        ) isolation.assertions;
+    in
+    {
+      "the host passes the assertions of the company PC" =
+        builtins.filter (a: !a.assertion) localAiHost.assertions == [ ];
+      "the company PC rejects the models at home in any spelling of their address" =
+        builtins.all rejects_rewriter
+          [
+            { url = "http://LLM.HOME.ARPA/v1"; }
+            { url = "http://%6c%6c%6d%2ehome%2earpa/v1"; }
+            { url = "http://%4C%4C%4D%2Ehome.arpa./v1"; }
+            { model = "COLAB-GLIMMER"; }
+          ];
+      "T3 Code runs, and Pi uses only the declared model server" =
+        services ? t3code && lib.mapAttrsToList (_: p: p.baseUrl) pi.providers == [ server ];
+      "Hermes runs without its Webapp and without secrets, and uses only the declared model server" =
+        services ? hermes-agent
+        && !(services.hermes-agent.Service ? EnvironmentFile)
+        && !hermes.webapp.enabled
+        && lib.mapAttrsToList (_: p: p.api) hermes.providers == [ server ];
+      "Claude Code and Hermes wait 24 hours for a rewrite, and claudish gives up before them" =
+        hermes.agent.gateway_timeout == 86400
+        && builtins.all (group: builtins.all (hook: hook.timeout == 86400) group.hooks) (
+          hooks.MessageDisplay ++ hooks.PreToolUse
+        )
+        && claudish.timeoutSeconds < 86400;
+      "the agent config follows its repository" =
+        services ? follow-agent-config && user.systemd.user.timers ? follow-agent-config;
+      "the models of the pstack roles stay on the host" =
+        !(user.xdg.configFile ? pstack-t3) && fixtureUsers.carol.xdg.configFile ? pstack-t3;
+    }
+  );
+
   llm-fallback-router = python "llm-fallback-router" ./llm-fallback-router.py {
     tools = [
       pkgs.bash
@@ -269,6 +343,16 @@
       PI_MODELS_JSON = fixtureUsers.carol.home.file.".pi/agent/models.json".source;
       PI_LOOP_GUARD = fixtureUsers.carol.home.file.".pi/agent/extensions/local-loop-guard.ts".source;
     };
+  };
+
+  t3-pstack-run = python "t3-pstack-run" ./t3-pstack-run.py {
+    tools = [
+      pkgs.bash
+      pkgs.git
+      pkgs.jq
+    ];
+    args = [ ../t3-pstack-run.sh ];
+    env.packages = named "t3-pstack-run";
   };
 
   remote-agent-dispatch = python "remote-agent-dispatch" ./remote-agent-dispatch.py {

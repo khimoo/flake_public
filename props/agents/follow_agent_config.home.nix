@@ -17,12 +17,12 @@ in
   systemd.user.services.follow-agent-config = {
     Unit = {
       Description = "エージェント設定 repo を GitHub に追従させる";
+      ConditionPathExists = "${agent_links.root}/.git";
       OnFailure = failure_notify.on_failure;
     };
     Service = {
       Type = "oneshot";
       Environment = [ "PATH=${lib.makeBinPath [ pkgs.openssh ]}" ];
-      # Hermes はリンク越しにこの clone へスキルを書く。消さないよう、早送りできないときは失敗させる。
       ExecStart = "${lib.getExe pkgs.git} -C ${agent_links.root} pull --ff-only";
     };
   };

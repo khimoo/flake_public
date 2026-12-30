@@ -9,7 +9,7 @@
 ## 自宅への接続経路と秘密を持たせない
 
 `ssh_server`、`ssh_route`、`tailscale`、`remote_build` を選ばず、`lan_ssh_key` が入る利用目的も選ばない。会社 PC から `ssh desktop-ts` のように自宅のマシンへつながる経路を作らない。
-利用目的を足した結果、sshd、tailnet、自宅へのリモートビルドが入ったら、ホストの `modules` が利用目的によらず読み込む [isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の assertion が評価を止める。自分用サーバのクライアントは `ssh_route` が `tailscale` を十分条件に持つので、ここで止まる。
+自分用サーバのクライアントは `ssh_route` が `tailscale` を十分条件に持つので、次の節の検査で止まる。
 自宅のデスクトップでビルドできないので、ビルドは WSL の中で完結させる。
 
 age 鍵は置かない。この flake の age 鍵は 1 本で、同じ鍵から GitHub の `git_ssh_key` と自宅へログインする `lan_ssh_key` も復号できる（[.sops.yaml](../../.sops.yaml)）。そのため Gemini の API キーもない。
@@ -22,23 +22,49 @@ Git は Home Manager の `~/.config/git/config` と `~/.gitconfig` の両方を�
 
 ホスト名は既存の `nixos-desktop`、`nixos-spin713` に合わせて `nixos-` で始め、`work` で会社の機械であることを示す。`pomu-wsl` や `nixos-wsl` では個人の WSL と区別がつかない。
 
-## 自分用のエージェント設定を置かない
+## 持ち込んではならないものは評価で止める
+
+利用目的は右辺をたどって広がるので、選んだ人が気づかないうちに秘密や接続経路が入ることがある。[isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) は、利用目的を足した後の構成を調べ、次のどれかが入っていれば評価を止める。ホストのファイルが利用目的によらず読み込むので、選択では外せない。
+
+- sshd、Tailscale、自宅へのリモートビルド
+- 秘密の復号
+- 非公開リポジトリの自動の clone（`clone-repos` は持ち主の GitHub の鍵を使う）
+- 持ち主の Git の identity
+- ssh の設定に書かれた、自宅へログインする鍵（`id_lan`）と持ち主の GitHub の鍵（`id_github`）
+- Hermes、Pi、OpenCode の設定と、返信の書き直し（claudish）に書かれた、自宅のモデル（`llm.home.arpa`）と Colab（`colab-glimmer`）
+
+秘密、clone、identity、モデルは、そのホストの Home Manager の全ユーザーについて調べる。
+設定 repo を読むだけの deploy key（`id_agents_private`）は、`khimoo` の権限と切り離せるので許す。
+
+検査が見るのは評価した構成だけである。手で置いた鍵、`~/.ssh/config`、`~/.gitconfig`、CLI のログインは見えないので、[使い方](../howtouse/wsl.md#この-pc-に配置してはならないもの)に書いて運用で守る。
+
+## 自分用のエージェント設定は既定で置かない
 
 会社に Claude や Codex の公認のアカウントはない（2026-10-14 時点）。個人のアカウントを業務で使うと、会社のコードが契約のない外部のサービスへ送られ、個人のプランでは設定によって学習にも使われる。
 認証情報は会社から読めるディスクに残り、会話の履歴を通じて業務の内容が個人のアカウントに溜まる。
 使わないのに agents-private を置くと、その中身が会社から読めるリスクだけが残るので置かない。
 
-`claude` と `codex` のコマンドは、ほかのホストと共有する Home Manager のモジュールで入る。コマンドがあるだけでは何も送られないので、共有のモジュールに分岐を足してまで外さない。どのアカウントでログインするかは assertion で強制できないので、使い方の文書に書いて運用で守る。
+既定の選択では、`claude` と `codex` のコマンドも入らない。`local_ai_agents` を選ぶと入るが、コマンドがあるだけでは何も送られない。どのアカウントでログインするかは assertion で強制できないので、使い方の文書に書いて運用で守る。
 
-### 社用のアカウントがある会社で agents-private を戻すとき
+### ローカルのモデルで AI エージェントを使うとき
 
-以前は agents-private を読み取り専用の deploy key で入れていた（4c54a17 と 1d685c5）。戻すときは次の判断を引き継ぐ。
+会社 PC の中で動くモデルを使えば、会社のコードを外部のサービスへ送らずに済む。そのための利用目的が [local_ai_agents](../../props/agents/agents.dsl) で、Claude Code、Codex、Hermes、T3 Code、agents-private の追従をまとめて入れる。Tailscale、age 鍵、自宅のサーバを使わないので、上の検査を通る。
+Hermes の Web 検索だけは、検索語と開く URL を Tavily などの外部のサービスへ送る（[hermes.nix](../../props/agents/hermes.nix) の `web`）。
+選ぶと agents-private の中身が会社から読めるようになるので、既定では選ばない。
+
+- 個人用 PC の `use_ai_agents` は使えない。右辺の `agent_config` が持ち主の GitHub の鍵で clone し、`t3code` が自宅のモデルへの経路を要求するため、検査で止まる。
+- T3 Code は、モデルの接続先を持たない `t3code_standalone` と、自宅のモデルを足す `t3code` に分けた。モデルの宣言（`local.llm.providers`）が空なら、Pi と OpenCode の設定は作らない。
+- pstack の役割の表（`roles.json`）は共有しない。設定 repo の表は自宅のモデルを役に割り当てているので、会社 PC では手元の表を使う（`local.t3code.shareRolesWithRepo`）。
+- Hermes は `local_hermes` で動かす。`serve_hermes` と違い、Webapp と秘密がなく、待ち受けは loopback だけになる。2 つは同じ `/etc/hermes/config.yaml` を書くので、同じホストで両方を選ぶと評価が止まる。
+
+### agents-private を deploy key で読むとき
+
+agents-private は `follow_agent_config` が読み取り専用の deploy key で追従する。設定を変えるときは次の判断を引き継ぐ。
 
 - deploy key は GitHub に repo ごとに登録する鍵で、`khimoo` の権限と切り離せる。代わりに agents-private の中身（指示、設定、`decisions/` の履歴）は会社から読める
-- 持ち主の値（`hosts/owner.nix`）は自宅の設定 repo を指すので、会社用の設定 repo の場所を渡す仕組みを別に作り、手で clone する。[hosts/purposes.dsl](../../hosts/purposes.dsl) の `nixos` の選択の `programming_without_ai` を `programming` に替え、AI エージェントのコンポーネント（`use_ai_agents`）を入れる。`agent_config_repo` を指定すると `private_repos` が自動の clone を足す
-- deploy key は `github.com` ではなく、別名のホスト `github-agents-private`（`HostName github.com`、`IdentitiesOnly yes`）に結び付け、clone の URL を `git@github-agents-private:khimoo/agents-private.git` にする。GitHub は最初に認証が通った鍵でアカウントを決めるので、`github.com` 全体に deploy key を使うと、会社のリポジトリへの接続まで deploy key で認証されて失敗する
+- deploy key は `github.com` ではなく、別名のホスト `github-agents-private`（[follow_agent_config.nixos.nix](../../props/agents/follow_agent_config.nixos.nix)）に結び付け、clone の URL を `git@github-agents-private:khimoo/agents-private.git` にする。GitHub は最初に認証が通った鍵でアカウントを決めるので、`github.com` 全体に deploy key を使うと、会社のリポジトリへの接続まで deploy key で認証されて失敗する
 - この別名は `/etc/ssh/ssh_config`（NixOS の `programs.ssh.extraConfig`）に書く。Home Manager の `programs.ssh` を使うと `~/.ssh/config` が読み取り専用になり、会社の設定を書けなくなる
-- 会社の鍵を `~/.ssh/config` の `Host *` に書くと分離が崩れる。OpenSSH は `~/.ssh/config` を先に読み、一致したブロックの `IdentityFile` をすべて候補に足すので（OpenSSH 10.3p1 の `ssh_config(5)`）、`github-agents-private` への接続でも会社の鍵が先に試される。会社の鍵は `Host github.com` に限って書く。ブロックの一致は `HostName` で置き換える前の名前で判断されるので、`github-agents-private` は `Host github.com` に一致しない。これはリポジトリから強制できないので、戻すときは `ssh -G github-agents-private` で使われる鍵を確かめる手順を使い方の文書に書く
+- 会社の鍵を `~/.ssh/config` の `Host *` に書くと分離が崩れる。OpenSSH は `~/.ssh/config` を先に読み、一致したブロックの `IdentityFile` をすべて候補に足すので（OpenSSH 10.3p1 の `ssh_config(5)`）、`github-agents-private` への接続でも会社の鍵が先に試される。会社の鍵は `Host github.com` に限って書く。ブロックの一致は `HostName` で置き換える前の名前で判断されるので、`github-agents-private` は `Host github.com` に一致しない。これはリポジトリから強制できないので、[使い方](../howtouse/wsl.md#ローカルのモデルで-ai-エージェントを使う)の手順で `ssh -G github-agents-private` を実行して確かめる
 
 ## 既定のユーザー `nixos` を使う
 
@@ -56,7 +82,7 @@ NixOS-WSL のモジュールは、platform の設定としてホストの `hardw
 ## Home Manager の個人設定を読まない
 
 `nixos` ユーザーは、持ち主の値（`hosts/owner.nix`）を使うコンポーネント（`git_identity`、`personal_files`、`agent_config` など）を選ばないので、持ち主の値を受け取らない。`khimoo` の Git の identity、Gemini の秘密、`antigravity-cli`、agents-private の設定は入らない。
-ユーザーの利用目的も [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で選ぶ。土台は `wsl_default_user` と `gui` で、Niri とログイン画面（greetd）は入れない。`wsl_default_user` は、選んだユーザーを WSL の既定のログインユーザーにする。二人が選ぶと評価が止まる。作業のための利用目的は、AI を使わずにプログラムを書く `programming_without_ai`、ng で編集する `gui_editing`、日本語を打つ `japanese_input_wslg` と、このホストの設定を管理する `etc_nixos_link` だけにする。ほかに、管理とネットワークの権限の規則を選ぶ。会社の方針で AI を使わないので、AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は選ばない。`programming_without_ai` は右辺の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、`hosts/purposes.dsl` の nixos-work-wsl の選択に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守る。ほかの利用目的を通して sshd、Tailscale、リモートビルドが入ったときは、[isolation.nix](../../hosts/nixos-work-wsl/isolation.nix) の検査が評価を止める。
+ユーザーの利用目的も [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で選ぶ。土台は `wsl_default_user` と `gui` で、Niri とログイン画面（greetd）は入れない。`wsl_default_user` は、選んだユーザーを WSL の既定のログインユーザーにする。二人が選ぶと評価が止まる。作業のための利用目的は、AI を使わずにプログラムを書く `programming_without_ai`、ng で編集する `gui_editing`、日本語を打つ `japanese_input_wslg` と、このホストの設定を管理する `etc_nixos_link` だけにする。ほかに、管理とネットワークの権限の規則を選ぶ。会社の方針で AI を使わないので、AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は選ばない。使うときは、`programming_without_ai` に [local_ai_agents](#ローカルのモデルで-ai-エージェントを使うとき) を足す。`programming_without_ai` は右辺の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、`hosts/purposes.dsl` の nixos-work-wsl の選択に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守る。ほかの利用目的を通して入ったときは、[検査](#持ち込んではならないものは評価で止める)が評価を止める。
 checkout の場所は既定の `~/sagyo/flake_public` のまま（[checkout.nix](../../props/editor/checkout.nix) の既定値）。Neovim の設定がこのパスへの symlink なので、WSL でも同じ場所に clone する。
 
 ## GUI アプリを WSLg で表示する
@@ -115,7 +141,7 @@ nix-ld 2.0.6 は、外部のバイナリのために設定した `LD_LIBRARY_PAT
 ## 見直す条件
 
 - 会社 PC ではなく個人の PC で使うことになったら、制限を外し、age 鍵、秘密、tailnet を入れ直す
-- 社用の Claude や Codex のアカウントがある会社に移ったら、上の手順で agents-private を戻す。その前に、自分用のプラグインやフックを会社の作業で使ってよいかを、その会社の規程で確かめる
+- 社用の Claude や Codex のアカウントがある会社に移ったら、`local_ai_agents` を選び、社用のアカウントでログインする。その前に、自分用のプラグインやフックを会社の作業で使ってよいかを、その会社の規程で確かめる
 - `nixos-wsl` の input は、NixOS-WSL に `release-26.11` がまだ無いので `main` を使っている。`release-26.11` が出たら切り替える
 - NixOS のリリースを上げるときは、`nixos-wsl` の input も対応する `release-YY.MM` に上げる
 - Neovim の外でも日本語を打つ必要が出たら、kitty を X11 で動かして fcitx5-skk をつなぐ案を会社 PC で試す

@@ -1,7 +1,7 @@
 # エージェント設定（Claude Code / Codex）
 
 Claude Code と Codex のユーザー設定（共通の指示、スキル、Claude の settings / output style、Codex の実行ポリシーなど）は、専用の設定リポジトリ（`agents-private`）で一元管理しています。
-`~/.claude/`、`~/.codex/`、`~/.agents/`、`~/.hermes/skills/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。Claude Code のスキルだけは、個人スキルと pstack-t3 のカタログを並べた `~/.local/share/agent-skills/claude` を経由します（[スキルの置き場](#スキルの置き場)）。
+`~/.claude/`、`~/.codex/`、`~/.agents/` からローカルの設定リポジトリへシンボリックリンクを貼る構成にしているため、リポジトリ内のファイルを編集するだけで switch を実行することなく即座に変更が反映されます。Claude Code のスキルだけは、個人スキルと pstack-t3 のカタログを並べた `~/.local/share/agent-skills/claude` を経由します（[スキルの置き場](#スキルの置き場)）。Hermes は、設定リポジトリの `hermes-skills/` を追加のスキルの置き場として読みます。
 
 設計: [エージェント設定の設計](../architecture/agent-config.md)
 
@@ -16,15 +16,14 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
 │   └── skills/<name>/        # 共通スキル（agent-sync が ~/.claude/skills の向け先に1つずつリンク）
 ├── claude/
 │   ├── CLAUDE.md             # ~/.claude/CLAUDE.md。冒頭で @../shared/AGENTS.md をインポート
-│   ├── settings.json         # 全体方針。agent-sync が ~/.claude/settings.json へ同期
+│   ├── settings.json         # 全体方針。agent-sync が Nix の機能の設定と合わせて ~/.claude/settings.json へ同期
 │   ├── profiles/<name>.json  # claude-<name> で上書き適用するプロファイル
 │   └── hooks/ output-styles/ agents/ commands/
 └── codex/
     ├── skills/               # ~/.agents/skills に反映。Codex 専用スキルおよび ../../shared/skills/<name> へのリンク
     ├── <name>.config.toml    # codex-<name> で上書き適用するプロファイル
-    ├── launch.py             # codex-<name> から呼び出される起動スクリプト
     └── rules/base.rules      # ~/.codex/rules/base.rules。手動で記述する実行ポリシー
-├── hermes-skills/            # ~/.hermes/skills に反映。Hermes が生成するスキル（shared/skills と分離）
+├── hermes-skills/            # Hermes だけが読むスキル（~/.hermes/config.yaml の skills.external_dirs）
 ├── gemini/GEMINI.md          # ~/.gemini/GEMINI.md。Antigravity CLI（agy）が全プロジェクトで読む指示
 └── pstack-t3/                # ~/.config/pstack-t3 に反映。pstack-t3 の役割ごとのモデルの表（t3code.md）
 ```
@@ -52,6 +51,8 @@ Claude Code や Codex が新しい種別の設定ディレクトリを読み込�
 - pstack-t3 のカタログへのリンク：T3 Code を使うユーザーにだけ、Home Manager が張ります（[t3code.md](./t3code.md)）。
 - Claude Code が直接作ったスキル：そのホストに残り、`agent-sync` は触りません。ほかのホストでも使うなら `shared/skills/` へ移します。
 
+Hermes が作るスキルは、そのホストの `~/.hermes/skills`（実体のディレクトリ）に入ります。設定リポジトリの `hermes-skills/` は、`agent-sync` が `~/.hermes/config.yaml` の `skills.external_dirs` に足すので、Hermes はそこも読みます。ほかのホストでも使うスキルは `hermes-skills/` へ移します。
+
 Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定リポジトリの `codex/skills/`）から読みます。pstack-t3 のカタログは `~/.codex/skills` に入ります。Antigravity には個人スキルを配らず、カタログだけが `~/.gemini/config/skills` に入ります。
 
 `agent-sync` が個人スキルのリンクを外すのは、名前が `~/.local/state/agent-sync/claude-skill-links` に記録され、今も `shared/skills/<同じ名前>` を指し、その先が消えた場合だけです。記録にないリンクや、別の場所を指すように変更したリンクは残します。
@@ -60,6 +61,7 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
 - `agent-sync --dry-run` で、張る・外す予定のリンクを確認できます。
 - `~/.local/share/agent-skills/claude` か、ホームまでのその祖先（`~/.local` など）がリンクになっていると、何も張らずに失敗します。リンク先の設定リポジトリなどに書かないためです。
 - `~/.local/state/agent-sync` か、その祖先か、`claude-skill-links` がリンクになっている場合も、個人スキルと Claude Code の設定を反映せずに失敗します。実体のディレクトリやファイルに戻してから `agent-sync` を実行し直します。
+- `~/.hermes` がリンクになっていると、Hermes の設定を変えずに失敗します。`~/.hermes/config.yaml` だけがリンクなら、リンクを残してリンク先のファイルに足します。
 - switch が `home-file-guard: … がすでにあるので` で止まったら、Home Manager が張ったのではない `~/.claude/skills`（実体のディレクトリや手で張ったリンク）があります。Home Manager はそれを `.bak` に退避して上書きするので、その前に止めています。中身を `shared/skills/` などへ移してから switch し直します。前の世代の Home Manager が張ったリンクは、そのまま置き換わります。
 
 初めて switch すると、`~/.claude/skills` の向け先が設定リポジトリから新しいディレクトリに変わります。前の世代に戻すと、`~/.claude/skills` は設定リポジトリを指す状態に戻ります。新しいディレクトリは残りますが、Claude Code からは読まれなくなります。
@@ -74,7 +76,7 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
 - **デフォルトコマンド**: 標準コマンド（`claude` および `codex`）も引き続き利用可能で、プロファイル非適用の状態で起動します。
 
 起動用コマンドは `agent-sync` により `~/.local/share/agent-launchers/bin` 配下へ自動生成されます。
-同期処理は switch 実行時や、Linux 環境において設定リポジトリの `claude/profiles/`、`claude/settings.json`、`codex/`、`shared/skills/` 内のファイルが更新されたタイミングで自動実行されます。手動で実行したい場合は `agent-sync`（`--dry-run` を指定すると事前確認が可能）を実行してください。
+同期処理は switch 実行時や、Linux 環境において設定リポジトリの `claude/profiles/`、`claude/settings.json`、`codex/`、`hermes-skills/`、`shared/skills/` 内のファイルが更新されたタイミングで自動実行されます。手動で実行したい場合は `agent-sync`（`--dry-run` を指定すると事前確認が可能）を実行してください。
 生成されたコマンドへの PATH は、設定適用後に新しく開いたログインセッションから有効になります。
 プロファイルファイルを削除すると、対応する起動コマンドやシンボリックリンクも連動して削除されます。なお、ファイル名に使用できる文字は英数字、`_`、`-` のみです。それ以外の文字を含むファイルは、警告を出力してスキップされます。
 
@@ -104,7 +106,7 @@ T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同�
 ### 持ち主の GitHub の鍵を置かないホストへの導入
 
 常駐サーバー（`nixos-oci`）では、`use_ai_agents` の代わりに `follow_agent_config` を選びます。設定リポジトリは読み取り専用の deploy key で読み、15 分ごとに `git pull --ff-only` で更新します。
-リンク先がないまま switch すると Hermes がスキルを読めないため、先に clone します。
+clone するまで、更新の timer は何もしません。
 
 1. そのホストで鍵を作ります。秘密鍵はそのホストの外に出しません。
 
@@ -126,19 +128,19 @@ T3 Code を使う場合、管理外の `~/.claude/skills` やカタログと同�
    git -C ~/sagyo/agents-private remote set-url origin git@github-agents-private:khimoo/agents-private.git
    ```
 
-4. `~/.claude/skills` と `~/.hermes/skills` に実体のディレクトリがあれば、中身を確かめて移してから switch します。
+4. `~/.claude/skills` に実体のディレクトリがあれば、中身を確かめて移してから switch します。
 
-更新に失敗したときは `systemctl --user status follow-agent-config` で原因を確かめます。Hermes がそのホストで書いたスキルは push できないため、共有するものは PC に写してコミットします。
+更新に失敗したときは `systemctl --user status follow-agent-config` で原因を確かめます。Hermes がそのホストで書いたスキル（`~/.hermes/skills`）を共有するときは、PC の設定リポジトリに写してコミットします。
 
 ### アンインストール手順
 
 設定を解除する場合は、以下の手順を実施します。
 
-1. カタログだけを外す場合は `use_ai_agents` の右辺から `t3code` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
+1. カタログだけを外す場合は `use_ai_agents` の右辺から `t3code` と `t3code_desktop` を外します。T3 Code 自体も外れます。設定リポジトリとの連携も解除する場合は `agent_config` も外します。この定義を変えると、同じ利用目的を選んでいる全ユーザーに影響します。
 2. 設定リポジトリを使う構成がなくなった場合だけ、`hosts/owner.nix` から `agent_config_root` と、指定していれば `agent_config_repo` を削除します。
 3. switch を実行します。
 
-`t3code` だけを外した場合はここで終了です。設定リポジトリとの連携も解除すると、Home Manager が管理するリンクと `agent-sync` の unit は消えますが、生成済みの起動コマンド、個人スキルや Codex プロファイルのリンク、`~/.claude/settings.json` に反映された設定値は残ります。`~/.local/share/agent-skills/claude` には端末固有のスキルもあるため、一括削除せず、記録とリンク先を照合して不要なリンクだけを外してください。
+`t3code` と `t3code_desktop` だけを外した場合はここで終了です。設定リポジトリとの連携も解除すると、Home Manager が管理するリンクと `agent-sync` の unit は消えますが、生成済みの起動コマンド、個人スキルや Codex プロファイルのリンク、`~/.claude/settings.json` に反映された設定値は残ります。`~/.local/share/agent-skills/claude` には端末固有のスキルもあるため、一括削除せず、記録とリンク先を照合して不要なリンクだけを外してください。
 これらを含めて完全に削除する場合は、Claude Code と Codex を終了したうえで以下のクリーンアップコマンドを実行してください（`<root>` は解除した `agentConfigRoot` のパスに置き換えます）。
 
 ```sh
@@ -172,7 +174,12 @@ rm -r ~/.local/state/agent-sync
 
 設定リポジトリの `claude/settings.json` に定義された各キーは、`agent-sync` により `~/.claude/settings.json` へ反映されます。Linux 環境ではファイルを保存すると自動で同期が実行され、次回のセッションから適用されます。
 
-- **上書き動作**: 設定リポジトリ側で定義されているキーの値は、設定リポジトリの内容で上書きされます。CLI やアプリ内から一時的に変更しても次回同期時にリポジトリの値へ復元され、前回同期時からの変更が検知された場合は警告が出力されます。
-- **オブジェクト型キーのマージ**: オブジェクト型の値を持つキー（`enabledPlugins`、`env`、`hooks` など）は、配下のプロパティ単位でマージされます。そのため、`/plugin` コマンドなどで一時的に追加した「リポジトリ側に存在しないキー」はそのまま保持されます。
-- **キーの削除**: 設定リポジトリ側からキーを削除すると、`~/.claude/settings.json` 側からも該当キーが削除されます。なお、設定リポジトリ側で一度も定義されていないキー（`model` や `theme` など）には影響しません。
+このリポジトリの機能が必要とする設定は、Nix の `local.claude.settings.<機能>` で宣言します。例えば [返信の翻訳](local-llm.md#claude-の返信を日本語に書き直す) は、フックを宣言します。`agent-sync` は、この設定と設定リポジトリの設定を合わせて反映します。Nix 側の変更は switch で反映されます。
+
+- **フックの合成**: 同じイベント（`PreToolUse` など）のフックは、Nix のフックの後に設定リポジトリのフックを並べ、両方を実行します。Nix がフックを宣言したユーザーでは、設定リポジトリに残っている `claudish-hook` と `plamo-translate-hook` の呼び出しを除き、翻訳を二重に実行しません。
+- **同じキーの優先順位**: フック以外で同じキーがあれば、Nix の値を使います。
+- **設定リポジトリがない場合**: Nix の設定だけを反映します。以前に設定リポジトリから反映したキーは外れ、clone し直すと戻ります。
+- **上書き動作**: Nix か設定リポジトリで定義されているキーの値は、その内容で上書きされます。CLI やアプリ内から一時的に変更しても次回同期時に定義された値へ復元され、前回同期時からの変更が検知された場合は警告が出力されます。
+- **オブジェクト型キーのマージ**: オブジェクト型の値を持つキー（`enabledPlugins`、`env`、`hooks` など）は、配下のプロパティ単位でマージされます。そのため、`/plugin` コマンドなどで一時的に追加した「どちらにも定義されていないキー」はそのまま保持されます。
+- **キーの削除**: Nix と設定リポジトリのどちらからもキーがなくなると、`~/.claude/settings.json` 側からも該当キーが削除されます。なお、どちらでも一度も定義されていないキー（`model` や `theme` など）には影響しません。
 - **エラーハンドリング**: いずれかの JSON ファイルが構文エラー等で破損している場合、同期処理は安全に中断され、`~/.claude/settings.json` への書き込みは行われません（switch コマンド自体は失敗せず継続します）。

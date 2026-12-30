@@ -55,6 +55,18 @@ hermes_watch(m, u) <= {
     import ./hermes_watch.nixos.nix
   ```
 }
+local_hermes(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./local_hermes.home.nix
+  ```,
+  nixos.unsafe(m) ```nix
+    import ./local_hermes.nixos.nix
+  ```,
+  nixos.local.hermes.mode(m) = "local_hermes",
+  failure_notify(m, u),
+  hermes_agent(m, u),
+  pkgs.claude-code in home.home.packages(m, u)
+}
 local_llm(m) <= {
   nixos.unsafe(m) ```nix
     import ./local_llm.nixos.nix
@@ -116,6 +128,7 @@ serve_hermes(m, u) <= {
   nixos.unsafe(m) ```nix
     import ./serve_hermes.nixos.nix
   ```,
+  nixos.local.hermes.mode(m) = "serve_hermes",
   expose_services(m, u),
   failure_notify(m, u),
   hermes_agent(m, u),
@@ -155,6 +168,12 @@ translate_hermes(m, u) <= {
   agent_sync(m, u),
   serve_hermes(m, u),
   use_local_llm(m)
+}
+translate_local(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./translate_local.home.nix
+  ```,
+  agent_sync(m, u)
 }
 use_aiboard(m, u) <= {
   serve_aiboard(service_host(aiboard), service_user(aiboard)),

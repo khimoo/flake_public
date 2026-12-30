@@ -62,6 +62,18 @@ let
       value = system configurations "test-gui-app-without-gpu";
       message = ".gpu' was accessed but has no value defined";
     };
+    work-wsl-rejects-owner-git-identity = {
+      value = system configurations "test-work-owner-identity";
+      message = "nixos-work-wsl: test must not commit as the repository owner";
+    };
+    work-wsl-rejects-personal-secrets = {
+      value = system configurations "test-work-personal-secrets";
+      message = "nixos-work-wsl: test must not decrypt the owner's secrets";
+    };
+    work-wsl-rejects-home-rewriter = {
+      value = system configurations "test-work-home-rewriter";
+      message = "nixos-work-wsl: the agents of nixos must not use the models at home";
+    };
     agent-config-outside-home = {
       value =
         system

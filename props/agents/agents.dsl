@@ -49,3 +49,14 @@ llm_agents(m, u) <= {
   ```
 }
 use_ai_agents(m, u) <= { claude_code(m, u), codex(m, u), hermes_agent(m, u), hermes_desktop(m, u), agent_config(m, u), use_alook(m, u), t3code(m, u), t3code_desktop(m, u) }
+local_ai_agents(m, u) <= {
+  claude_code(m, u),
+  codex(m, u),
+  hermes_agent(m, u),
+  hermes_desktop(m, u),
+  local_hermes(m, u),
+  follow_agent_config(m, u),
+  t3code_standalone(m, u),
+  t3code_desktop(m, u),
+  home.local.t3code.shareRolesWithRepo(m, u) = false
+}

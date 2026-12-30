@@ -18,7 +18,9 @@
   plamo-translate,
   model,
   url,
+  timeoutSeconds ? (import ../rewriter.nix).claudish_timeout_seconds,
 }:
+assert timeoutSeconds > 0;
 let
   src = applyPatches {
     name = "claudish-to-english-src";
@@ -60,9 +62,7 @@ let
     runtimeInputs = runtimeInputs ++ [ plamo-translate ];
     text = ''
       ${settings}
-      # PolyStrata は、GPU の順番が来るまで要求を待たせる。フックの制限時間（docs/howtouse/local-llm.md）より短くする。
-      # 超えると、Claude Code が打ち切り、端末には返信の最後の部分だけが英語で出る。
-      export CLAUDISH_TIMEOUT=14000
+      export CLAUDISH_TIMEOUT=${toString timeoutSeconds}
       # 書きかけの返信を、ほかのユーザーが読める /tmp に置かない。
       export TMPDIR=$XDG_RUNTIME_DIR
       export CLAUDISH_SOURCE=${src}
@@ -105,7 +105,14 @@ symlinkJoin {
     ctl
     translator
   ];
-  passthru = { inherit src; };
+  passthru = {
+    inherit
+      src
+      url
+      model
+      timeoutSeconds
+      ;
+  };
   meta = {
     description = "Rewrite replies in readable Japanese with the local Gemma 4";
     homepage = "https://github.com/gvzdv/claudish-to-english";

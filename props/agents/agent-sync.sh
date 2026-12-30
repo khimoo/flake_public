@@ -52,11 +52,6 @@ if [ "$skills_ok" = 1 ] && [ "$dry_run" = 0 ]; then
   mkdir -p "$claude_skills_dir"
 fi
 
-if [ ! -d "$root" ]; then
-  warn "$root がない。clone-repos で clone すると、次の実行から反映する"
-  exit "$status"
-fi
-
 # 書き込みは同じディレクトリの一時ファイルから mv する。途中で止まっても古いか新しいかのどちらかが残る。
 replace_file() {
   local dest=$1 mode=$2 tmp
@@ -66,6 +61,114 @@ replace_file() {
   chmod "$mode" "$tmp"
   mv -f "$tmp" "$dest"
 }
+
+merged_claude_settings() {
+  jq -n --argjson nix "$1" --argjson repo "$2" '
+    def runs_rewriter:
+      any(.[].hooks[].command // ""; endswith("/bin/claudish-hook") or endswith("/bin/plamo-translate-hook"));
+    def without_superseded_wrappers:
+      map(.hooks |= map(select(.command | IN(
+            "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook",
+            "command -v claudish-hook >/dev/null || exit 0; exec claudish-hook",
+            "if command -v claudish-hook >/dev/null; then exec claudish-hook; fi; command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
+          ) | not))
+          | select(.hooks != []));
+    reduce ($nix | to_entries[]) as {$key, $value} ($repo;
+      if $key == "hooks" then
+        reduce ($value | to_entries[]) as $event (.;
+          .hooks[$event.key] |= $event.value + (
+            . // [] | if $event.value | runs_rewriter then without_superseded_wrappers else . end))
+      elif ($value | type) == "object" and (.[$key] | type) == "object" then .[$key] += $value
+      else .[$key] = $value end)'
+}
+
+sync_claude_settings() {
+  local repo_file="$root/claude/settings.json"
+  local keys_file="$state_dir/claude-managed-paths.json"
+  local applied_file="$state_dir/claude-applied.json"
+  local repo_json='{}' current_json='{}' previous_keys='[]' applied_json='{}'
+  local source_json paths new_json key
+  if [ "$state_ok" = 0 ]; then
+    warn "$state_dir を読み書きできないので、Claude Code の設定は変えない"
+    return 0
+  fi
+  if [ -f "$repo_file" ]; then
+    repo_json=$(cat "$repo_file")
+  fi
+  if [ -f "$settings_file" ]; then
+    current_json=$(cat "$settings_file")
+  fi
+  if [ -f "$keys_file" ]; then
+    previous_keys=$(cat "$keys_file")
+  fi
+  if [ -f "$applied_file" ]; then
+    applied_json=$(cat "$applied_file")
+  fi
+
+  if ! jq -e 'type == "object"' > /dev/null 2>&1 <<< "$repo_json"; then
+    warn "$repo_file が JSON のオブジェクトとして読めないので、Claude Code の設定は変えない"
+    status=1
+    return 0
+  fi
+  if ! jq -e 'type == "object"' > /dev/null 2>&1 <<< "$current_json"; then
+    warn "$settings_file が JSON のオブジェクトとして読めないので変えない"
+    status=1
+    return 0
+  fi
+  if ! source_json=$(merged_claude_settings "$(cat "$nix_settings_file")" "$repo_json"); then
+    warn "$repo_file の hooks を読めないので、Claude Code の設定は変えない"
+    status=1
+    return 0
+  fi
+
+  paths=$(jq -c '[to_entries[] | .key as $k | if (.value | type) == "object" then (.value | keys[] | [$k, .]) else [$k] end]' <<< "$source_json")
+  jq -r -n --argjson src "$source_json" --argjson cur "$current_json" --argjson app "$applied_json" --argjson paths "$paths" '
+    def value($o; $p): try ($o | getpath($p)) catch null;
+    $paths[]
+    | select(value($cur; .) != null and value($app; .) != null
+             and value($cur; .) != value($app; .) and value($cur; .) != value($src; .))
+    | join(".")' | while read -r key; do
+    warn "$settings_file の $key は前回の反映の後に変わっていた。宣言した値で上書きする"
+  done
+  new_json=$(jq -n --argjson src "$source_json" --argjson cur "$current_json" --argjson prev "$previous_keys" --argjson paths "$paths" '
+    reduce ($prev - $paths)[] as $p ($cur; try delpaths([$p]) catch .)
+    | reduce $paths[] as $p (.;
+        (if ($p | length) == 2 and ((.[$p[0]] | type) != "object") then .[$p[0]] = {} else . end)
+        | setpath($p; $src | getpath($p)))')
+  if [ "$(jq -c -S . <<< "$new_json")" != "$(jq -c -S . <<< "$current_json")" ]; then
+    say "$settings_file に宣言したキーを反映する"
+    if [ "$dry_run" = 0 ]; then
+      printf '%s\n' "$new_json" | replace_file "$settings_file" 600
+    fi
+  fi
+  if [ "$dry_run" = 0 ]; then
+    printf '%s\n' "$paths" | replace_file "$keys_file" 600
+    printf '%s\n' "$source_json" | replace_file "$applied_file" 600
+  fi
+}
+
+sync_hermes_skills() {
+  local dry_run_flag=()
+  if [ -z "$hermes_bin" ]; then
+    return 0
+  fi
+  if ! no_linked_ancestor "$home_dir/.hermes"; then
+    status=1
+    return 0
+  fi
+  if [ "$dry_run" = 1 ]; then
+    dry_run_flag=(--dry-run)
+  fi
+  "$python_bin" "$hermes_external_skills" "${dry_run_flag[@]}" \
+    "$hermes_bin" "$home_dir/.hermes/config.yaml" "$root/hermes-skills" || status=1
+}
+
+if [ ! -d "$root" ]; then
+  warn "$root がない。clone-repos で clone すると、次の実行から反映する"
+  sync_hermes_skills
+  sync_claude_settings
+  exit "$status"
+fi
 
 # ---- 起動コマンドと Codex のプロファイルのリンク ----
 wanted=" "
@@ -106,7 +209,7 @@ for profile in "$root"/codex/*.config.toml; do
     warn "$profile: 名前に使えない文字があるので飛ばす"
     continue
   fi
-  write_launcher "codex-$name" "exec $(printf '%q' "$python_bin") $(printf '%q' "$root/codex/launch.py") $(printf '%q' "$codex_bin") $(printf '%q' "$name") \"\$@\""
+  write_launcher "codex-$name" "exec $(printf '%q' "$python_bin") $(printf '%q' "$codex_launch") $(printf '%q' "$codex_bin") $(printf '%q' "$name") \"\$@\""
   # Codex はプロファイルを CODEX_HOME 直下のファイルとして探すので、名前ごとに張る。
   link="$codex_dir/$name.config.toml"
   linked="$linked$name.config.toml "
@@ -213,65 +316,6 @@ if [ "$skills_ok" = 1 ]; then
   fi
 fi
 
-# ---- Claude Code のユーザー設定 ----
-# 管理するキーの記録は state_dir にある。リンクの先の記録で設定を消さないよう、ここで終える。
-if [ "$state_ok" = 0 ]; then
-  warn "$state_dir を読み書きできないので、Claude Code の設定は変えない"
-  exit "$status"
-fi
-source_file="$root/claude/settings.json"
-keys_file="$state_dir/claude-managed-paths.json"
-applied_file="$state_dir/claude-applied.json"
-if [ -f "$source_file" ]; then
-  source_json=$(cat "$source_file")
-else
-  source_json='{}'
-fi
-current_json='{}'
-if [ -f "$settings_file" ]; then
-  current_json=$(cat "$settings_file")
-fi
-previous_keys='[]'
-if [ -f "$keys_file" ]; then
-  previous_keys=$(cat "$keys_file")
-fi
-applied_json='{}'
-if [ -f "$applied_file" ]; then
-  applied_json=$(cat "$applied_file")
-fi
-
-if ! jq -e 'type == "object"' > /dev/null 2>&1 <<< "$source_json"; then
-  warn "$source_file が JSON のオブジェクトとして読めないので、Claude Code の設定は変えない"
-  status=1
-elif ! jq -e 'type == "object"' > /dev/null 2>&1 <<< "$current_json"; then
-  warn "$settings_file が JSON のオブジェクトとして読めないので変えない"
-  status=1
-else
-  # 管理するパス：値がオブジェクトのキーは [キー, 下のキー]、それ以外は [キー]。
-  paths=$(jq -c '[to_entries[] | .key as $k | if (.value | type) == "object" then (.value | keys[] | [$k, .]) else [$k] end]' <<< "$source_json")
-  jq -r -n --argjson src "$source_json" --argjson cur "$current_json" --argjson app "$applied_json" --argjson paths "$paths" '
-    def value($o; $p): try ($o | getpath($p)) catch null;
-    $paths[]
-    | select(value($cur; .) != null and value($app; .) != null
-             and value($cur; .) != value($app; .) and value($cur; .) != value($src; .))
-    | join(".")' | while read -r key; do
-    warn "$settings_file の $key は前回の反映の後に変わっていた。設定 repo の値で上書きする"
-  done
-  new_json=$(jq -n --argjson src "$source_json" --argjson cur "$current_json" --argjson prev "$previous_keys" --argjson paths "$paths" '
-    reduce ($prev - $paths)[] as $p ($cur; try delpaths([$p]) catch .)
-    | reduce $paths[] as $p (.;
-        (if ($p | length) == 2 and ((.[$p[0]] | type) != "object") then .[$p[0]] = {} else . end)
-        | setpath($p; $src | getpath($p)))')
-  if [ "$(jq -c -S . <<< "$new_json")" != "$(jq -c -S . <<< "$current_json")" ]; then
-    say "$settings_file に設定 repo のキーを反映する"
-    if [ "$dry_run" = 0 ]; then
-      printf '%s\n' "$new_json" | replace_file "$settings_file" 600
-    fi
-  fi
-  if [ "$dry_run" = 0 ]; then
-    printf '%s\n' "$paths" | replace_file "$keys_file" 600
-    printf '%s\n' "$source_json" | replace_file "$applied_file" 600
-  fi
-fi
-
+sync_hermes_skills
+sync_claude_settings
 exit "$status"

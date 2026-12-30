@@ -58,6 +58,79 @@ wheel のインポート時に `cannot open shared object file` が発生した�
 
 Neovim の pyright にプロジェクト固有の `.venv` を認識させるには、`source .venv/bin/activate` を実行してから nvim を起動してください。pyright はプロジェクト内の `.venv` を自動検索せず、PATH 上の `python` を参照します。activate しないと Nix 提供の python3 が使われてしまい、依存パッケージや uv workspace 内の別パッケージの import が `could not be resolved` エラーになります。
 
+## ローカルのモデルで AI エージェントを使う
+
+既定では AI エージェントを入れていません。会社 PC の中で動くモデルだけを使う場合は、Tailscale も age 鍵も置かずに、Hermes、T3 Code、Claude Code、Codex と、設定リポジトリ（agents-private）の追従を入れられます。
+設定リポジトリの中身は会社から読めるようになります。先に[設計](../architecture/wsl.md#ローカルのモデルで-ai-エージェントを使うとき)を読んで、置いてよいかを決めてください。
+モデルが手元にあっても、Hermes の Web 検索は検索語と開く URL を外部のサービス（Tavily など）へ送ります。会社の情報を検索させないでください。
+
+モデルのサーバーは、このリポジトリからは入りません。OpenAI 互換の API を持つサーバーを用意し、WSL の中から `curl <アドレス>/v1/models` で一覧が返ることを確かめておきます。
+
+1. 自宅マシンで、[hosts/purposes.dsl](../../hosts/purposes.dsl) の nixos-work-wsl の選択に足します。`programming_without_ai` は残します。`translate_local` は、返信を日本語に書き直すときだけ選びます。
+
+   ```text
+   local_ai_agents(nixos-work-wsl, nixos)
+   translate_local(nixos-work-wsl, nixos)
+   ```
+
+2. [hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) に、モデルのサーバーを書きます。引数に `config` を足し、アドレスとモデルの名前は自分のサーバーに合わせます。
+
+   ```nix
+   home-manager.users.nixos.local.llm = {
+     # T3 Code から使う Pi と OpenCode のモデル
+     providers.local = {
+       name = "Local model";
+       baseUrl = "http://127.0.0.1:11434/v1";
+       models."<モデルの ID>" = {
+         name = "<表示する名前>";
+         contextWindow = 65536;
+       };
+     };
+     # translate_local を選んだときだけ書く
+     rewriter = {
+       url = "http://127.0.0.1:11434/v1";
+       model = "<モデルの ID>";
+     };
+   };
+   # 同じモデルを Hermes からも使う
+   local.hermes.providers =
+     let
+       hermes = import ../../props/agents/hermes.nix { inherit lib; };
+     in
+     lib.mapAttrs (_: hermes.provider_entry) config.home-manager.users.nixos.local.llm.providers;
+   ```
+
+   `contextWindow` は、サーバーが実際に受け付ける長さに合わせます。Hermes 1.0.6 は 64,000 トークン未満のモデルでは会話を始めません。
+
+3. push し、この PC で [deploy key を作って設定リポジトリを clone](./agent-config.md#持ち主の-github-の鍵を置かないホストへの導入) してから、[更新手順](#更新手順)で switch します。
+
+4. この PC で確かめます。
+
+   ```sh
+   systemctl --user status t3code hermes-agent
+   systemctl --user start follow-agent-config
+   pi --list-models
+   ssh -G github-agents-private | grep identityfile
+   ```
+
+   `pi` は `local` のモデルを表示します。最後のコマンドは `~/.ssh/id_agents_private` だけを表示します。会社の鍵も出たときは、`~/.ssh/config` の `Host *` に書いた `IdentityFile` を `Host github.com` に移してください。
+
+5. Hermes のモデルを `hermes model` で選びます。T3 Code は、[画面で Pi を有効にする手順](./t3code.md#pi-でローカルモデルを使う)に従います。
+
+6. Hermes から T3 Code に作業を渡す場合は、T3 の画面で Pi のスレッドを開き、`$setup-pstack` で役を Pi に割り当てます。割り当ては、この PC の `~/.config/pstack-t3/roles.json` にだけ書かれます。
+
+   この PC の Hermes には、自宅のホストを選ぶ `device="desktop"` がありません。Hermes は `PATH` にある `t3-pstack-run` をこの PC で実行し、`roles.json` に書かれた Pi のモデルを使います。割り当てる前に試すときは、モデルを指定します。
+
+   ```sh
+   t3-pstack-run --provider pi --model "local/<モデルの ID>" <リポジトリ> "<作業>"
+   ```
+
+   Hermes の `t3-pstack` スキルが以前のスクリプトを呼んでいる間は、この PC から作業を渡せません。先に自宅で[設定リポジトリの呼び出しを切り替えて](./t3code.md#設定-repo-の呼び出しを切り替える)ください。
+
+`translate_local` は、Claude Code の返信と、Hermes の返信のうち ID に `qwen` を含むモデルのものを書き直します。
+
+やめるときは、手順 1 の選択と手順 2 の値を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes`、`~/.pi`、`~/.t3` と clone した設定リポジトリは残るので、手で消してください。
+
 ## kitty と GUI アプリ
 
 kitty などの GUI アプリケーションは WSLg を通じて Windows デスクトップ上にシームレスに表示され、Windows のスタートメニューにも登録されます。kitty はスタートメニューにピン留めしておくと便利です。
@@ -70,8 +143,9 @@ ng（GUI の Neovim）では、WSL の中で動く fcitx5 と Meltype で日本�
 ## この PC に配置してはならないもの
 
 - age 秘密鍵（`~/.config/sops/age/keys.txt`）: 同一の鍵で自宅マシンログイン用の `lan_ssh_key` や GitHub 用の `git_ssh_key` まで復号できてしまうため。
-- 個人アカウントでの Claude や Codex へのログイン: 会社のソースコードや業務情報が、会社契約のない外部サービスへ個人として送信されてしまうリスクがあるほか、認証情報（`~/.claude/.credentials.json`、`~/.codex/auth.json`）が社内から参照可能なディスク上に残ってしまうため。パッケージ（`claude` や `codex`）自体は導入されていますが、社用アカウントが支給されるまでは使用しないでください。
+- 個人アカウントでの Claude や Codex へのログイン: 会社のソースコードや業務情報が、会社契約のない外部サービスへ個人として送信されてしまうリスクがあるほか、認証情報（`~/.claude/.credentials.json`、`~/.codex/auth.json`）が社内から参照可能なディスク上に残ってしまうため。[local_ai_agents](#ローカルのモデルで-ai-エージェントを使う) を選ぶと `claude` や `codex` のコマンドも入りますが、社用アカウントが支給されるまではログインしないでください。
 - `khimoo` の push 権限を持つ認証情報: WSL の仮想ディスクは、会社の端末管理ツールや管理者から閲覧可能な状態にあるため。
 
-このホストに secret、SSH 鍵、Git identity、tailnet、リモートビルドなどの設定を追加しても、評価は止まりません（[README の TODO](../../README.md#todo)）。ユーザーの利用目的を変えるときは、上の一覧に当たるものを選んでいないか確かめてください。
+利用目的を足した結果、秘密の復号、持ち主の Git identity や SSH 鍵、非公開リポジトリの自動の clone、sshd、Tailscale、リモートビルド、自宅のモデルのどれかが入ると、`nixos-work-wsl:` で始まるエラーが出て評価が止まります（[止めるものの一覧](../architecture/wsl.md#持ち込んではならないものは評価で止める)）。エラーに出た利用目的を選択から外してください。
+手で置いた鍵や、CLI でのログインは止まりません。上の一覧に当たるものを置かないよう、自分で確かめてください。
 正当な理由があって制限を解除する場合（私用 PC として利用することになった場合など）は、あらかじめ[設計の見直す条件](../architecture/wsl.md#見直す条件)を確認してください。

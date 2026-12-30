@@ -14,7 +14,7 @@ hermes setup
 
 「ChatGPT or Codex Subscription」を選ぶと、ChatGPT か Codex のサブスクリプションで使える。後から選び直すときは `hermes model` を使う。
 同じマシンで動かす Muse Glimmer 1.5 を使うときは、[ローカル LLM](../local-llm.md#hermes-から使う) の設定にする。
-設定、認証情報、記憶は `~/.hermes/` に保存される（Nix store や Git には入れない）。スキル（`~/.hermes/skills/`）は [agent_links.nix](../../../props/agents/agent_links.nix) により設定リポジトリ（`agents-private`）配下の `hermes-skills/` へシンボリックリンクされる。
+設定、認証情報、記憶は `~/.hermes/` に保存される（Nix store や Git には入れない）。設定リポジトリ（`agents-private`）の `hermes-skills/` にあるスキルも、`skills.external_dirs` を通して読む（[設計](#hermes-が書くスキルを設定リポジトリと分ける)）。
 
 ## 使う
 
@@ -46,10 +46,21 @@ hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
 
 `translate_hermes` を選んだホストでは、Qwen（`local-qwen4` と `glimmer-or-qwen4`）の返信も、[Claude の返信と同じ claudish](../local-llm.md#claude-の返信を日本語に書き直す) が日本語に書き直す。元の返信がまず表示され、書き直しが済むと置き換わる。会話の履歴にも書き直した文が残る。
 
-- GPU の順番を 25 分待っても書き直せなければ、元の返信のままにする。待っている間、Hermes はその会話の次の発言に答えない。
+- GPU の順番を 24 時間近く待っても書き直せなければ、元の返信のままにする。待っている間、Hermes はその会話の次の発言に答えない。
+- この待ち時間に合わせて、Hermes が動きのない会話を止めるまでの時間（`agent.gateway_timeout`）も 24 時間にしている。動きのないターンを 10 分で止める監視（`agent.turn_liveness`）は既定のままにし、書き直しの間はプラグインが 5 秒ごとに動いていることを知らせる。
 - GPU には 1 つのモデルしか載らないので、書き直しの後の Qwen は、読み込み直す分だけ答え始めるのが遅い。
 - `claudish-ctl off` で止め、`claudish-ctl on` で戻す。Claude の返信にも効く。
 - サブエージェントと、aiboard の住人など、ほかのプロファイルの返信は書き直さない。
+
+## 1 台の中だけで常駐させる
+
+`local_hermes` を選ぶと、秘密も Tailscale も使わずに、Hermes の Gateway がそのホストの `hermes-agent.service` として常駐する。会話と cron が動き、Webapp は動かない。会社 PC 向けの [local_ai_agents](../wsl.md#ローカルのモデルで-ai-エージェントを使う) が右辺に挙げている。
+
+使うモデルのサーバーは、ホストのファイルの `local.hermes.providers` に書く（[書き方](../wsl.md#ローカルのモデルで-ai-エージェントを使う)）。書いたものが `hermes model` の選択肢に出る。
+
+- Hermes 1.0.6 は、コンテキストが 64,000 トークン未満のモデルでは会話を始めない（`agent/model_metadata.py` の `MINIMUM_CONTEXT_LENGTH`）。
+- 自分用サーバの `serve_hermes` と同じ `/etc/hermes/config.yaml` を書くので、同じホストで両方を選ぶと評価が止まる。
+- [控え](#控え)も毎日取る。
 
 ## 別の PC から開く
 
@@ -181,11 +192,16 @@ nix flake update llm-agents
 
 ## 設計
 
-### スキルだけ `agents-private/hermes-skills/` に隔離してリンクする
+### Hermes が書くスキルを設定リポジトリと分ける
 
-設定・認証情報・記憶は `~/.hermes/` に留め、スキル（`~/.hermes/skills/`）だけを [agent_links.nix](../../../props/agents/agent_links.nix) で `agents-private/hermes-skills/` へリンクする。
-Claude Code と Codex が live symlink で読んでいる `shared/skills/` とはディレクトリを分けているため、Hermes が自動でスキルを書き足しても Claude Code や Codex の挙動には即座に影響せず、かつ他環境（Web 版 Gemini の Tasks VM 等）から `agents-private` 経由で Hermes のスキルを参照できる。
-他のエージェントへ正式に展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
+Hermes が新しく書くスキルと同梱のスキルは `~/.hermes/skills/`（実体のディレクトリ）に入れ、設定リポジトリの作業ツリーには入れない。
+共有するスキルは `agents-private/hermes-skills/` に置き、`~/.hermes/config.yaml` の `skills.external_dirs` で読ませる。この項目は、`agent-sync` が [hermes-external-skills.py](../../../props/agents/hermes-external-skills.py) から `hermes config set` を呼んで足す。Hermes を入れたユーザーには、`config.yaml` がまだなくても作る。
+
+- Hermes 1.0.6 は `skills.external_dirs` を利用者の `config.yaml` からだけ読む（`agent/skill_utils.py` の `get_external_skills_dirs`）。`/etc/hermes/config.yaml` に置いても効かず、`hermes config set skills.external_dirs` が拒まれるようになる。
+- 同じ名前のスキルは `~/.hermes/skills/` が優先される。`external_dirs` の置き場どうしで名前が重なると、Hermes はどちらも読み込まない。
+- 分かれるのは新しいスキルだけである。Hermes が `external_dirs` にある既存のスキルを直すと、設定リポジトリの作業ツリーに書かれる。自動の整理（curator）は `external_dirs` のスキルを消さない（`tools/skill_manager_guards.py`）。
+
+`shared/skills/` とは分けているので、Hermes 用のスキルは Claude Code や Codex には見えない。他のエージェントへも展開したいスキルだけ `hermes-skills/` から `shared/skills/` へ昇格させる。
 
 ### Claude は Claude Code に丸ごと任せる
 

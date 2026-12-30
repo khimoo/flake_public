@@ -75,13 +75,9 @@ in
       "bob clones no private repository" = !hasPackage bob "clone-repos";
       "a user without Home Manager gets no home configuration" = !(fixtureUsers ? unmanaged);
 
-      # The company PC has no company AI account, so it must hold none of the owner's private data (docs/architecture/wsl.md).
-      "the company PC receives no personal agent config" =
-        !(wslUser.home.file ? ".claude/CLAUDE.md")
-        && !(wsl.environment.etc ? "claude-code/managed-settings.json")
-        && !hasPackage wslUser "agent-sync";
-      "the company PC has no personal SSH identity" =
-        !mentions "IdentityFile" wsl.environment.etc."ssh/ssh_config".text;
+      "the company PC uses neither the owner's LAN key nor the owner's GitHub key" =
+        !mentions "id_lan" wsl.environment.etc."ssh/ssh_config".text
+        && !mentions "id_github" wsl.environment.etc."ssh/ssh_config".text;
       "the company PC decrypts no personal secret" =
         !mentions "SOPS_AGE_KEY_FILE" (secretsOf wslUser) && !mentions "age_key=" (secretsOf wslUser);
       "the company PC clones no private repository" = !hasPackage wslUser "clone-repos";
@@ -151,6 +147,13 @@ in
     // forEachUser "Home Manager writes nothing through ~/.claude/skills" (
       u: !builtins.any (target: lib.hasPrefix ".claude/skills/" target) (lib.attrNames u.user.home.file)
     )
+    # Hermes writes its own skills into ~/.hermes/skills while it runs; through a link they would land in a repository.
+    // forEachUser "Home Manager owns nothing at or below ~/.hermes/skills" (
+      u:
+      !builtins.any (target: target == ".hermes/skills" || lib.hasPrefix ".hermes/skills/" target) (
+        lib.attrNames u.user.home.file
+      )
+    )
     # Without the guard, Home Manager moves the user's own entry to .bak and replaces it (docs/architecture/agent-config.md).
     // forEachUser "every managed agent skill entry is guarded" (
       u:
@@ -210,6 +213,22 @@ in
       ||
         (builtins.fromTOML host.environment.etc."codex/config.toml".text).developer_instructions or null
         == (host.environment.etc."claude-code/CLAUDE.md".text or null)
+    )
+    // forEachUser "claudish gives up on the GPU before Claude Code and Hermes give up on claudish" (
+      u:
+      let
+        hooks = u.user.local.claude.settings.translate.hooks or { };
+        waits =
+          lib.concatMap (group: map (hook: hook.timeout or 0) group.hooks) (
+            (hooks.MessageDisplay or [ ]) ++ (hooks.PreToolUse or [ ])
+          )
+          ++ lib.optional (u.host.environment.etc ? "hermes/config.yaml") (
+            u.host.environment.etc."hermes/config.yaml".source.value.agent.gateway_timeout or 0
+          );
+      in
+      builtins.all (p: builtins.all (wait: p.timeoutSeconds < wait) waits) (
+        builtins.filter (p: lib.getName p == "claudish-to-english") u.user.home.packages
+      )
     )
   );
 }

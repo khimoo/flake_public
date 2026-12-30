@@ -1,7 +1,9 @@
 """Hermes plugin: hand the replies of Qwen to the hook that rewrites those of Claude Code."""
 
+from contextvars import ContextVar
+from dataclasses import dataclass
+import functools
 import json
-import logging
 import os
 import shutil
 import subprocess
@@ -9,13 +11,19 @@ import tempfile
 import uuid
 
 from hermes_constants import get_hermes_home, profile_layout_name
+from tools.context import is_interrupted
 from tools.skill_provenance import is_background_review
 
 HOOK = "claudish-hook"
-# Hermes gives up on a turn that is silent for 30 minutes (agent.gateway_timeout), and the reply is not stored yet.
-PATIENCE_S = 25 * 60
-logger = logging.getLogger(__name__)
+HEARTBEAT_SECONDS = 5.0
+STOP_SECONDS = 5.0
 questions: dict[str, str] = {}
+
+
+@dataclass
+class ActiveTransform:
+    agent: object | None
+    active: bool = True
 
 
 def remember(session_id: str, user_message, **_) -> None:
@@ -37,18 +45,76 @@ def rewrite(response_text: str, session_id: str, model: str, platform: str = "",
         transcript.flush()
         event = {"hook_event_name": "MessageDisplay", "session_id": session_id, "message_id": uuid.uuid4().hex,
                  "index": 0, "final": True, "delta": response_text, "transcript_path": transcript.name}
-        # The hook looks here whether a person reads the session.
-        env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
-        with subprocess.Popen([HOOK], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as hook:
-            try:
-                output, _ = hook.communicate(json.dumps(event), timeout=PATIENCE_S)
-            except subprocess.TimeoutExpired:
-                hook.terminate()
-                logger.warning("The reply stays as it is: no rewrite after %d s", PATIENCE_S)
-                return None
+        output = run_hook(json.dumps(event))
     return json.loads(output)["hookSpecificOutput"]["displayContent"] if output else None
 
 
+def interactive_session_env() -> dict[str, str]:
+    return os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
+
+
+def run_hook(payload: str) -> str | None:
+    with subprocess.Popen([HOOK], env=interactive_session_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True) as hook:
+        try:
+            while True:
+                try:
+                    return hook.communicate(payload, timeout=HEARTBEAT_SECONDS)[0]
+                except subprocess.TimeoutExpired:
+                    payload = None
+                transform = current_transform()
+                if is_interrupted() or (transform is not None and not transform.active):
+                    return None
+                touch = getattr(transform and transform.agent, "_touch_activity", None)
+                if callable(touch):
+                    touch("rewriting reply")
+        finally:
+            if hook.poll() is None:
+                stop(hook)
+
+
+def stop(hook: subprocess.Popen) -> None:
+    # Killed at once, the hook would leave the request that waits for the GPU in the queue.
+    hook.terminate()
+    try:
+        hook.wait(timeout=STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        hook.kill()
+        hook.wait()
+
+
+def current_transform() -> ActiveTransform | None:
+    from agent import turn_finalizer
+
+    transforming = getattr(turn_finalizer, "_claudish_transform", None)
+    return None if transforming is None else transforming.get()
+
+
+def expose_agent_to_transforms() -> None:
+    """Hermes passes no agent to transform_llm_output, and only the agent can report activity to the watchdog."""
+    from agent import turn_finalizer
+
+    # Every profile of a Gateway loads its own copy of this module, so the variable lives in the one they share.
+    transforming = ContextVar("claudish_transform", default=None)
+    if vars(turn_finalizer).setdefault("_claudish_transform", transforming) is not transforming:
+        return
+    apply = turn_finalizer.apply_llm_output_transform
+
+    @functools.wraps(apply)
+    def apply_with_agent(agent, *args, **kwargs):
+        transform = ActiveTransform(agent)
+        token = transforming.set(transform)
+        try:
+            return apply(agent, *args, **kwargs)
+        finally:
+            transform.active = False
+            transform.agent = None
+            transforming.reset(token)
+
+    turn_finalizer.apply_llm_output_transform = apply_with_agent
+
+
 def register(ctx) -> None:
+    expose_agent_to_transforms()
     ctx.register_hook("pre_llm_call", remember)
     ctx.register_hook("transform_llm_output", rewrite)
