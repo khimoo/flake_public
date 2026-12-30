@@ -1,10 +1,10 @@
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 let
   web_browsing = import ./web_browsing.nix { };
   dispatcher = pkgs.writeShellScriptBin "teams-url-dispatcher" ''
     case "$1" in
       *teams.microsoft.com*|*teams.live.com*)
-        exec ${lib.getExe' pkgs.junction "re.sonny.Junction"} "$1" ;;
+        exec re.sonny.Junction "$1" ;;
       *)
         exec ${web_browsing.command} "$1" ;;
     esac
@@ -24,9 +24,17 @@ let
   ];
 in
 {
-  home.packages = [
-    pkgs.junction
-    pkgs.teams-for-linux
+  local.gui_apps.teams_dispatcher = [
+    {
+      pkg = pkgs.junction;
+      gpu = "main";
+    }
+    {
+      pkg = pkgs.teams-for-linux;
+      gpu = "main";
+      bin = "teams-for-linux";
+      chromium = true;
+    }
   ];
   # 同じアイコンのアカウントを区別するため、Junction にアプリ名を表示させる。
   dconf.settings."re/sonny/Junction".show-app-names = true;
@@ -48,7 +56,7 @@ in
         [Desktop Entry]
         Name=${account.label}
         Comment=Microsoft Teams - ${account.label}
-        Exec=${lib.getExe' pkgs.teams-for-linux "teams-for-linux"}${account.flags} %U
+        Exec=teams-for-linux${account.flags} %U
         Icon=teams-for-linux
         Type=Application
         Categories=Network;Chat;

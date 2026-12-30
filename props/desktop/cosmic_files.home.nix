@@ -6,6 +6,7 @@
   local.gui_apps.cosmic_files = [
     {
       pkg = pkgs.cosmic-files;
+      gpu = "main";
       desktop = "com.system76.CosmicFiles.desktop";
       mime = [ "inode/directory" ];
     }

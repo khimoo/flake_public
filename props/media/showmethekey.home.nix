@@ -4,6 +4,7 @@
   local.gui_apps.showmethekey = [
     {
       pkg = pkgs.showmethekey;
+      gpu = "main";
     }
   ];
 }

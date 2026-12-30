@@ -51,6 +51,9 @@ systemctl status cpu-boost.service
 # Blender の起動中に GameMode が有効か
 gamemoded -s
 
+# GPU の性能レベル（Blender の起動中は high、終了すると auto）
+cat /sys/bus/pci/devices/0000:43:00.0/power_dpm_force_performance_level
+
 # 使われる GPU バックエンド、計算デバイス、シーンのデバイス
 blender -b ファイル.blend --python-expr 'import bpy; p = bpy.context.preferences.addons["cycles"].preferences; print(p.compute_device_type, [(d.name, d.use) for d in p.devices], bpy.context.scene.cycles.device)'
 ```

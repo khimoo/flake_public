@@ -7,6 +7,7 @@ in
   local.gui_apps.ng = [
     {
       pkg = _NG_PKG;
+      gpu = "main";
     }
   ];
 }

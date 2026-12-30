@@ -2,26 +2,28 @@ brave(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./brave.home.nix
   ```,
-  gui(m, u),
+  gui_apps(m, u),
   home.programs.brave.enable(m, u) = true
 }
 firefox(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./firefox.home.nix
   ```,
-  gui(m, u),
+  gui_apps(m, u),
   home.programs.firefox.enable(m, u) = true,
   home.programs.firefox.configPath(m, u) = ".mozilla/firefox"
 }
 google_chrome(m, u) <= {
-  gui(m, u),
-  pkgs.google-chrome in home.home.packages(m, u)
+  home.unsafe(m, u) ```nix
+    import ./google_chrome.home.nix
+  ```,
+  gui_apps(m, u)
 }
 teams_dispatcher(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./teams_dispatcher.home.nix
   ```,
-  web_browsing(m, u), gui(m, u)
+  web_browsing(m, u), gui_apps(m, u)
 }
 web_browsing(m, u) <= {
   home.unsafe(m, u) ```nix
@@ -34,5 +36,5 @@ zen_browser(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./zen_browser.home.nix
   ```,
-  gui(m, u)
+  gui_apps(m, u)
 }

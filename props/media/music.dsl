@@ -21,7 +21,7 @@ music_production(m, u) <= {
     import ./music_production.nixos.nix
   ```,
   "audio" in account.extraGroups(m, u),
-  pipewire(m),
+  pipewire(m), gui_apps(m, u),
   nixos.musnix.enable(m) = true,
   nixos.musnix.kernel.realtime(m) = false,
   nixos.musnix.rtirq.enable(m) = true,

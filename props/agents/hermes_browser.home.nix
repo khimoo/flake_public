@@ -38,7 +38,7 @@ in
   systemd.user.services.hermes-browser = {
     Unit.Description = "Hermes が操作するブラウザ";
     Service.ExecStart = lib.escapeShellArgs [
-      (lib.getExe config.programs.brave.package)
+      (lib.getExe config.programs.brave.finalPackage)
       # Chromium 136 以降は、普段のプロファイルではこのポートを開かない。
       "--remote-debugging-port=${port}"
       "--user-data-dir=${config.xdg.dataHome}/hermes-browser"

@@ -4,6 +4,7 @@
   local.gui_apps.onlyoffice = [
     {
       pkg = pkgs.onlyoffice-desktopeditors;
+      gpu = "main";
       desktop = "onlyoffice-desktopeditors.desktop";
       mime = [
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

@@ -171,7 +171,7 @@ PolyStrata は空いている VRAM に合わせて載せる量を変えるので
 | xsaved の計算 | [collect_xsaved.home.nix](../../props/xsaved/collect_xsaved.home.nix) |
 | mimikopi-gpu | [mimikopi.home.nix](../../props/media/mimikopi.home.nix) |
 
-GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `gpu_device` も変えます。`ls /sys/bus/pci/devices/*/mem_info_vram_used` で調べたディレクトリを書きます。Niri の描画に使う GPU（`render_device`）とアプリの既定の GPU（`DRI_PRIME`）は、[ホストのファイル](../../hosts/nixos-desktop/default.nix) で変えます。
+GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `gpu_device` と `gpu_id` も変えます。`gpu_device` には、`ls /sys/bus/pci/devices/*/mem_info_vram_used` で調べたディレクトリを書きます。`gpu_id` には、そのディレクトリの `vendor` と `device` の値を `1002:73ff` の形で書きます。Niri の描画に使う GPU は、同じファイルの `compositor_gpu_device` で変えます。アプリごとの GPU の選び方は [GUI アプリの管理](gui-apps.md#アプリが描く-gpu-を選ぶ) にあります。
 
 ## Claude の返信を日本語に書き直す
 

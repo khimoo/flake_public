@@ -104,6 +104,7 @@ select {
   reading_in_memex(nixos-desktop, pomu)
   reading_backup(nixos-desktop, pomu)
   niri_tablet_output(nixos-desktop, pomu)
+  gui_apps_use_gpu(nixos-desktop, pomu)
   use_hermes(nixos-desktop, pomu)
   # nixos-oci の Hermes に、このアカウントでのコマンド実行とファイルの編集を許す。
   hermes_hands(nixos-desktop, pomu)

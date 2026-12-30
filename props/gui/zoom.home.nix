@@ -4,6 +4,7 @@
   local.gui_apps.zoom = [
     {
       pkg = pkgs.zoom-us;
+      gpu = "main";
       desktop = "Zoom.desktop";
       mime = [
         "x-scheme-handler/zoommtg"

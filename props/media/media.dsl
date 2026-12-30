@@ -8,17 +8,20 @@ inkscape(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./inkscape.home.nix
   ```,
-  gui(m, u),
-  pkgs.inkscape in home.home.packages(m, u)
+  gui_apps(m, u)
 }
 media(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./media.home.nix
   ```,
-  use_ai_agents(m, u)
+  gui_apps(m, u), use_ai_agents(m, u),
+  pkgs.yt-dlp in home.home.packages(m, u)
 }
 obs(m, u) <= {
-  gui(m, u),
+  home.unsafe(m, u) ```nix
+    import ./obs.home.nix
+  ```,
+  gui_apps(m, u),
   home.programs.obs-studio.enable(m, u) = true,
   pkgs.obs-studio-plugins.input-overlay in home.programs.obs-studio.plugins(m, u)
 }

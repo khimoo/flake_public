@@ -4,6 +4,7 @@
   local.gui_apps.minecraft = [
     {
       pkg = pkgs.prismlauncher;
+      gpu = "main";
     }
   ];
 }

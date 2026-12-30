@@ -1,5 +1,5 @@
 # XDG の既定パスへの変更には、各マシンの既存プロファイルの手動移動が必要。
-{ ... }:
+{ config, ... }:
 let
   browser_common = import ./browser_common.nix { };
   extensions = browser_common.extensions;
@@ -14,6 +14,13 @@ let
   };
 in
 {
+  local.gui_apps.firefox = [
+    {
+      pkg = config.programs.firefox.finalPackage;
+      gpu = "main";
+      external = true;
+    }
+  ];
   programs.firefox.profiles.default = {
     isDefault = true;
     settings = settings';
