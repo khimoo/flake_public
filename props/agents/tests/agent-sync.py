@@ -13,6 +13,9 @@ import yaml
 SCRIPT = Path(sys.argv.pop(1)).read_text()
 ENV_WITHOUT_PYTHONPATH = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
+WRAPPED_PLAMO = "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
+WRAPPED_CLAUDISH = "command -v claudish-hook >/dev/null || exit 0; exec claudish-hook"
+WRAPPED_EITHER = f"if command -v claudish-hook >/dev/null; then exec claudish-hook; fi; {WRAPPED_PLAMO}"
 
 
 def group(*commands, **fields):
@@ -33,10 +36,11 @@ class AgentSync(unittest.TestCase):
         self.nix_settings = self.home / "nix-settings.json"
         self.write_nix({})
 
-    def run_sync(self, *args, prelude="", **kwargs):
-        script, found = re.subn("^nix_settings_file=.*$", f"nix_settings_file={self.nix_settings}",
-                                SCRIPT.replace("@test-home@", str(self.home)), flags=re.MULTILINE)
-        self.assertEqual(found, 1)
+    def run_sync(self, *args, prelude="", hermes_enabled=False, **kwargs):
+        script = SCRIPT.replace("@test-home@", str(self.home))
+        for name, value in {"nix_settings_file": self.nix_settings, "hermes_enabled": int(hermes_enabled)}.items():
+            script, found = re.subn(f"^{name}=.*$", f"{name}={value}", script, flags=re.MULTILINE)
+            self.assertEqual(found, 1, name)
         script = prelude + script
         return subprocess.run(["bash", "-euo", "pipefail", "-c", script, "agent-sync", *args],
                               capture_output=True, text=True,
@@ -47,6 +51,11 @@ class AgentSync(unittest.TestCase):
 
     def write_source(self, data):
         (self.root / "claude/settings.json").write_text(json.dumps(data))
+
+    def remove_checkout(self):
+        for path in sorted(self.root.rglob("*"), reverse=True):
+            path.rmdir()
+        self.root.rmdir()
 
     def test_profiles_become_launchers_and_codex_links(self):
         (self.root / "claude/profiles/opus.json").write_text("{}")
@@ -162,10 +171,9 @@ class AgentSync(unittest.TestCase):
     def test_the_translation_hooks_run_once_while_the_checkout_still_lists_them(self):
         start = group("/nix/store/x/bin/plamo-translate-hook", "/nix/store/x/bin/claudish-hook")
         show = group("/nix/store/x/bin/claudish-hook")
-        legacy = "command -v {0} >/dev/null || exit 0; exec {0}".format
         self.write_source({"hooks": {
-            "SessionStart": [group(legacy("plamo-translate-hook"), "mine.py", legacy("claudish-hook"))],
-            "MessageDisplay": [group(legacy("claudish-hook"))],
+            "SessionStart": [group(WRAPPED_PLAMO, "mine.py", WRAPPED_CLAUDISH)],
+            "MessageDisplay": [group(WRAPPED_EITHER)],
         }})
         self.assertEqual(self.run_sync().returncode, 0)
         self.assertIn("MessageDisplay", json.loads(self.settings.read_text())["hooks"])
@@ -174,6 +182,34 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.settings.read_text()),
                          {"hooks": {"SessionStart": [start, group("mine.py")], "MessageDisplay": [show]}})
+
+    def test_only_the_wrappers_that_nix_replaces_are_dropped_from_the_checkout(self):
+        checkout = {
+            "SessionStart": [group(WRAPPED_PLAMO, WRAPPED_CLAUDISH, matcher="startup")],
+            "MessageDisplay": [group(WRAPPED_EITHER)],
+            "UserPromptSubmit": [group(WRAPPED_PLAMO)],
+            "PreToolUse": [group("python3 ~/.claude/hooks/log-plamo-translate-hook.py"),
+                           group(WRAPPED_EITHER, matcher="AskUserQuestion")],
+            "Stop": [group("python3 ~/.claude/hooks/check-claudish-hook.py")],
+        }
+        self.write_source({"hooks": checkout})
+        notify = {"Notification": [group("notify.sh")]}
+        self.write_nix({"hooks": notify})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()), {"hooks": checkout | notify})
+
+        rewrite = group("/nix/store/x/bin/claudish-hook")
+        nix = {"SessionStart": [group("/nix/store/x/bin/plamo-translate-hook")],
+               "MessageDisplay": [rewrite], "PreToolUse": [rewrite]}
+        self.write_nix({"hooks": nix})
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.settings.read_text()), {"hooks": nix | {
+            "UserPromptSubmit": checkout["UserPromptSubmit"],
+            "PreToolUse": [rewrite, group("python3 ~/.claude/hooks/log-plamo-translate-hook.py")],
+            "Stop": checkout["Stop"],
+        }})
 
     def test_hook_events_that_nix_or_the_checkout_drops_are_removed(self):
         ask, gate, own = group("claudish-hook"), group("gate.py"), group("own.py")
@@ -210,9 +246,7 @@ class AgentSync(unittest.TestCase):
     def test_nix_settings_are_applied_without_a_checkout(self):
         self.settings.parent.mkdir(parents=True)
         self.settings.write_text('{"theme": "dark"}')
-        for path in sorted(self.root.rglob("*"), reverse=True):
-            path.rmdir()
-        self.root.rmdir()
+        self.remove_checkout()
         hooks = {"MessageDisplay": [group("claudish-hook")]}
         self.write_nix({"hooks": hooks})
         result = self.run_sync()
@@ -468,6 +502,54 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(self.run_sync().returncode, 0)
         self.assertEqual(config.read_text(), text)
 
+    def test_hermes_finds_the_skills_of_the_checkout_at_its_first_launch(self):
+        for cloned in (True, False):
+            with self.subTest(cloned=cloned):
+                self.setUp()
+                if not cloned:
+                    self.remove_checkout()
+                result = self.run_sync(hermes_enabled=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                config = self.home / ".hermes/config.yaml"
+                self.assertEqual(yaml.safe_load(config.read_text()),
+                                 {"skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+                self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+
+    def test_linked_hermes_settings_are_changed_in_the_file_they_link_to(self):
+        dotfiles = self.home / "dotfiles"
+        dotfiles.mkdir()
+        linked = dotfiles / "hermes.yaml"
+        linked.write_text("model: qwen\n")
+        linked.chmod(0o640)
+        config = self.home / ".hermes/config.yaml"
+        config.parent.mkdir()
+        config.symlink_to(linked)
+        result = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(os.readlink(config), str(linked))
+        self.assertEqual(yaml.safe_load(linked.read_text()),
+                         {"model": "qwen", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+        self.assertEqual(linked.stat().st_mode & 0o777, 0o640)
+        # Hermes locks beside the linked file too, so that every home that shares the file waits for the others.
+        self.assertEqual(sorted(p.name for p in dotfiles.iterdir()), ["hermes.yaml", "hermes.yaml.lock"])
+        self.assertEqual([p.name for p in config.parent.iterdir()], ["config.yaml"])
+
+    def test_a_linked_hermes_directory_is_refused(self):
+        for hermes_enabled in (True, False):
+            with self.subTest(hermes_enabled=hermes_enabled):
+                self.setUp()
+                self.write_source({"outputStyle": "x"})
+                elsewhere = self.home / "elsewhere"
+                elsewhere.mkdir()
+                (elsewhere / "config.yaml").write_text("model: qwen\n")
+                (self.home / ".hermes").symlink_to(elsewhere)
+                result = self.run_sync(hermes_enabled=hermes_enabled)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(".hermes", result.stderr)
+                self.assertEqual([p.name for p in elsewhere.iterdir()], ["config.yaml"])
+                self.assertEqual((elsewhere / "config.yaml").read_text(), "model: qwen\n")
+                self.assertEqual(json.loads(self.settings.read_text()), {"outputStyle": "x"})
+
     def test_a_home_without_hermes_gets_no_hermes_settings(self):
         self.assertEqual(self.run_sync().returncode, 0)
         self.assertFalse((self.home / ".hermes").exists())
@@ -492,9 +574,7 @@ class AgentSync(unittest.TestCase):
         self.assertEqual([p.name for p in config.parent.iterdir()], ["config.yaml"])
 
     def test_missing_checkout_is_not_an_error(self):
-        for path in sorted(self.root.rglob("*"), reverse=True):
-            path.rmdir()
-        self.root.rmdir()
+        self.remove_checkout()
         result = self.run_sync()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("clone-repos", result.stderr)

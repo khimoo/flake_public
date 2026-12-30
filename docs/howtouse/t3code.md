@@ -77,9 +77,30 @@ OpenCode のプロバイダ定義は、Pi を T3 の画面で確かめ終わる�
 
 ## Hermes から使う
 
-Hermes の `t3-pstack` スキルが使う `t3-pstack-run`（[t3-pstack-run.sh](../../props/agents/t3-pstack-run.sh)）は、`t3 project add` でプロジェクトを登録し、`t3 thread start <repo> '$poteto-mode <タスク>' --provider <instanceId> --model <slug> --wait --json` でスレッドを立てる。スキルはユーザー単位で入っているので、リポジトリへの導入は要らない。Hermes が立てたスレッドは画面の同じプロジェクトに出るので、利用者はそこから直接続けられる。
+Hermes の `t3-pstack` スキルは、作業を `t3-pstack-run`（[t3-pstack-run.sh](../../props/agents/t3-pstack-run.sh)）で T3 Code に渡す。このコマンドは、`t3 project add` でプロジェクトを登録し、`t3 thread start <repo> '$poteto-mode <タスク>' --provider <instanceId> --model <slug> --wait --json` でスレッドを立てる。スキルはユーザー単位で入っているので、リポジトリへの導入は要らない。Hermes が立てたスレッドは画面の同じプロジェクトに出るので、利用者はそこから直接続けられる。
 
 `--wait` は、完了で 0、失敗で 1、エージェントがユーザーの回答を待つと 2 で終わる。選択式の質問には CLI から答えられないので、画面で答える。
+
+### 実行するホスト
+
+`t3-pstack-run` は、T3 Code とリポジトリのあるホストで動かす。Hermes がどこで動いているかで、呼び方が変わる。
+
+- `serve_hermes` の Hermes（`nixos-oci`）：T3 Code は `nixos-desktop` にある。Hermes は、[hermes_hands](./cli-tools/hermes-agent.md#サーバの-hermes-に手元の-pc-を操作させる) が登録した接続先を `device="desktop"` で選び、`nixos-desktop` の `t3-pstack-run` を実行する。
+- `local_hermes` の Hermes（`nixos-work-wsl` など）：T3 Code も同じホストにあり、`device="desktop"` という選択肢はない。Hermes は `PATH` にある `t3-pstack-run` を手元で実行する。
+
+### プロバイダとモデル
+
+何も指定しなければ、`~/.config/pstack-t3/roles.json` で Claude に割り当てたモデルを使う。表に Claude の役がなければ、表にある最初のプロバイダとモデルを使う。
+手元のモデルだけを使うホストでは、T3 のスレッドで `$setup-pstack` を実行し、[そのホストの表](#自宅のモデルを使わないホストに入れる)で役を Pi に割り当てる。その後は、指定なしで Pi が動く。割り当てる前に使うときは、`--provider pi --model <プロバイダ>/<モデルの ID>` を付ける。
+
+### 設定 repo の呼び出しを切り替える
+
+`t3-pstack` スキルと、agy が読む `gemini/GEMINI.md` は、設定 repo（agents-private）にある以前のスクリプトを呼んでいる。次の順で `t3-pstack-run` に切り替える。以前のスクリプトを先に消すと、Hermes と agy は T3 Code に作業を渡せなくなる。
+
+1. T3 Code を使うホストをすべて switch する。それぞれのホストで `command -v t3-pstack-run` がパスを返すことを確かめる。
+2. `hermes-skills/autonomous-ai-agents/t3-pstack/SKILL.md` を書き換える。`device` で `desktop` を選べるときだけ `device="desktop"` で実行し、選べないときは手元で実行する手順にする。どちらも `PATH` の `t3-pstack-run` を呼ばせる。
+3. `gemini/GEMINI.md` の呼び出しを `t3-pstack-run` に変える。
+4. `hermes-skills/autonomous-ai-agents/t3-pstack/scripts/t3-pstack-run.sh` を消す。
 
 ## モデルの割り当て
 

@@ -44,7 +44,8 @@ let
     };
   };
   base_settings = {
-    # 返信の書き直し（hermes-claudish）は GPU の順番を待ち、その間は会話に動きがない。Hermes の既定の 30 分では、書き直しの前に会話が止まる。
+    # 返信の書き直しが GPU の順番を待つ時間に合わせる。待つ間は hermes-claudish が動いていることを知らせるので、
+    # 固まったモデルの呼び出しを 10 分で止める agent.turn_liveness は、既定のままにする。
     agent.gateway_timeout = rewriter.caller_timeout_seconds;
     # プラグインには、上限の 600 秒を超える制限時間を設定できない。0 で打ち切らない。固まったプラグインは gateway_timeout が止める。
     plugins.hook_callback_timeout = 0;
@@ -65,8 +66,11 @@ let
     config:
     let
       root = config.local.owner.agent_config_root or null;
+      uses_agent_config = lib.any (package: (package.name or "") == "agent-sync") config.home.packages;
     in
-    lib.optional (root != null) "${config.home.homeDirectory}/${root}/hermes-skills";
+    lib.optional (
+      root != null && uses_agent_config
+    ) "${config.home.homeDirectory}/${root}/hermes-skills";
 in
 {
   inherit shared_skills;

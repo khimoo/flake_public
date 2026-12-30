@@ -31,7 +31,7 @@ Git は Home Manager の `~/.config/git/config` と `~/.gitconfig` の両方を�
 - 非公開リポジトリの自動の clone（`clone-repos` は持ち主の GitHub の鍵を使う）
 - 持ち主の Git の identity
 - ssh の設定に書かれた、自宅へログインする鍵（`id_lan`）と持ち主の GitHub の鍵（`id_github`）
-- Hermes、Pi、OpenCode の設定に書かれた、自宅のモデル（`llm.home.arpa`）と Colab（`colab-glimmer`）
+- Hermes、Pi、OpenCode の設定と、返信の書き直し（claudish）に書かれた、自宅のモデル（`llm.home.arpa`）と Colab（`colab-glimmer`）
 
 秘密、clone、identity、モデルは、そのホストの Home Manager の全ユーザーについて調べる。
 設定 repo を読むだけの deploy key（`id_agents_private`）は、`khimoo` の権限と切り離せるので許す。

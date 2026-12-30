@@ -4,8 +4,10 @@
 usage() {
   printf '%s\n' \
     'Usage: t3-pstack-run [--provider <name>] [--model <slug>] [--] <repo-dir> "<task>"' \
-    'Flags override T3_PSTACK_PROVIDER and T3_PSTACK_MODEL. The default provider is claudeAgent.' \
-    'Without a model, the one that pstack uses for that provider (roles.json) is taken.' \
+    'Flags override T3_PSTACK_PROVIDER and T3_PSTACK_MODEL.' \
+    'A provider without a model takes the model that pstack uses for that provider (roles.json).' \
+    'A model without a provider runs on claudeAgent.' \
+    'Without both, claudeAgent is taken from roles.json, or the first provider there if it lists no claudeAgent.' \
     'For Codex, pass --provider codex.'
 }
 
@@ -15,7 +17,7 @@ usage_error() {
   exit 64
 }
 
-PROVIDER=${T3_PSTACK_PROVIDER:-claudeAgent}
+PROVIDER=${T3_PSTACK_PROVIDER:-}
 MODEL=${T3_PSTACK_MODEL:-}
 while (( $# )); do
   case "$1" in
@@ -35,11 +37,17 @@ while (( $# )); do
   esac
 done
 [[ $# == 2 ]] || usage_error 'Expected a repository path and a task.'
-if [[ -z $MODEL ]]; then
+if [[ -n $MODEL ]]; then
+  PROVIDER=${PROVIDER:-claudeAgent}
+else
   ROLES=${XDG_CONFIG_HOME:-$HOME/.config}/pstack-t3/roles.json
-  MODEL=$(jq -r --arg p "$PROVIDER" 'first((.roles["hardest tasks"], .roles[]) | .. | objects
-    | select(.providerInstanceId? == $p) | .model) // empty' "$ROLES") || MODEL=
-  [[ -n $MODEL ]] || usage_error "No model for provider $PROVIDER in $ROLES: pass --model."
+  SEAT=$(jq -r --arg named "$PROVIDER" --arg preferred "${PROVIDER:-claudeAgent}" '
+    [(.roles["hardest tasks"], .roles[]) | .. | objects
+      | select((.providerInstanceId? // "") != "" and (.model? // "") != "")] as $seats
+    | first(($seats[] | select(.providerInstanceId == $preferred)), ($seats[] | select($named == "")))
+    | "\(.providerInstanceId)\t\(.model)"' "$ROLES") || SEAT=
+  [[ -n $SEAT ]] || usage_error "No model for ${PROVIDER:-any provider} in $ROLES: pass --model."
+  IFS=$'\t' read -r PROVIDER MODEL <<< "$SEAT"
 fi
 [[ $PROVIDER != -* && $MODEL != -* ]] || usage_error 'Invalid provider or model value.'
 case "${PROVIDER,,}/${MODEL,,}" in

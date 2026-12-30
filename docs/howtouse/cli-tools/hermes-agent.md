@@ -47,7 +47,7 @@ hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
 `translate_hermes` を選んだホストでは、Qwen（`local-qwen4` と `glimmer-or-qwen4`）の返信も、[Claude の返信と同じ claudish](../local-llm.md#claude-の返信を日本語に書き直す) が日本語に書き直す。元の返信がまず表示され、書き直しが済むと置き換わる。会話の履歴にも書き直した文が残る。
 
 - GPU の順番を 24 時間近く待っても書き直せなければ、元の返信のままにする。待っている間、Hermes はその会話の次の発言に答えない。
-- この待ち時間に合わせて、Hermes が動きのない会話を止めるまでの時間（`agent.gateway_timeout`）も 24 時間にしている。
+- この待ち時間に合わせて、Hermes が動きのない会話を止めるまでの時間（`agent.gateway_timeout`）も 24 時間にしている。動きのないターンを 10 分で止める監視（`agent.turn_liveness`）は既定のままにし、書き直しの間はプラグインが 5 秒ごとに動いていることを知らせる。
 - GPU には 1 つのモデルしか載らないので、書き直しの後の Qwen は、読み込み直す分だけ答え始めるのが遅い。
 - `claudish-ctl off` で止め、`claudish-ctl on` で戻す。Claude の返信にも効く。
 - サブエージェントと、aiboard の住人など、ほかのプロファイルの返信は書き直さない。
@@ -195,7 +195,7 @@ nix flake update llm-agents
 ### Hermes が書くスキルを設定リポジトリと分ける
 
 Hermes が新しく書くスキルと同梱のスキルは `~/.hermes/skills/`（実体のディレクトリ）に入れ、設定リポジトリの作業ツリーには入れない。
-共有するスキルは `agents-private/hermes-skills/` に置き、`~/.hermes/config.yaml` の `skills.external_dirs` で読ませる。この項目は [hermes-external-skills.py](../../../props/agents/hermes-external-skills.py) が足す。
+共有するスキルは `agents-private/hermes-skills/` に置き、`~/.hermes/config.yaml` の `skills.external_dirs` で読ませる。この項目は、`agent-sync` が [hermes-external-skills.py](../../../props/agents/hermes-external-skills.py) で足す。Hermes を入れたユーザーには、`config.yaml` がまだなくても作る。
 
 - Hermes 1.0.6 は `skills.external_dirs` を利用者の `config.yaml` からだけ読む（`agent/skill_utils.py` の `get_external_skills_dirs`）。`/etc/hermes/config.yaml` に置いても効かず、`hermes config set skills.external_dirs` が拒まれるようになる。
 - 同じ名前のスキルは `~/.hermes/skills/` が優先される。`external_dirs` の置き場どうしで名前が重なると、Hermes はどちらも読み込まない。

@@ -6,7 +6,6 @@
 }:
 let
   hermes = import ./hermes.nix { inherit lib; };
-  python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
   failure_notify = import ../system/failure_notify.nix { };
   backup_dir = "${config.xdg.stateHome}/${hermes.backup_dir}";
   backup = pkgs.writeShellApplication {
@@ -29,14 +28,6 @@ let
   };
 in
 {
-  home.activation.hermesExternalSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] (
-    lib.concatMapStrings (dir: ''
-      run ${lib.getExe' python "python3"} ${./hermes-external-skills.py} \
-        ${lib.escapeShellArg "${config.home.homeDirectory}/.hermes/config.yaml"} ${lib.escapeShellArg dir} \
-        || warnEcho "Hermes に設定 repo のスキルを読ませる設定を書けませんでした（~/.hermes/config.yaml）"
-    '') (hermes.shared_skills config)
-  );
-
   # Hermes Desktop は ssh で接続するとき、更新中かの確認とプロセスの管理を接続先の python3 で行う。
   # 無いと「Could not prove that the remote Hermes install is clear for SSH startup.」を出し、接続を繰り返す。
   home.packages = [ pkgs.python3 ];

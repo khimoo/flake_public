@@ -1,5 +1,7 @@
 """Hermes plugin: hand the replies of Qwen to the hook that rewrites those of Claude Code."""
 
+from contextvars import ContextVar
+import functools
 import json
 import os
 import shutil
@@ -8,9 +10,12 @@ import tempfile
 import uuid
 
 from hermes_constants import get_hermes_home, profile_layout_name
+from tools.context import is_interrupted
 from tools.skill_provenance import is_background_review
 
 HOOK = "claudish-hook"
+HEARTBEAT_SECONDS = 5.0
+STOP_SECONDS = 5.0
 questions: dict[str, str] = {}
 
 
@@ -33,12 +38,68 @@ def rewrite(response_text: str, session_id: str, model: str, platform: str = "",
         transcript.flush()
         event = {"hook_event_name": "MessageDisplay", "session_id": session_id, "message_id": uuid.uuid4().hex,
                  "index": 0, "final": True, "delta": response_text, "transcript_path": transcript.name}
-        # The hook looks here whether a person reads the session.
-        env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
-        output = subprocess.run([HOOK], env=env, input=json.dumps(event), stdout=subprocess.PIPE, text=True).stdout
+        output = run_hook(json.dumps(event))
     return json.loads(output)["hookSpecificOutput"]["displayContent"] if output else None
 
 
+def run_hook(payload: str) -> str | None:
+    """The output of the hook. None when the turn is interrupted first."""
+    # The hook looks here whether a person reads the session.
+    env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
+    with subprocess.Popen([HOOK], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as hook:
+        try:
+            while True:
+                try:
+                    return hook.communicate(payload, timeout=HEARTBEAT_SECONDS)[0]
+                except subprocess.TimeoutExpired:
+                    payload = None
+                if is_interrupted():
+                    return None
+                touch_turn_activity()
+        finally:
+            if hook.poll() is None:
+                stop(hook)
+
+
+def stop(hook: subprocess.Popen) -> None:
+    # Killed at once, the hook would leave the request that waits for the GPU in the queue.
+    hook.terminate()
+    try:
+        hook.wait(timeout=STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        hook.kill()
+
+
+def touch_turn_activity() -> None:
+    from agent import turn_finalizer
+
+    touch = getattr(turn_finalizer._claudish_agent.get(), "_touch_activity", None)
+    if callable(touch):
+        touch("rewriting reply")
+
+
+def expose_agent_to_transforms() -> None:
+    """Hermes passes no agent to transform_llm_output, and only the agent can report activity to the watchdog."""
+    from agent import turn_finalizer
+
+    # Every profile of a Gateway loads its own copy of this module, so the variable lives in the one they share.
+    transforming = ContextVar("claudish_agent", default=None)
+    if vars(turn_finalizer).setdefault("_claudish_agent", transforming) is not transforming:
+        return
+    apply = turn_finalizer.apply_llm_output_transform
+
+    @functools.wraps(apply)
+    def apply_with_agent(agent, *args, **kwargs):
+        token = transforming.set(agent)
+        try:
+            return apply(agent, *args, **kwargs)
+        finally:
+            transforming.reset(token)
+
+    turn_finalizer.apply_llm_output_transform = apply_with_agent
+
+
 def register(ctx) -> None:
+    expose_agent_to_transforms()
     ctx.register_hook("pre_llm_call", remember)
     ctx.register_hook("transform_llm_output", rewrite)

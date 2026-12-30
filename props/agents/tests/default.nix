@@ -192,6 +192,18 @@
     repo = [ ../gh-oneshot-token.py ];
   };
 
+  hermes-claudish =
+    let
+      hermes = real.nixos-spin713.pkgs.hermes-agent;
+    in
+    pkgs.runCommand "hermes-claudish"
+      { HERMES_BUNDLED_PLUGINS = "${hermes}/share/hermes-agent/plugins"; }
+      ''
+        export HOME="$TMPDIR"
+        ${hermes.hermesVenv}/bin/python -B ${./hermes-claudish.py}
+        touch "$out"
+      '';
+
   # The connection of use_hermes, registered with the hermes that the client installs.
   hermes-register-machine =
     pkgs.runCommand "hermes-register-machine"

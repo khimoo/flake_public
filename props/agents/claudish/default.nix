@@ -105,7 +105,14 @@ symlinkJoin {
     ctl
     translator
   ];
-  passthru = { inherit src timeoutSeconds; };
+  passthru = {
+    inherit
+      src
+      url
+      model
+      timeoutSeconds
+      ;
+  };
   meta = {
     description = "Rewrite replies in readable Japanese with the local Gemma 4";
     homepage = "https://github.com/gvzdv/claudish-to-english";

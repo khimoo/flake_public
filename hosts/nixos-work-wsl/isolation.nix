@@ -11,6 +11,8 @@ let
     tailnet_web.names.local_llm
     local_llm.router.colab_model
   ];
+  rewrites_with_home_models =
+    rewriter: mentions_home_models (rewriter.url or "") || mentions_home_models (rewriter.model or "");
   mentions_owner_ssh_keys = mentions (
     map baseNameOf [
       ssh.identity_file
@@ -43,8 +45,12 @@ let
     {
       assertion =
         !mentions_home_models (content (user.home.file.".pi/agent/models.json" or { }))
-        && !mentions_home_models (content (user.xdg.configFile."opencode/opencode.json" or { }));
-      message = "nixos-work-wsl: the agents of ${name} must not use the models at home from the company PC (a purpose pulled in t3code instead of t3code_standalone)";
+        && !mentions_home_models (content (user.xdg.configFile."opencode/opencode.json" or { }))
+        && !rewrites_with_home_models (user.local.llm.rewriter or { })
+        && !lib.any rewrites_with_home_models (
+          builtins.filter (package: lib.getName package == "claudish-to-english") user.home.packages
+        );
+      message = "nixos-work-wsl: the agents of ${name} must not use the models at home from the company PC (a purpose pulled in t3code instead of t3code_standalone, or replies are rewritten there by local.llm.rewriter or translate_hermes)";
     }
   ];
 in

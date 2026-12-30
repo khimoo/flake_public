@@ -61,7 +61,7 @@
 | 層 | 管理方式 | 対象 | 設計の意図 |
 | ----- | ----- | ----- | ----- |
 | **Layer 1: 完全宣言的** | Nix（`/nix/store`）＋ SOPS-Nix | 常駐サービス、`gemini-decide`、ワーカー認証、SOPS 経由の固定 API キー | 再現性とホスト間移行の容易さを担保する。 |
-| **Layer 2: 宣言的ポリシー固定** | **(A) 固定版の managed scope（`/etc/hermes/config.yaml`）を採用**（[10.3](#103-managed-scope-と付属-nix-モジュール)）。(B) `home.activation` YAML マージは採らない | 固定したい設定骨格（`providers`、`web`、`platform_toolsets` 等）。`skills.external_dirs` だけは managed scope から読まれないので、利用者の `config.yaml` に activation で足す | 毎回 YAML マージを自前実装する前に、固定版 Hermes の `/etc/hermes/config.yaml` で指定項目のみ固定できる仕組みと、付属 Nix モジュールの managed install が CLI/GUI からのモデル変更を止めないかを事前検証する。**注意**: managed scope の `.env` は全ユーザーから読める可能性があるため、秘密情報は絶対に置かず SOPS 経由のユーザー限定パスへ置く。 |
+| **Layer 2: 宣言的ポリシー固定** | **(A) 固定版の managed scope（`/etc/hermes/config.yaml`）を採用**（[10.3](#103-managed-scope-と付属-nix-モジュール)）。(B) `home.activation` YAML マージは採らない | 固定したい設定骨格（`providers`、`web`、`platform_toolsets` 等）。`skills.external_dirs` だけは managed scope から読まれないので、利用者の `config.yaml` に `agent-sync` で足す | 毎回 YAML マージを自前実装する前に、固定版 Hermes の `/etc/hermes/config.yaml` で指定項目のみ固定できる仕組みと、付属 Nix モジュールの managed install が CLI/GUI からのモデル変更を止めないかを事前検証する。**注意**: managed scope の `.env` は全ユーザーから読める可能性があるため、秘密情報は絶対に置かず SOPS 経由のユーザー限定パスへ置く。 |
 | **Layer 3: 動的データ＋整合バックアップ** | ランタイム書き込み＋整合バックアップ | `auth.json`、`state.db`（WAL 込み）、`sessions/`、`mcp-tokens/`、`memories/`、`SOUL.md`、`cron/`、自己改善スキル | 実行時に更新される状態は Nix で上書きしない。 |
 
 ### スキルの現状と競合ルール

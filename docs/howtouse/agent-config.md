@@ -61,6 +61,7 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
 - `agent-sync --dry-run` で、張る・外す予定のリンクを確認できます。
 - `~/.local/share/agent-skills/claude` か、ホームまでのその祖先（`~/.local` など）がリンクになっていると、何も張らずに失敗します。リンク先の設定リポジトリなどに書かないためです。
 - `~/.local/state/agent-sync` か、その祖先か、`claude-skill-links` がリンクになっている場合も、個人スキルと Claude Code の設定を反映せずに失敗します。実体のディレクトリやファイルに戻してから `agent-sync` を実行し直します。
+- `~/.hermes` がリンクになっていると、Hermes の設定を変えずに失敗します。`~/.hermes/config.yaml` だけがリンクなら、リンクを残してリンク先のファイルに足します。
 - switch が `home-file-guard: … がすでにあるので` で止まったら、Home Manager が張ったのではない `~/.claude/skills`（実体のディレクトリや手で張ったリンク）があります。Home Manager はそれを `.bak` に退避して上書きするので、その前に止めています。中身を `shared/skills/` などへ移してから switch し直します。前の世代の Home Manager が張ったリンクは、そのまま置き換わります。
 
 初めて switch すると、`~/.claude/skills` の向け先が設定リポジトリから新しいディレクトリに変わります。前の世代に戻すと、`~/.claude/skills` は設定リポジトリを指す状態に戻ります。新しいディレクトリは残りますが、Claude Code からは読まれなくなります。
@@ -75,7 +76,7 @@ Codex の個人スキルは、これまでどおり `~/.agents/skills`（設定�
 - **デフォルトコマンド**: 標準コマンド（`claude` および `codex`）も引き続き利用可能で、プロファイル非適用の状態で起動します。
 
 起動用コマンドは `agent-sync` により `~/.local/share/agent-launchers/bin` 配下へ自動生成されます。
-同期処理は switch 実行時や、Linux 環境において設定リポジトリの `claude/profiles/`、`claude/settings.json`、`codex/`、`shared/skills/` 内のファイルが更新されたタイミングで自動実行されます。手動で実行したい場合は `agent-sync`（`--dry-run` を指定すると事前確認が可能）を実行してください。
+同期処理は switch 実行時や、Linux 環境において設定リポジトリの `claude/profiles/`、`claude/settings.json`、`codex/`、`hermes-skills/`、`shared/skills/` 内のファイルが更新されたタイミングで自動実行されます。手動で実行したい場合は `agent-sync`（`--dry-run` を指定すると事前確認が可能）を実行してください。
 生成されたコマンドへの PATH は、設定適用後に新しく開いたログインセッションから有効になります。
 プロファイルファイルを削除すると、対応する起動コマンドやシンボリックリンクも連動して削除されます。なお、ファイル名に使用できる文字は英数字、`_`、`-` のみです。それ以外の文字を含むファイルは、警告を出力してスキップされます。
 

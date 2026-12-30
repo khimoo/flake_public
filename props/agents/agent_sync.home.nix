@@ -51,6 +51,8 @@ let
       python_bin = lib.getExe' (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) "python3";
       codex_launch = "${./codex-launch.py}";
       hermes_external_skills = "${./hermes-external-skills.py}";
+      hermes_enabled =
+        if lib.any (package: lib.getName package == "hermes-agent") config.home.packages then "1" else "0";
     };
     text = builtins.readFile ./agent-sync.sh;
   };
@@ -86,6 +88,7 @@ in
         "${root}/claude/profiles"
         "${root}/claude/settings.json"
         "${root}/codex"
+        "${root}/hermes-skills"
         "${root}/shared/skills"
       ];
       Unit = "agent-sync.service";

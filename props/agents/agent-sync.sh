@@ -64,15 +64,20 @@ replace_file() {
 
 merged_claude_settings() {
   jq -n --argjson nix "$1" --argjson repo "$2" '
-    def without_rewriters:
-      map_values(
-        map(.hooks |= map(select(.command // "" | test("claudish-hook|plamo-translate-hook") | not))
-            | select(.hooks != []))
-        | select(. != []));
-    reduce ($nix | to_entries[]) as {$key, $value} (
-      $repo | if $nix.hooks and .hooks then .hooks |= without_rewriters else . end;
+    def runs_rewriter:
+      any(.[].hooks[].command // ""; endswith("/bin/claudish-hook") or endswith("/bin/plamo-translate-hook"));
+    def without_superseded_wrappers:
+      map(.hooks |= map(select(.command | IN(
+            "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook",
+            "command -v claudish-hook >/dev/null || exit 0; exec claudish-hook",
+            "if command -v claudish-hook >/dev/null; then exec claudish-hook; fi; command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
+          ) | not))
+          | select(.hooks != []));
+    reduce ($nix | to_entries[]) as {$key, $value} ($repo;
       if $key == "hooks" then
-        reduce ($value | to_entries[]) as $event (.; .hooks[$event.key] = $event.value + (.hooks[$event.key] // []))
+        reduce ($value | to_entries[]) as $event (.;
+          .hooks[$event.key] |= $event.value + (
+            . // [] | if $event.value | runs_rewriter then without_superseded_wrappers else . end))
       elif ($value | type) == "object" and (.[$key] | type) == "object" then .[$key] += $value
       else .[$key] = $value end)'
 }
@@ -142,8 +147,24 @@ sync_claude_settings() {
   fi
 }
 
+sync_hermes_skills() {
+  local config="$home_dir/.hermes/config.yaml" dry_run_flag=()
+  if ! no_linked_ancestor "$home_dir/.hermes"; then
+    status=1
+    return 0
+  fi
+  if [ "$hermes_enabled" = 0 ] && [ ! -f "$config" ] && [ ! -L "$config" ]; then
+    return 0
+  fi
+  if [ "$dry_run" = 1 ]; then
+    dry_run_flag=(--dry-run)
+  fi
+  "$python_bin" "$hermes_external_skills" "${dry_run_flag[@]}" "$config" "$root/hermes-skills" || status=1
+}
+
 if [ ! -d "$root" ]; then
   warn "$root がない。clone-repos で clone すると、次の実行から反映する"
+  sync_hermes_skills
   sync_claude_settings
   exit "$status"
 fi
@@ -294,14 +315,6 @@ if [ "$skills_ok" = 1 ]; then
   fi
 fi
 
-hermes_config="$home_dir/.hermes/config.yaml"
-if [ -f "$hermes_config" ]; then
-  hermes_args=("$hermes_config" "$root/hermes-skills")
-  if [ "$dry_run" = 1 ]; then
-    hermes_args=(--dry-run "${hermes_args[@]}")
-  fi
-  "$python_bin" "$hermes_external_skills" "${hermes_args[@]}" || status=1
-fi
-
+sync_hermes_skills
 sync_claude_settings
 exit "$status"

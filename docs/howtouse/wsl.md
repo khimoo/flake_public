@@ -117,6 +117,16 @@ Neovim の pyright にプロジェクト固有の `.venv` を認識させるに�
 
 5. Hermes のモデルを `hermes model` で選びます。T3 Code は、[画面で Pi を有効にする手順](./t3code.md#pi-でローカルモデルを使う)に従います。
 
+6. Hermes から T3 Code に作業を渡す場合は、T3 の画面で Pi のスレッドを開き、`$setup-pstack` で役を Pi に割り当てます。割り当ては、この PC の `~/.config/pstack-t3/roles.json` にだけ書かれます。
+
+   この PC の Hermes には、自宅のホストを選ぶ `device="desktop"` がありません。Hermes は `PATH` にある `t3-pstack-run` をこの PC で実行し、`roles.json` に書かれた Pi のモデルを使います。割り当てる前に試すときは、モデルを指定します。
+
+   ```sh
+   t3-pstack-run --provider pi --model "local/<モデルの ID>" <リポジトリ> "<作業>"
+   ```
+
+   Hermes の `t3-pstack` スキルが以前のスクリプトを呼んでいる間は、この PC から作業を渡せません。先に自宅で[設定リポジトリの呼び出しを切り替えて](./t3code.md#設定-repo-の呼び出しを切り替える)ください。
+
 `translate_local` は、Claude Code の返信と、Hermes の返信のうち ID に `qwen` を含むモデルのものを書き直します。
 
 やめるときは、手順 1 の選択と手順 2 の値を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes`、`~/.pi`、`~/.t3` と clone した設定リポジトリは残るので、手で消してください。

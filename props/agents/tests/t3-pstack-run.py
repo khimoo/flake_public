@@ -64,6 +64,7 @@ class T3PstackRun(unittest.TestCase):
         self.roles.write_text(json.dumps({"version": 1, "roles": roles}))
 
     def assert_refused(self, *args, **env):
+        self.calls_file.unlink(missing_ok=True)
         result = self.run_script(*args, **env)
         self.assertEqual(result.returncode, 64, result.stderr)
         self.assertEqual(self.calls(), [])
@@ -98,17 +99,41 @@ class T3PstackRun(unittest.TestCase):
             "hardest tasks": [{"providerInstanceId": "claudeAgent", "model": "large"}],
             "review": [{"providerInstanceId": "codex", "model": "sol"}],
         })
-        for args, provider, model in (([], "claudeAgent", "large"), (["--provider", "codex"], "codex", "sol")):
-            with self.subTest(provider=provider):
-                self.calls_file.unlink(missing_ok=True)
-                result = self.run_script(*args, self.repo, "task")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                _, options = self.started()
-                self.assertEqual((options["--provider"], options["--model"]), (provider, model))
+        self.assert_starts_on("claudeAgent", "large")
+        self.assert_starts_on("codex", "sol", "--provider", "codex")
 
-    def test_a_provider_without_a_model_is_refused(self):
+    def assert_starts_on(self, provider, model, *args, **env):
+        self.calls_file.unlink(missing_ok=True)
+        result = self.run_script(*args, self.repo, "task", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _, options = self.started()
+        self.assertEqual((options["--provider"], options["--model"]), (provider, model))
+
+    def test_claude_is_preferred_to_the_provider_of_the_hardest_tasks(self):
+        self.write_roles({
+            "hardest tasks": [{"providerInstanceId": "codex", "model": "sol"}],
+            "feature": ["inherit", {"providerInstanceId": "claudeAgent", "model": "opus"}],
+        })
+        self.assert_starts_on("claudeAgent", "opus")
+
+    def test_a_host_whose_roles_only_name_pi_starts_on_pi(self):
+        self.write_roles({
+            "feature": "inherit",
+            "review": [{"providerInstanceId": "pi", "model": ""}],
+            "hardest tasks": [{"providerInstanceId": "pi", "model": "local/qwen"}],
+        })
+        self.assert_starts_on("pi", "local/qwen")
+        self.assert_starts_on("pi", "local/other", "--provider", "pi", "--model", "local/other")
+        self.assert_starts_on("claudeAgent", "opus", "--model", "opus")
+        self.assert_refused("--provider", "claudeAgent", self.repo, "task")
+        self.assert_refused(self.repo, "task", T3_PSTACK_PROVIDER="claudeAgent")
+
+    def test_without_a_model_in_the_roles_nothing_starts(self):
         self.assert_refused(self.repo, "task")
-        self.write_roles({"feature": [{"providerInstanceId": "codex", "model": "sol"}]})
+        self.write_roles({"feature": "inherit", "review": [{"providerInstanceId": "codex"}]})
+        self.assert_refused(self.repo, "task")
+        self.assert_refused("--provider", "codex", self.repo, "task")
+        self.roles.write_text("{broken")
         self.assert_refused(self.repo, "task")
 
     def test_starts_a_poteto_thread_at_the_root_of_the_repository(self):
