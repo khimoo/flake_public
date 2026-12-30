@@ -7,10 +7,18 @@ let
   private_repos = import ../../props/personal/private_repos.nix { home = ""; };
 
   mentions = needles: text: lib.any (needle: lib.hasInfix needle text) needles;
-  mentions_home_models = mentions [
-    tailnet_web.names.local_llm
-    local_llm.router.colab_model
-  ];
+  decode_percent =
+    text:
+    lib.concatMapStrings (
+      part: if builtins.isList part then builtins.fromJSON ''"\u00${builtins.head part}"'' else part
+    ) (builtins.split "%([2-7][0-9A-Fa-f])" text);
+  normalize_endpoint = text: lib.toLower (decode_percent text);
+  mentions_home_models =
+    text:
+    mentions (map lib.toLower [
+      tailnet_web.names.local_llm
+      local_llm.router.colab_model
+    ]) (normalize_endpoint text);
   rewrites_with_home_models =
     rewriter: mentions_home_models (rewriter.url or "") || mentions_home_models (rewriter.model or "");
   mentions_owner_ssh_keys = mentions (

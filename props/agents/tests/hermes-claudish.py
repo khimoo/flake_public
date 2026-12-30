@@ -1,8 +1,3 @@
-"""Run the bundled claudish plugin in the real plugin system of Hermes, under its real turn watchdog.
-
-HERMES_BUNDLED_PLUGINS names the plugins of the package. The hook is a fake.
-"""
-
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -49,7 +44,6 @@ class Agent(ActivityTrackingMixin):
 
 @contextmanager
 def watched_turn(agent):
-    """The aborts that the watchdog commits during the turn."""
     aborts = []
     ended = threading.Event()
 
@@ -95,6 +89,10 @@ class HermesClaudish(unittest.TestCase):
         plugin = get_plugin_manager()._plugins["claudish"].module
         self.enterContext(mock.patch.object(plugin, "HEARTBEAT_SECONDS", heartbeat))
         self.enterContext(mock.patch.dict(os.environ, {"HOOK_SECONDS": str(hook_seconds)}))
+        self.pids.unlink(missing_ok=True)
+
+    def running_hook_processes(self) -> list[int]:
+        return [pid for pid in map(int, self.pids.read_text().split()) if runs(pid)]
 
     def test_a_turn_that_waits_for_the_rewrite_outlives_the_watchdog(self):
         for load in ("first", "reloaded"):
@@ -123,7 +121,18 @@ class HermesClaudish(unittest.TestCase):
         stop.start()
         self.assertEqual(Agent().finish(), REPLY)
         self.assertLess(time.monotonic() - started, 1.5)
-        self.assertEqual([pid for pid in map(int, self.pids.read_text().split()) if runs(pid)], [])
+        self.assertEqual(self.running_hook_processes(), [])
+
+    def test_a_timed_out_transform_stops_heartbeating_before_the_next_turn(self):
+        self.load(heartbeat=0.03, hook_seconds=5)
+        self.enterContext(mock.patch("hermes_cli.plugins._resolve_hook_callback_timeout", return_value=0.1))
+        agent = Agent()
+        self.assertEqual(agent.finish(), REPLY)
+        time.sleep(0.12)
+        with watched_turn(agent) as aborts:
+            time.sleep(0.55)
+        self.assertEqual(len(aborts), 1)
+        self.assertEqual(self.running_hook_processes(), [])
 
 
 if __name__ == "__main__":

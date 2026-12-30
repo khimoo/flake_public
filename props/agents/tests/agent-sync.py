@@ -1,10 +1,13 @@
 """Run agent-sync against a temporary agent configuration checkout and home."""
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -533,6 +536,39 @@ class AgentSync(unittest.TestCase):
         # Hermes locks beside the linked file too, so that every home that shares the file waits for the others.
         self.assertEqual(sorted(p.name for p in dotfiles.iterdir()), ["hermes.yaml", "hermes.yaml.lock"])
         self.assertEqual([p.name for p in config.parent.iterdir()], ["config.yaml"])
+
+    def wait_until_contended(self, lock):
+        inode = os.fstat(lock.fileno()).st_ino
+        deadline = time.monotonic() + 10
+        while not re.search(rf"-> FLOCK .*:{inode} ", Path("/proc/locks").read_text()):
+            self.assertLess(time.monotonic(), deadline, f"nothing waits for {lock.name}")
+            time.sleep(0.01)
+
+    def test_repointing_a_linked_hermes_config_while_waiting_for_its_lock_switches_locks(self):
+        old, new = self.home / "old.yaml", self.home / "new.yaml"
+        old.write_text("model: old\n")
+        new.write_text("model: new\n")
+        config = self.home / ".hermes/config.yaml"
+        config.parent.mkdir()
+        config.symlink_to(old)
+        repointed = self.home / "repointed"
+        repointed.symlink_to(new)
+        with (ThreadPoolExecutor(1) as pool, open(f"{old}.lock", "w") as old_lock,
+              open(f"{new}.lock", "w") as new_lock):
+            fcntl.flock(old_lock, fcntl.LOCK_EX)
+            fcntl.flock(new_lock, fcntl.LOCK_EX)
+            sync = pool.submit(self.run_sync)
+            self.wait_until_contended(old_lock)
+            repointed.replace(config)
+            fcntl.flock(old_lock, fcntl.LOCK_UN)
+            self.wait_until_contended(new_lock)
+            self.assertEqual(new.read_text(), "model: new\n")
+            fcntl.flock(new_lock, fcntl.LOCK_UN)
+            result = sync.result()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(yaml.safe_load(new.read_text()),
+                         {"model": "new", "skills": {"external_dirs": [f"{self.root}/hermes-skills"]}})
+        self.assertEqual(old.read_text(), "model: old\n")
 
     def test_a_linked_hermes_directory_is_refused(self):
         for hermes_enabled in (True, False):

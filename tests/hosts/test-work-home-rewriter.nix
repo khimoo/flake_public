@@ -4,7 +4,7 @@
     isNormalUser = true;
   };
   home-manager.users.nixos.local.llm.rewriter = {
-    url = "http://llm.home.arpa/v1";
+    url = "http://LLM.HOME.ARPA/v1";
     model = "test-model";
   };
 }

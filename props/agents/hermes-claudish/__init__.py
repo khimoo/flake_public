@@ -1,6 +1,7 @@
 """Hermes plugin: hand the replies of Qwen to the hook that rewrites those of Claude Code."""
 
 from contextvars import ContextVar
+from dataclasses import dataclass
 import functools
 import json
 import os
@@ -17,6 +18,12 @@ HOOK = "claudish-hook"
 HEARTBEAT_SECONDS = 5.0
 STOP_SECONDS = 5.0
 questions: dict[str, str] = {}
+
+
+@dataclass
+class ActiveTransform:
+    agent: object | None
+    active: bool = True
 
 
 def remember(session_id: str, user_message, **_) -> None:
@@ -42,20 +49,25 @@ def rewrite(response_text: str, session_id: str, model: str, platform: str = "",
     return json.loads(output)["hookSpecificOutput"]["displayContent"] if output else None
 
 
+def interactive_session_env() -> dict[str, str]:
+    return os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
+
+
 def run_hook(payload: str) -> str | None:
-    """The output of the hook. None when the turn is interrupted first."""
-    # The hook looks here whether a person reads the session.
-    env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
-    with subprocess.Popen([HOOK], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as hook:
+    with subprocess.Popen([HOOK], env=interactive_session_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True) as hook:
         try:
             while True:
                 try:
                     return hook.communicate(payload, timeout=HEARTBEAT_SECONDS)[0]
                 except subprocess.TimeoutExpired:
                     payload = None
-                if is_interrupted():
+                transform = current_transform()
+                if is_interrupted() or (transform is not None and not transform.active):
                     return None
-                touch_turn_activity()
+                touch = getattr(transform and transform.agent, "_touch_activity", None)
+                if callable(touch):
+                    touch("rewriting reply")
         finally:
             if hook.poll() is None:
                 stop(hook)
@@ -68,14 +80,14 @@ def stop(hook: subprocess.Popen) -> None:
         hook.wait(timeout=STOP_SECONDS)
     except subprocess.TimeoutExpired:
         hook.kill()
+        hook.wait()
 
 
-def touch_turn_activity() -> None:
+def current_transform() -> ActiveTransform | None:
     from agent import turn_finalizer
 
-    touch = getattr(turn_finalizer._claudish_agent.get(), "_touch_activity", None)
-    if callable(touch):
-        touch("rewriting reply")
+    transforming = getattr(turn_finalizer, "_claudish_transform", None)
+    return None if transforming is None else transforming.get()
 
 
 def expose_agent_to_transforms() -> None:
@@ -83,17 +95,20 @@ def expose_agent_to_transforms() -> None:
     from agent import turn_finalizer
 
     # Every profile of a Gateway loads its own copy of this module, so the variable lives in the one they share.
-    transforming = ContextVar("claudish_agent", default=None)
-    if vars(turn_finalizer).setdefault("_claudish_agent", transforming) is not transforming:
+    transforming = ContextVar("claudish_transform", default=None)
+    if vars(turn_finalizer).setdefault("_claudish_transform", transforming) is not transforming:
         return
     apply = turn_finalizer.apply_llm_output_transform
 
     @functools.wraps(apply)
     def apply_with_agent(agent, *args, **kwargs):
-        token = transforming.set(agent)
+        transform = ActiveTransform(agent)
+        token = transforming.set(transform)
         try:
             return apply(agent, *args, **kwargs)
         finally:
+            transform.active = False
+            transform.agent = None
             transforming.reset(token)
 
     turn_finalizer.apply_llm_output_transform = apply_with_agent

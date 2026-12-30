@@ -4,6 +4,7 @@ Hermes 1.0.6 は、この値を利用者の config.yaml からだけ読む（age
 /etc/hermes/config.yaml に置いても読まれず、`hermes config set skills.external_dirs` まで拒まれるようになる。
 """
 import argparse
+from contextlib import contextmanager
 import fcntl
 import os
 from pathlib import Path
@@ -56,29 +57,47 @@ def open_lock(path):
         return open(path, encoding='utf-8')
 
 
-def replace(path, config):
-    real_path = linked_file(path)
-    real_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    mode = stat.S_IMODE(real_path.stat().st_mode) if real_path.exists() else 0o600
-    fd, temporary = tempfile.mkstemp(dir=real_path.parent, prefix=f'{real_path.name}.')
+def names_open_file(path, handle):
+    try:
+        return os.path.samestat(path.stat(), os.fstat(handle.fileno()))
+    except FileNotFoundError:
+        return False
+
+
+@contextmanager
+def locked_target(path):
+    for _ in range(3):
+        target, chosen_lock = linked_file(path), lock_path(path)
+        with open_lock(chosen_lock) as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if (linked_file(path), lock_path(path)) == (target, chosen_lock) and names_open_file(chosen_lock, lock):
+                yield target
+                return
+    raise OSError(f'lock path kept changing: {path}')
+
+
+def replace(target, config):
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o600
+    fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=f'{target.name}.')
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             os.chmod(fd, mode)
             yaml.safe_dump(config, handle, allow_unicode=True, sort_keys=False)
-        os.replace(temporary, real_path)
+        os.replace(temporary, target)
     except BaseException:
         os.unlink(temporary)
         raise
 
 
-def update(path, entry, dry_run):
-    current = yaml.safe_load(path.read_text(encoding='utf-8-sig')) if path.exists() else None
+def update(display_path, target, entry, dry_run):
+    current = yaml.safe_load(target.read_text(encoding='utf-8-sig')) if target.exists() else None
     config, added = with_entry(current, entry)
     if not added:
         return
-    print(f'{path} の skills.external_dirs に {entry} を足す')
+    print(f'{display_path} の skills.external_dirs に {entry} を足す')
     if not dry_run:
-        replace(path, config)
+        replace(target, config)
 
 
 def main():
@@ -89,11 +108,10 @@ def main():
     args = parser.parse_args()
     try:
         if args.dry_run:
-            update(args.config, args.entry, dry_run=True)
+            update(args.config, linked_file(args.config), args.entry, dry_run=True)
             return 0
-        with open_lock(lock_path(args.config)) as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            update(args.config, args.entry, dry_run=False)
+        with locked_target(args.config) as target:
+            update(args.config, target, args.entry, dry_run=False)
     except (OSError, ValueError, yaml.YAMLError) as e:
         print(f'{args.config} を変えない: {e}', file=sys.stderr)
         return 1
