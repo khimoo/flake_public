@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -25,7 +26,12 @@ let
   );
 in
 {
-  home.file = builtins.mapAttrs (_: source: {
-    source = config.lib.file.mkOutOfStoreSymlink "${agent_links.root}/${source}";
-  }) links;
+  home.file =
+    builtins.mapAttrs (_: source: {
+      source = config.lib.file.mkOutOfStoreSymlink "${agent_links.root}/${source}";
+    }) links
+    // {
+      # 設定 repo の external がここを指す。
+      ".local/share/agent-upstreams".source = pkgs.agent-upstreams;
+    };
 }

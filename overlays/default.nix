@@ -10,6 +10,7 @@ import ./temporary-patches.nix
   (import ./llm-agents.nix inputs)
   (import ./claude-history.nix inputs)
   (import ./pstack-t3.nix inputs)
+  (import ./agent-upstreams.nix inputs)
   (import ./claude-code-node.nix)
   (
     _final: prev: {
