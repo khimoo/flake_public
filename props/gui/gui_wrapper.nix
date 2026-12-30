@@ -1,5 +1,3 @@
-# app（local.gui_apps の項目）のパッケージを、どこから起動しても app.gpu の GPU で描くように包む。
-# guiGpu は local.gui_gpu の値。null なら GPU を選ばず、Wayland の引数だけを足す。
 { lib, pkgs }:
 { app, guiGpu }:
 let
@@ -58,7 +56,6 @@ pkgs.symlinkJoin {
             target=$(readlink "$program")
             [[ $target == /* ]] || target=$path/bin/$target
             target=$(realpath -ms "$target")
-            # 同じ bin の別名は、包んだほうを指すように張り直す。
             if [[ ''${target%/*} == "$path/bin" && ''${target##*/} != .* ]]; then
               ln -sfn "''${target##*/}" "$out/bin/$name"
               continue
@@ -72,7 +69,6 @@ pkgs.symlinkJoin {
           rm "$out/bin/$name"
           makeWrapper "$program" "$out/bin/$name" --inherit-argv0 "''${args[@]}"
         done
-        # 絶対パスで起動する .desktop と D-Bus のサービスも、包んだほうを指す。
         for file in "$out"/share/applications/*.desktop "$out"/share/dbus-1/services/*.service; do
           if [ -e "$file" ] && grep -qF "$path/" "$file"; then
             sed -i "s|$path/|$out/|g" "$file"

@@ -39,7 +39,6 @@
   ];
 
   # ゲーム実行中に GameMode が適用するこのマシン固有の GPU / CPU 最適化値（props/media/gamemode.nixos.nix）。
-  # 対象の GPU は hosts/facts.dsl の gpu_device。
   # 全 32 GiB の物理メモリは NUMA Node 0（CPU 0-7, 16-23）側にあるため、Node 0 に固定してダイ跨ぎを防ぐ。
   local.gamemode = {
     amd_performance_level = "high";

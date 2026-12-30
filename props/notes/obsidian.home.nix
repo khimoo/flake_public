@@ -13,7 +13,6 @@
   };
   local.gui_apps.obsidian = [
     {
-      # memex-nix の Home Manager モジュールが入れるものと同じ、git を含むラッパー。
       pkg = import "${inputs.memex-nix}/nix/obsidian.nix" {
         inherit pkgs;
         syncEnabled = config.services.memex.sync.enable;

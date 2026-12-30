@@ -1,5 +1,3 @@
-# packages のうち、.desktop を持つのに approved に無いものがあれば、ビルドを止める。
-# 端末で動くアプリ（Terminal=true）は GPU で描かないので数えない。
 { lib, pkgs }:
 { packages, approved }:
 pkgs.runCommand "gui-gpu-profile-check"

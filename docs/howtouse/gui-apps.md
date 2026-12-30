@@ -43,7 +43,7 @@ Firefox と Zen の拡張機能、pref、同期の分担は [ブラウザ](./bro
 
 Chromium 系のアプリ（Electron と CEF を含む）は、`DRI_PRIME` を見ずに Niri と同じ GPU を選びます。`bin` に実行ファイルの名前を書き、`wayland = true` か `chromium = true` のどちらかを付けると、起動の引数でも GPU を指定します。nixpkgs のラッパーが `NIXOS_OZONE_WL` を読むアプリには `chromium = true` を使います。付け忘れると、パッケージのビルドが `contains a Chromium/Electron launcher` で止まります。
 
-GPU が 2 枚のホストでは、`gui_apps_use_gpu(<ホスト>, <ユーザー>)` を選びます。使う GPU は [hosts/facts.dsl](../../hosts/facts.dsl) の `gpu_device`、`main_gpu_id`、`compositor_gpu_device` に書きます。Niri が描く GPU も、同じ事実から決まります。
+GPU が 2 枚のホストでは、`gui_apps_use_gpu(<ホスト>, <ユーザー>)` を選びます。使う GPU は [hosts/facts.dsl](../../hosts/facts.dsl) の `gpu_device`、`gpu_id`、`compositor_gpu_device` に書きます。Niri が描く GPU も、同じ事実から決まります。
 
 `local.gui_apps` を通さずに `.desktop` を持つパッケージをホームに入れると、`installs <名前>.desktop without local.gui_apps registration` でビルドが止まります。エントリを `local.gui_apps` に移してください。端末で動くアプリ（`Terminal=true`）、Anki、`xdg.desktopEntries` は対象外です。
 

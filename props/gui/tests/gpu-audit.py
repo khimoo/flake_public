@@ -1,5 +1,3 @@
-"""Run the GPU audit against a fake /proc and a fake notify-send."""
-
 import json
 import os
 import subprocess
@@ -52,15 +50,12 @@ class GpuAudit(unittest.TestCase):
             (root / "fd" / str(number)).symlink_to(self.nodes[gpu])
 
     def electron(self, pid, *args, parent=10):
-        """The main process holds the main GPU, and its GPU process renders on the compositor GPU.
-
-        Chromium rewrites its arguments into one string joined by spaces."""
+        """Chromium rewrites its arguments into one string joined by spaces."""
         self.process(pid, parent, ELECTRON, " ".join(args), gpus=["main"])
         self.process(pid + 1, pid, ELECTRON, "--type=zygote")
         self.process(pid + 2, pid + 1, ELECTRON, "--type=gpu-process", gpus=["compositor"])
 
     def audit(self):
-        """The apps that one run notifies about."""
         subprocess.run(
             [
                 sys.executable,

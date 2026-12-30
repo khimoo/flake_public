@@ -14,10 +14,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-# アプリを起動する側のプログラム。アプリの名前は、これより子の側から取る。
 LAUNCHERS = {"systemd", "niri", "kitty"}
-# 名前を見ても何のアプリか分からないプログラム。
-WRAPPERS = {"electron", "bwrap", "bash", "sh"}
+GENERIC_BINARIES = {"electron", "bwrap", "bash", "sh"}
 
 
 @dataclass(frozen=True)
@@ -46,7 +44,6 @@ def package_of(path):
 
 
 def read_process(proc, pid):
-    """読めないプロセス（終了した、ほかのユーザーのもの）は None。"""
     root = proc / str(pid)
     try:
         stat = (root / "stat").read_text()
@@ -75,7 +72,6 @@ def open_files(proc, pid):
 
 
 def ancestry(proc, process):
-    """process から親へ順にたどった並び。"""
     chain = []
     while process:
         chain.append(process)
@@ -83,10 +79,12 @@ def ancestry(proc, process):
     return chain
 
 
-def allowed(chain, config):
+def is_allowed_leaf_program(process, config):
     # アプリはどれも niri の子なので、プログラムの名前は親に遡って調べない。
-    if chain[0].program in config["allowed_programs"]:
-        return True
+    return process.program in config["allowed_programs"]
+
+
+def is_allowed_app_ancestry(chain, config):
     # t3code-desktop のように、別の名前のパッケージを起動するアプリは、包んだときの引数で見分ける。
     override = f"--render-node-override={config['compositor_render']}"
     return any(
@@ -96,8 +94,11 @@ def allowed(chain, config):
     )
 
 
+def allowed(chain, config):
+    return is_allowed_leaf_program(chain[0], config) or is_allowed_app_ancestry(chain, config)
+
+
 def app_of(chain):
-    """chain のアプリの、いちばん親のプロセスと名前。"""
     app = chain[:1]
     for process in chain[1:]:
         if process.program in LAUNCHERS:
@@ -105,7 +106,7 @@ def app_of(chain):
         app.append(process)
     root = app[-1]
     for process in reversed(app):
-        if process.program not in WRAPPERS:
+        if process.program not in GENERIC_BINARIES:
             return root, process.program
     # nixpkgs の Electron アプリは、共通の electron にアプリの store のパスを渡す。
     packages = [package_of(path) for path in root.args if package_of(path) not in (None, package_of(root.exe))]
@@ -143,15 +144,16 @@ def is_running(proc, key):
 
 
 def audit(proc, config, state, notify):
-    """state（アプリ → 通知したか）を読み、次の実行に渡す state を返す。"""
-    following = {key: True for key, notified in state.items() if notified and is_running(proc, key)}
+    following = {key: "notified" for key, phase in state.items() if phase == "notified" and is_running(proc, key)}
     for key, (pid, name) in find_leaks(proc, config).items():
-        if following.get(key):
+        if following.get(key) == "notified":
             continue
         # アプリは起動中に GPU を調べるためだけにノードを開くので、続けて2回見つけたら通知する。
-        following[key] = key in state
-        if following[key]:
+        if key in state:
+            following[key] = "notified"
             notify(pid, name)
+        else:
+            following[key] = "seen"
     return following
 
 

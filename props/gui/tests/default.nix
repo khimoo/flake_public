@@ -1,4 +1,3 @@
-# The GPU that GUI apps render on: the package wrapper, and the packages that would bypass it.
 {
   lib,
   pkgs,
@@ -12,12 +11,11 @@ let
   profileCheck = import ../gui_profile_check.nix { inherit lib pkgs; };
   fails = pkgs.testers.testBuildFailure;
 
-  # Prints the DRI_PRIME and the arguments it gets. The alias and the Exec= use absolute paths, as nixpkgs does.
   fakeApp = pkgs.runCommand "fake-app" { } ''
     mkdir -p "$out/bin" "$out/share/applications"
     cat > "$out/bin/app" <<'EOF'
     #!${pkgs.runtimeShell}
-    # The launcher of an Electron app names its engine: /electron
+    engine=/nix/store/fake/bin/electron
     echo "''${DRI_PRIME-unset} $*"
     EOF
     chmod +x "$out/bin/app"
@@ -42,7 +40,6 @@ let
     };
 in
 {
-  # A GUI package installed outside local.gui_apps renders on a GPU that nobody chose.
   gui-gpu-profile = all "gui-gpu-profile" (
     map (user: user.local.gui_gpu_profile_check) (
       builtins.filter (user: (user.local.gui_gpu or null) != null) homes
@@ -61,7 +58,6 @@ in
         touch "$out"
       '';
 
-  # The command, an alias of it and the desktop entry all start the app on the chosen GPU.
   gui-gpu-wrapper =
     pkgs.runCommand "gui-gpu-wrapper"
       {

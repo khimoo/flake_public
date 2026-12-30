@@ -1,6 +1,4 @@
 # 手段: ゲームや Blender の実行中のプロセス優先度、GPU 電力プロファイル、CPU コア固定と計測ツールを用意する。
-# gamemode グループに入れるのは、GameMode の polkit ルールがパスワードなしで優先度を変え、
-# GameMode のスクリプトが GPU の性能レベルを書けるようにするため。
 {
   config,
   lib,
