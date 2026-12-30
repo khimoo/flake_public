@@ -323,11 +323,11 @@
         "quaderno-sync": "quaderno-sync"
       },
       "locked": {
-        "lastModified": 1798619366,
-        "narHash": "sha256-aDvle+i5LAxMcF1Z0CwZUVz/ZcGdiesjzYvN9fd75+k=",
+        "lastModified": 1798622810,
+        "narHash": "sha256-442pO0vT7PIBgikAp7iIbuYO1JXo6Kf+GdiBECKBX0E=",
         "owner": "khimoo",
         "repo": "memex-nix",
-        "rev": "215fb52ae7ba3025ca671614f44092366d0ff852",
+        "rev": "6edbb514992b2444a2c87b75c808c6657b75ec6e",
         "type": "github"
       },
       "original": {
