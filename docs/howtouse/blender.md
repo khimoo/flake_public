@@ -29,6 +29,7 @@ GUI（ランチャーやファイルのダブルクリック）でも、端末�
 
 GameMode が要求中に変えるのは、[hosts/nixos-desktop/default.nix](../../hosts/nixos-desktop/default.nix) の `gamemode` の GPU の性能レベル（`high`）と CPU の governor（`performance`）。
 音楽制作の `musnix` が governor を常に `performance` にしているので、nixos-desktop で GameMode が実際に変えるのは GPU だけになる。
+要求中は、LLM など、ほかの GPU の処理を待たせる（[GPU の共用](local-llm.md#ゲームの間は-gpu-を空ける)）。
 
 ## 連続レンダーでデータを再利用する
 

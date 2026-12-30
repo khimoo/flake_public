@@ -131,7 +131,25 @@ GPU を使う処理は、[GPU Queue](../../projects/gpu-queue/README.md) の列�
 
 列に並んだ処理を止めるには、`gpu-queue status` で番号を調べ、`gpu-queue cancel <番号>` を実行します。`polystrata` が応答しない間は、どの処理も始まりません。`status` の待っている理由が `the VRAM probe` で始まり、消えないときは、`sudo systemctl restart polystrata` で起動し直します。
 
-ゲームは列に並びません。ゲームが VRAM を使っている間、列の処理は空きが足りなければ待ちます。ゲームの前に GPU を空けるには、[xsaved の計算を止め](xsaved.md#gpu-を空ける)、次のコマンドでモデルを降ろします。次の要求で読み込み直します。
+### ゲームの間は GPU を空ける
+
+[GameMode](../../props/media/gamemode.home.nix) が有効になると、`gamemode` というタスクが列に並びます。順番が来ると `polystrata` のモデルを降ろし、GameMode が終わるまで列を押さえます。その間、ほかの GPU の処理は待ちます。Claude の返信の翻訳も待つので、すぐに読むときは `claude-translator plamo` に切り替えます。
+
+GameMode を有効にする方法は、起動するものごとに違います。
+
+| 起動するもの | 方法 |
+|---|---|
+| Steam のゲーム | ゲームごとに、起動オプションに `gamemoderun %command%` を書く。書かないゲームは、列を押さえない |
+| Minecraft | Prism Launcher の設定で、Feral GameMode を有効にする。全インスタンスに効く |
+| Blender | 設定は要らない。起動している間、ずっと有効になる |
+
+ゲームは順番を待たずに始まります。先に並んでいた処理は、ゲームと同時に最後まで動きます。
+
+ゲーム中に列を空けるには、`gpu-queue status` で `gamemode` の番号を調べ、`gpu-queue cancel <番号>` を実行します。次に GameMode が有効になるまで、列を押さえません。
+
+### モデルを手で降ろす
+
+次のコマンドでモデルを降ろします。次の要求で読み込み直します。
 
 ```sh
 curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8080/unload

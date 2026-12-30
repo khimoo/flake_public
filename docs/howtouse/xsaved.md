@@ -184,7 +184,7 @@ GPU の計算は、[ほかの GPU の処理と順番に](local-llm.md#gpu-の共
 
 ### GPU を空ける
 
-ゲームや Blender を起動しても、計算は自動では止まりません。GPU を空けるときは、タイマーと計算を止めます。`xsaved-process` は毎時起動するので、サービスだけを止めても計算が再開します。
+[GameMode が有効な間](local-llm.md#ゲームの間は-gpu-を空ける)、次の区切りの計算は自動で待ちます。`--limit` か `--chunk` を付けて始めた計算は、終わるまで動き続けます。すぐに GPU を空けるときは、タイマーと計算を止めます。`xsaved-process` は毎時起動するので、サービスだけを止めても計算が再開します。
 
 ```bash
 systemctl --user stop xsaved-process.timer xsaved-frames.timer xsaved-process xsaved-frames
