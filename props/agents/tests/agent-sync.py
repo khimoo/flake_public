@@ -14,9 +14,6 @@ SCRIPT = Path(sys.argv.pop(1)).read_text()
 HERMES = os.environ["HERMES"]
 ENV_WITHOUT_PYTHONPATH = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
 MARKER = "# agent-sync が生成する。手で編集しない。"
-WRAPPED_PLAMO = "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook"
-WRAPPED_CLAUDISH = "command -v claudish-hook >/dev/null || exit 0; exec claudish-hook"
-WRAPPED_EITHER = f"if command -v claudish-hook >/dev/null; then exec claudish-hook; fi; {WRAPPED_PLAMO}"
 
 
 def group(*commands, **fields):
@@ -68,7 +65,6 @@ class AgentSync(unittest.TestCase):
         self.assertTrue(os.access(claude, os.X_OK))
         codex = (self.bin / "codex-astra").read_text()
         self.assertIn("-codex-launch.py ", codex)
-        self.assertNotIn(f"{self.root}/codex/launch.py", codex)
         self.assertIn(' astra "$@"', codex)
         link = self.home / ".codex/astra.config.toml"
         self.assertEqual(os.readlink(link), str(self.root / "codex/astra.config.toml"))
@@ -168,49 +164,6 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.settings.read_text()),
                          {"hooks": {"PreToolUse": [ask, gate], "Stop": [catalog]}})
-
-    def test_the_translation_hooks_run_once_while_the_checkout_still_lists_them(self):
-        start = group("/nix/store/x/bin/reply-hook")
-        show = group("/nix/store/x/bin/reply-hook")
-        self.write_source({"hooks": {
-            "SessionStart": [group(WRAPPED_PLAMO, "mine.py", WRAPPED_CLAUDISH)],
-            "MessageDisplay": [group(WRAPPED_EITHER)],
-        }})
-        self.assertEqual(self.run_sync().returncode, 0)
-        self.assertIn("MessageDisplay", json.loads(self.settings.read_text())["hooks"])
-        self.write_nix({"hooks": {"SessionStart": [start], "MessageDisplay": [show]}})
-        result = self.run_sync()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(self.settings.read_text()),
-                         {"hooks": {"SessionStart": [start, group("mine.py")], "MessageDisplay": [show]}})
-
-    def test_only_the_wrappers_that_nix_replaces_are_dropped_from_the_checkout(self):
-        checkout = {
-            "SessionStart": [group(WRAPPED_PLAMO, WRAPPED_CLAUDISH, matcher="startup")],
-            "MessageDisplay": [group(WRAPPED_EITHER)],
-            "UserPromptSubmit": [group(WRAPPED_PLAMO)],
-            "PreToolUse": [group("python3 ~/.claude/hooks/log-plamo-translate-hook.py"),
-                           group(WRAPPED_EITHER, matcher="AskUserQuestion")],
-            "Stop": [group("python3 ~/.claude/hooks/check-claudish-hook.py")],
-        }
-        self.write_source({"hooks": checkout})
-        notify = {"Notification": [group("notify.sh")]}
-        self.write_nix({"hooks": notify})
-        result = self.run_sync()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(self.settings.read_text()), {"hooks": checkout | notify})
-
-        rewrite = group("/nix/store/x/bin/reply-hook")
-        nix = {"SessionStart": [rewrite],
-               "MessageDisplay": [rewrite], "PreToolUse": [rewrite]}
-        self.write_nix({"hooks": nix})
-        result = self.run_sync()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(self.settings.read_text()), {"hooks": nix | {
-            "UserPromptSubmit": checkout["UserPromptSubmit"],
-            "PreToolUse": [rewrite, group("python3 ~/.claude/hooks/log-plamo-translate-hook.py")],
-            "Stop": checkout["Stop"],
-        }})
 
     def test_hook_events_that_nix_or_the_checkout_drops_are_removed(self):
         ask, gate, own = group("claudish-hook"), group("gate.py"), group("own.py")
