@@ -15,7 +15,10 @@ let
   ];
   # 問題が出た外部サイト（クラウド IP で弾かれる銀行・動画・API 等）をここへ足すと、
   # ブラウザ（PAC）・端末・nix-daemon のすべてから直結へ除外される。
-  blacklistDomains = [ ];
+  blacklistDomains = [
+    "nicovideo.jp"
+    "nimg.jp" # ニコニコ動画の画像とスクリプト
+  ];
   domains = localDomains ++ blacklistDomains;
   networks = [
     {
