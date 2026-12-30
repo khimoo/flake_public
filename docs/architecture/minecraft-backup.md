@@ -89,10 +89,11 @@ tmpfiles は `local-fs.target` の後に実行されるので、マウント前�
 
 [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で利用目的 `game(<ホスト>, <ユーザー>)` を選ぶと、右辺の `minecraft` から `minecraft_backup` が入る。保存先は [hosts/facts.dsl](../../hosts/facts.dsl) の `backup_dir`、`minecraft_repo`（`backup_dir` からの相対パス）、`minecraft_remote` を規則が `unsafe` の引数で渡して決め、コンポーネントがコマンドと timer を生成する。
 
-## `prismlauncher.cfg` は Nix で管理しない
+## `prismlauncher.cfg` は、決めたキーだけを Nix から書く
 
-PrismLauncher はウィンドウの位置や最後に使ったインスタンスをこのファイルに書き戻す。`home.file` で置くと読み取り専用の symlink になり、書き込みが壊れる。
-`mc-setup-hooks` が `[General]` のフックの 2 行だけを書き換える。
+Prism Launcher はウィンドウの位置や最後に使ったインスタンスをこのファイルに書き戻す。`home.file` で置くと読み取り専用の symlink になり、書き込みが壊れる。
+そこで Home Manager の `programs.prismlauncher.settings` を使う。activation が、書いたキーだけを `[General]` に上書きし、ほかの行を残す。
+ランチャー自身が書き直すキー（ウィンドウの位置、Java の検査結果など）と、認証情報は書かない。Nix ストアは誰でも読める。
 
 ## 共通部分はビルド時に連結する
 

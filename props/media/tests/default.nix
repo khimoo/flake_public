@@ -1,4 +1,4 @@
-# The Blender launcher and startup script, and the Minecraft hooks.
+# The Blender launcher and startup script.
 {
   lib,
   pkgs,
@@ -101,9 +101,4 @@ in
 
   # The launcher's Vulkan default, the OpenGL choice, and the GameMode request and release, with a fake blender and gamemoded.
   blender-launcher = python "blender-launcher" ./blender-launcher.py { args = [ launcherWithFakes ]; };
-
-  minecraft-setup-hooks = python "minecraft-setup-hooks" ./minecraft-setup-hooks.py {
-    tools = [ pkgs.gawk ];
-    args = [ ../minecraft-setup-hooks.sh ];
-  };
 }

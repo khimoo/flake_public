@@ -140,7 +140,7 @@ GameMode を有効にする方法は、起動するものごとに違います�
 | 起動するもの | 方法 |
 |---|---|
 | Steam のゲーム | ゲームごとに、起動オプションに `gamemoderun %command%` を書く。書かないゲームは、列を押さえない |
-| Minecraft | Prism Launcher の設定で、Feral GameMode を有効にする。全インスタンスに効く |
+| Minecraft | 設定は要らない。[minecraft.home.nix](../../props/media/minecraft.home.nix) が Prism Launcher の Feral GameMode を有効にする |
 | Blender | 設定は要らない。起動している間、ずっと有効になる |
 
 ゲームは順番を待たずに始まります。先に並んでいた処理は、ゲームと同時に最後まで動きます。
