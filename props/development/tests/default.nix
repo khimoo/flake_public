@@ -208,8 +208,7 @@ let
         wait "$server_pid"
         trap - EXIT
         # The sandbox has no systemd manager to remove RuntimeDirectory.
-        rm -f -- "$socket"
-        rmdir "$XDG_RUNTIME_DIR/sccache"
+        rm -r -- "$XDG_RUNTIME_DIR/sccache"
         build_workspace offline
         test ! -S "$socket"
         touch "$out"
