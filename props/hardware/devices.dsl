@@ -33,4 +33,7 @@ printing(m) <= {
   nixos.services.avahi.nssmdns4(m) = true,
   nixos.services.avahi.openFirewall(m) = true
 }
-removable_media(m) <= { nixos.services.udisks2.enable(m) = true }
+removable_media(m) <= {
+  nixos.services.udisks2.enable(m) = true,
+  nixos.services.gvfs.enable(m) = true
+}
