@@ -19,6 +19,7 @@ in
   systemd.user.services."notify-failure@" = {
     Unit = {
       Description = "%i の失敗をデスクトップに通知する";
+      ConditionEnvironment = "WAYLAND_DISPLAY";
     };
     Service = {
       Type = "oneshot";

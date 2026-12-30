@@ -55,7 +55,7 @@ systemd だけで完結し、各ユニットに足すのは `OnFailure` の 1 �
 同じユニットの通知を置き換えるため、`notify-send --print-id` が返す通知の ID を `$XDG_RUNTIME_DIR/notify-failure/<ユニット名>` に保存し、次の通知で `--replace-id` に渡す。
 置き換えないと、memex の同期のように 15 分ごとに動くユニットは、原因が残っている間、15 分ごとに critical の通知を積み重ねる。
 
-代償として、GUI セッションがない間（linger のみで動いている間）の失敗は、通知を受け取る Quickshell ハブがいないため画面に表示されない。このときはログで確認する。
+代償として、GUI セッションがない間（linger のみで動いている間）の失敗は、通知を受け取る Quickshell ハブがいないため画面に表示されない。このとき通知用のユニットは `ConditionEnvironment=WAYLAND_DISPLAY` で起動を飛ばし、自分は失敗にならない。原因はログで確認する。
 失敗したユニットは次に成功するまで `systemctl --user --failed` に残るので、ログイン後にそこで確かめられる。
 
 退けた案:
