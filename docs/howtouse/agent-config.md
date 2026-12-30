@@ -25,6 +25,7 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
     └── rules/base.rules      # ~/.codex/rules/base.rules。手動で記述する実行ポリシー
 ├── hermes-skills/            # Hermes だけが読むスキル（~/.hermes/config.yaml の skills.external_dirs）
 ├── gemini/GEMINI.md          # ~/.gemini/GEMINI.md。Antigravity CLI（agy）が全プロジェクトで読む指示
+├── external                  # ~/.local/share/agent-upstreams へのリンク。他人が書いた上流のスキルと output style
 └── pstack-t3/                # ~/.config/pstack-t3 に反映。pstack-t3 の役割ごとのモデルの表（t3code.md）
 ```
 
@@ -42,6 +43,13 @@ Claude Code と Codex のユーザー設定（共通の指示、スキル、Clau
 
 Claude Code や Codex が新しい種別の設定ディレクトリを読み込むようになった場合は、[agent_links.nix](../../props/agents/agent_links.nix) のリンク一覧に対象を追加して switch を実行してください。
 なお、これらの設定は Nix の世代をロールバックしても以前の状態には戻らないため、設定リポジトリの Git 履歴を用いて復元します。
+
+## 他人が書いた上流を足す・更新する
+
+設定リポジトリの `external/<名前>` は、このリポジトリの flake input です。設定リポジトリは、ホームから2階層下（`~/sagyo/agents-private` など）に置いてください。`external` のリンクが相対パスのためです。
+
+- **足す**: [flake.nix](../../flake.nix) に `flake = false` の input を足し、[agent-upstreams.nix](../../overlays/agent-upstreams.nix) の一覧に同じ名前を書いて switch します。その後、設定リポジトリから `external/<名前>/…` へリンクします。
+- **更新する**: `nix flake update <名前>` を実行して switch します。[週に一度の更新 PR](./validation.md#github-actions-で依存を更新する) にも含まれます。上流の文章はエージェントへの指示になるので、マージする前に上流の差分を読んでください。
 
 ## スキルの置き場
 

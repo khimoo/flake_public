@@ -51,6 +51,27 @@
       url = "github:creedants/pstack-t3";
       flake = false;
     };
+    # 設定 repo のスキルと output style が使う上流（overlays/agent-upstreams.nix）。
+    awesome-claude-output-styles = {
+      url = "github:smixs/awesome-claude-output-styles";
+      flake = false;
+    };
+    fxtwitter-skill = {
+      url = "github:mokouliszt/fxtwitter-skill";
+      flake = false;
+    };
+    meta-harness = {
+      url = "github:SaehwanPark/meta-harness";
+      flake = false;
+    };
+    tsuzuri = {
+      url = "github:MaryCache/tsuzuri";
+      flake = false;
+    };
+    yomiyasu = {
+      url = "github:nanaism/yomiyasu";
+      flake = false;
+    };
     # Vault の本文は別の非公開リポジトリに置き、評価時には取得しない。
     memex-nix = {
       url = "github:khimoo/memex-nix";

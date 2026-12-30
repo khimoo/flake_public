@@ -22,6 +22,17 @@ flake_public が設定 repo について知るのは、`shared/`、`claude/`、`
 
 代償として、設定 repo の内容はそのホストから読める。そのホストで Hermes が書いたスキルは `~/.hermes/skills` に残り、共有するには PC に写してコミットする。
 
+## 他人が書いた上流は flake input で固定する
+
+設定 repo のスキルと output style の一部は、改変しない公開の上流を使う。上流は flake input で固定し、[agent-upstreams.nix](../../overlays/agent-upstreams.nix) が `~/.local/share/agent-upstreams/<名前>` にまとめる。設定 repo の `external` はそこへの相対リンクで、設定 repo の中に store パスは入らない。
+
+自分で書くスキルは頻繁に編集するので、switch なしで反映する。上流は編集せず、版もほとんど変えないので、switch を待っても困らない。
+
+退けた案と理由:
+
+- 設定 repo の Git submodule にする: `git clone` も `git pull` も中身を取得しない。2026-12-30 に、`nixos-oci` と `nixos-spin713` でリンク切れのまま気づかれずに残っているのを見つけた。Claude Code は、読めない output style をエラーにしない
+- clone と pull に submodule の取得を足す: 手での clone、`follow-agent-config`、`clone-repos`、`pull-repos` の 4 か所で揃え続けることになる
+
 ## 設定 repo を `shared/`、`claude/`、`codex/` に分ける
 
 どちらのエージェントが読むかで置き場所を決める。
