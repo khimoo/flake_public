@@ -775,11 +775,11 @@
         "nixpkgs": "nixpkgs_7"
       },
       "locked": {
-        "lastModified": 1798518400,
-        "narHash": "sha256-BL0IjT7w//h6bR5GQ52luwf++FUsGLe8xvAObp6v5vQ=",
+        "lastModified": 1798614185,
+        "narHash": "sha256-zO+Qi/R3irsP25jQ2AlhH4a7NyieclhAWab4LsiPXic=",
         "owner": "khimoo",
         "repo": "quaderno-sync",
-        "rev": "b5b7a76496aeeb6841f182598dcd44208050d857",
+        "rev": "dd316e3c2e30423bacc7c32c452b5b44c4e1565c",
         "type": "github"
       },
       "original": {
