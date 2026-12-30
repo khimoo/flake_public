@@ -50,7 +50,8 @@
 | ローカル LLM（PolyStrata Qwen4 / Colab Glimmer） | 同じマシンで動かす Qwen4 API、Colab Glimmer 優先フォールバックルーター、エージェント接続、GPU の共用 | [local-llm.md](./local-llm.md) |
 | Codex のサブエージェント設定 | サブエージェントの無効化の確認と復帰 | [codex-subagents.md](./codex-subagents.md) |
 | LLM Wiki | LLM Wiki の運用 | [llm-wikis.md](./llm-wikis.md) |
-| memex の Drive 同期 | 添付ファイルの同期と復元 | [memex-drive-sync.md](./memex-drive-sync.md) |
+| memex の Drive 同期 | 本棚・机・添付の同期と復元 | [memex-drive-sync.md](./memex-drive-sync.md) |
+| memex の保存先の統合 | 以前の3つの保存先から移る手順と、以前の世代の取り出し方 | [memex-sync-migration.md](./memex-sync-migration.md) |
 | Vault の骨格を編集する | Memex の Dev モードで編集する手順 | [memex-vault-skeleton.md](./memex-vault-skeleton.md) |
 | Minecraft バックアップ | インスタンスのバックアップと復元 | [minecraft-backup.md](./minecraft-backup.md) |
 | Library と Book Map | 本棚・机・QUADERNO の同期と復元 | [quaderno.md](./quaderno.md) |

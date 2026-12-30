@@ -1,26 +1,32 @@
 # memex の Google Drive 同期
 
-Obsidian で貼り付けた画像は `attachments/` に保存します。読書資料は `Library/` に置きます。ノートと机の配置は Git で共有します。[保存先の設計](../architecture/memex-drive-sync.md)と[本棚の使い方](./quaderno.md)も参照してください。
+Vault の `Library/`、`Desks/`、`attachments/` を、一つの保存先と世代でまとめて同期・バックアップします。Obsidian で貼り付けた画像は `attachments/` に、読書資料は `Library/` に置きます。ノートと机の配置は Git で共有します。[保存先の設計](../architecture/memex-drive-sync.md)、[本棚の使い方](./quaderno.md)、[以前の3つの保存先からの移行](./memex-sync-migration.md)も参照してください。
 
 ## 同期と復元
 
-- 両 PC で約 5 分ごとに同期します。すぐに反映するには送信側、受信側の順に `attachments-sync sync` を実行します。隠しファイルとリンクは共有しません。
-- `attachments-sync status` で保留件数を確認し、`journalctl --user -u attachments-sync.service` で詳細を確認します。削除や改名は旧パスの削除が保留されるので、両 PC の内容を見比べて揃えます。
-- デスクトップは毎日、隠しファイルも含めてバックアップします。`attachments-sync snapshots` で世代を選び、`attachments-sync restore --snapshot 世代ID --target ~/attachments-recovered` で新しい場所に復元します。必要なファイルだけを元の場所に戻します。
+パスは `attachments/図.png` のように Vault から指定します。
+
+- 両 PC で約 5 分ごとに同期します。すぐに反映するには送信側、受信側の順に `library-sync sync` を実行します。隠しファイルとリンクは対象外です。
+- 3つのフォルダの間の移動は、一度の同期で相手に伝わります。
+- `library-sync status` で保留したパスを、`journalctl --user -u library-sync.service` で詳細を確認します。削除の扱いと保留の解消は [library-sync の説明](https://github.com/khimoo/memex-nix/tree/main/packages/library-sync)に従います。
+- 1 ファイルだけ戻すときは、`library-sync log パス` で世代を調べ、`library-sync restore-file パス --snapshot 世代ID` で取り出します。
+- デスクトップは同じ対象を毎日バックアップします。`library-sync snapshots` で世代を選び、`library-sync restore --snapshot 世代ID --target ~/memex-recovered` で新しい場所に復元します。必要なファイルだけを元の場所に戻します。
+
+3つのフォルダのどれかがないときや、Vault の Git で判定できないときは、同期とバックアップの全体が停止します。フォルダと `Desks/.gitignore` を戻してください。
 
 ## 机のファイル
 
 `Desks/.gitignore` の許可リストにある文書・コード・配置は Git で管理します。
-`*` で無視した PDF、PNG、JPEG、WebP、GIF、SVG、MP4、CSV は `desks-sync` で共有します。
+`*` で無視した PDF、PNG、JPEG、WebP、GIF、SVG、MP4、CSV は `library-sync` で共有します。
 他の未追跡ファイルは自動で保護されません。個別に無視したファイルやビルド先は同期しません。
-`desks-sync status` で確認できます。管理方法を変えるときは両 PC で `desks-sync.timer` と
-`desks-sync.service` を止め、両方の Git とファイルを揃えてからタイマーを再開します。
+管理方法を変えるときは両 PC で `library-sync.timer` と `library-sync.service` を止め、
+両方の Git とファイルを揃えてからタイマーを再開します。
 
 ## 新しい PC
 
 Vault を用意し、[利用目的](../../hosts/purposes.dsl)で `reading_in_memex` を選びます。rclone の接続名は `gdrive` です。既存の鍵を `~/.config/reading/backup.key` に権限 600 で配置します。既存のリポジトリで `backup-init` は実行しません。
 
-未使用の PC 名では空の `attachments/` に同期できます。以前の PC 名を引き継ぐ場合は旧 PC の同期を止め、`attachments-sync recover --target ~/attachments-rescue` で最後に送信した世代の資料と同期記録を取得します。
+未使用の PC 名では、Vault に空の `Library/` と `attachments/` を作ると同期できます。以前の PC 名を引き継ぐ場合は旧 PC の同期を止め、`library-sync recover --target ~/memex-rescue` で最後に送信した世代を取得します。`~/memex-rescue/memex/` に3つのフォルダの資料が、`~/memex-rescue/.memex-sync/` に同期記録が入ります。資料を Vault に、同期記録を Vault の隣に移してから同期します。
 
 ### rclone の共有 OAuth クライアントから移行する場合
 
