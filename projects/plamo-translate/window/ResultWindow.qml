@@ -11,9 +11,8 @@ FloatingWindow {
     property var translations: ({})
     property string note
     readonly property bool showsOriginal: original.pressed || keys.held && keys.Window.active
-    // The language of the translation. A window that offers both shows a button for it.
+    // The language of the translation.
     property string target: "ja"
-    property bool offersBoth: false
     default property alias content: body.data
     signal pasted
 
@@ -22,7 +21,7 @@ FloatingWindow {
         blocks = [];
         translations = {};
         note = source === "text" ? "" : "読み取り中…";
-        backend = job.createObject(win, { command: [Quickshell.env("PLAMO_LENS_BACKEND"), target, source, path] });
+        backend = job.createObject(win, { command: [Quickshell.env("PLAMO_PASTE_BACKEND"), target, source, path] });
         // The text that had the focus can be gone.
         keys.forceActiveFocus();
     }
@@ -52,7 +51,6 @@ FloatingWindow {
         Process {
             id: process
             running: true
-            stdinEnabled: true
             stdout: SplitParser {
                 onRead: line => {
                     if (win.backend === process)
@@ -117,7 +115,6 @@ FloatingWindow {
             }
 
             Label {
-                visible: win.offersBoth
                 text: win.target === "ja" ? "英→日" : "日→英"
                 onClicked: win.target = win.target === "ja" ? "en" : "ja"
             }

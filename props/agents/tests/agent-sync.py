@@ -161,7 +161,7 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(self.settings.read_text(), '{"theme": "dark"}')
 
     def test_hooks_of_nix_and_of_the_checkout_run_side_by_side(self):
-        ask = group("/nix/store/x/bin/claudish-hook", matcher="AskUserQuestion")
+        ask = group("/nix/store/x/bin/reply-hook", matcher="AskUserQuestion")
         gate = group("memory-write-gate.py", matcher="Edit|Write")
         catalog = group("catalog.py")
         self.write_nix({"hooks": {"PreToolUse": [ask]}})
@@ -172,8 +172,8 @@ class AgentSync(unittest.TestCase):
                          {"hooks": {"PreToolUse": [ask, gate], "Stop": [catalog]}})
 
     def test_the_translation_hooks_run_once_while_the_checkout_still_lists_them(self):
-        start = group("/nix/store/x/bin/plamo-translate-hook", "/nix/store/x/bin/claudish-hook")
-        show = group("/nix/store/x/bin/claudish-hook")
+        start = group("/nix/store/x/bin/reply-hook")
+        show = group("/nix/store/x/bin/reply-hook")
         self.write_source({"hooks": {
             "SessionStart": [group(WRAPPED_PLAMO, "mine.py", WRAPPED_CLAUDISH)],
             "MessageDisplay": [group(WRAPPED_EITHER)],
@@ -202,8 +202,8 @@ class AgentSync(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.settings.read_text()), {"hooks": checkout | notify})
 
-        rewrite = group("/nix/store/x/bin/claudish-hook")
-        nix = {"SessionStart": [group("/nix/store/x/bin/plamo-translate-hook")],
+        rewrite = group("/nix/store/x/bin/reply-hook")
+        nix = {"SessionStart": [rewrite],
                "MessageDisplay": [rewrite], "PreToolUse": [rewrite]}
         self.write_nix({"hooks": nix})
         result = self.run_sync()

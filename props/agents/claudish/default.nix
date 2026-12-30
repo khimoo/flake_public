@@ -15,7 +15,6 @@
   gnused,
   jq,
   python3,
-  plamo-translate,
   model,
   url,
   timeoutSeconds ? (import ../rewriter.nix).claudish_timeout_seconds,
@@ -59,14 +58,14 @@ let
 
   hook = writeShellApplication {
     name = "claudish-hook";
-    runtimeInputs = runtimeInputs ++ [ plamo-translate ];
+    inherit runtimeInputs;
     text = ''
       ${settings}
       export CLAUDISH_TIMEOUT=${toString timeoutSeconds}
       # 書きかけの返信を、ほかのユーザーが読める /tmp に置かない。
       export TMPDIR=$XDG_RUNTIME_DIR
       export CLAUDISH_SOURCE=${src}
-      PYTHONPATH=${plamo-translate}/lib exec ${python3.interpreter} -B ${./hook.py}
+      PYTHONPATH=${../reply-hook/shared} exec ${python3.interpreter} -B ${./hook.py}
     '';
   };
 
@@ -78,32 +77,12 @@ let
       exec bash ${src}/claudish-ctl.sh "$@"
     '';
   };
-
-  # GPU を待っている返信は会話を止めるので、/translator は使えない。端末からも切り替えられるようにする。
-  translator = writeShellApplication {
-    name = "claude-translator";
-    runtimeInputs = [ coreutils ];
-    text = ''
-      chosen=$HOME/.claude/translator-plamo
-      case "''${1:-}" in
-        plamo) touch "$chosen" ;;
-        gemma) rm -f "$chosen" ;;
-        "") ;;
-        *)
-          echo "usage: claude-translator [gemma|plamo]" >&2
-          exit 2
-          ;;
-      esac
-      if [ -e "$chosen" ]; then echo plamo; else echo gemma; fi
-    '';
-  };
 in
 symlinkJoin {
   name = "claudish-to-english-0.10.0";
   paths = [
     hook
     ctl
-    translator
   ];
   passthru = {
     inherit

@@ -13,7 +13,7 @@ import time
 GPU_QUEUE = "gpu-queue"
 _GPU_TASK = "plamo-8b"
 _GPU_PORT = 18080
-CPU_PORT = 18081
+_CPU_PORT = 18081
 _HOST = "127.0.0.1"
 _STARTED = b"started\n"
 # The exit status of `gpu-queue try` when the task cannot start now.
@@ -73,6 +73,7 @@ class Server:
     """The tokens that a request and its reply can use together."""
     context_tokens: int
     """How much of the conversation to send along."""
+    on_cpu: bool
 
 
 @contextmanager
@@ -97,10 +98,10 @@ def _gpu_server():
             task.stdin.close()
 
 
-def _server(port: int, timeout: float, context_tokens: int) -> Server:
+def _server(port: int, timeout: float, context_tokens: int, on_cpu: bool) -> Server:
     match request_json(port, "GET", "/props", 5):
         case {"default_generation_settings": {"n_ctx": int(size)}} if size > 0 and not isinstance(size, bool):
-            return Server(port, timeout, size, context_tokens)
+            return Server(port, timeout, size, context_tokens, on_cpu)
     raise TranslationError("PLaMo did not tell the size of its context")
 
 
@@ -109,10 +110,10 @@ def translation_lease():
     with ExitStack() as stack:
         try:
             stack.enter_context(_gpu_server())
-            server = _server(_GPU_PORT, _GPU_REQUEST_TIMEOUT, _GPU_CONTEXT_TOKENS)
+            server = _server(_GPU_PORT, _GPU_REQUEST_TIMEOUT, _GPU_CONTEXT_TOKENS, on_cpu=False)
         except (OSError, TranslationError) as reason:
             logger.info("Translating on the CPU because the GPU is unavailable: %s", reason)
             stack.close()
-            _wait_for_health(CPU_PORT, _STARTUP_TIMEOUT)
-            server = _server(CPU_PORT, _CPU_REQUEST_TIMEOUT, _CPU_CONTEXT_TOKENS)
+            _wait_for_health(_CPU_PORT, _STARTUP_TIMEOUT)
+            server = _server(_CPU_PORT, _CPU_REQUEST_TIMEOUT, _CPU_CONTEXT_TOKENS, on_cpu=True)
         yield server

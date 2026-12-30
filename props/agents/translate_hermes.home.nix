@@ -3,21 +3,13 @@
 let
   local_llm = import ./local_llm.nix { };
   tailnet_web = import ../network/tailnet_web.nix { inherit lib; };
-  rewriter = import ./rewriter.nix;
-  plamo-translate = (import ./plamo.nix { inherit pkgs; }).translate;
   claudish = pkgs.callPackage ./claudish {
-    inherit plamo-translate;
     url = "http://${tailnet_web.names.local_llm}/v1";
     model = local_llm.gemma_model;
   };
 in
 {
-  home.packages = [
-    plamo-translate
-    claudish
-  ];
-  local.claude.settings.translate.hooks = rewriter.claude_hooks {
-    inherit claudish;
-    plamoTranslate = plamo-translate;
-  };
+  home.packages = [ claudish ];
+  local.claude.settings.translate.hooks =
+    (pkgs.callPackage ./reply-hook { inherit claudish; }).claude_hooks;
 }

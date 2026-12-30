@@ -1,7 +1,7 @@
-# 目的: 画面の一部、またはコピーした文章や画像を、PLaMo で訳して読む。
+# 目的: コピーした文章や画像を、PLaMo で訳して読む。
 { pkgs, ... }:
 {
-  home.packages = [ (import ./plamo.nix { inherit pkgs; }).lens ];
+  home.packages = [ (import ./plamo.nix { inherit pkgs; }).translate ];
   # ハブと niri-session-restore は .desktop から起動コマンドを探す。
   xdg.desktopEntries.plamo-paste = {
     name = "PLaMo 翻訳";
@@ -11,15 +11,7 @@
   };
   local.niri_config.translate_desktop = [
     {
-      binds = [ "Mod+T repeat=false { spawn \"plamo-lens\"; }" ];
       window_rules = [
-        # 翻訳は十数秒かかる。その間の作業からフォーカスを奪わない。
-        ''
-          window-rule {
-              match app-id="^plamo-lens$"
-              open-floating true
-              open-focused false
-          }''
         # 貼り付けたメールやチャットを、画面共有に映さない。
         ''
           window-rule {

@@ -1,6 +1,6 @@
 import unittest
 
-from plamo_lens.text import split_parts, unwrap
+from plamo_paste.text import split_parts, unwrap
 
 
 class TextTest(unittest.TestCase):

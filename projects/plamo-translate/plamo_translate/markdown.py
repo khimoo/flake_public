@@ -1,4 +1,4 @@
-"""Find the prose in a Markdown reply, and hide the parts of it that must stay as they are."""
+"""Find the prose in a Markdown text, and hide the parts of it that must stay as they are."""
 
 from collections.abc import Iterator
 import re

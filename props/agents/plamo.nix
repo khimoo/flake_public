@@ -1,4 +1,4 @@
-# 部品: PLaMo のサーバを動かす側（plamo_server）と、訳文を求める側（translate_claude、translate_desktop）が読む値。
+# 部品: PLaMo のサーバを動かす側（plamo_server）と、訳文を求める側（貼り付けの窓 plamo-paste と、返信のフック plamo-hook）が読む値。
 # 両側の値が食い違っても、評価もサービスも止まらず、翻訳が CPU の 2B に回るだけなので気づけない。
 { pkgs }:
 rec {
@@ -11,5 +11,4 @@ rec {
     gpuPort = gpu_port;
     cpuPort = cpu_port;
   };
-  lens = pkgs.callPackage ../../projects/plamo-lens { plamo-translate = translate; };
 }

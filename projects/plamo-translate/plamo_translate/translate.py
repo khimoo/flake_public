@@ -7,7 +7,7 @@ import time
 from .markdown import needs_translation, protect, restore, split_chunks, split_code
 from .queue_client import Server, TranslationError, request_json
 
-# A failure leaves at most this much of a reply in English.
+# A failure leaves at most this much of a text in its original language.
 _MAX_CHUNK_CHARS = 1800
 _TEMPLATE_TOKENS = 96
 
@@ -26,19 +26,31 @@ def _without_tags(text: str) -> str:
 
 
 class Translator:
-    """Translates one reply. The pairs before it and its own earlier parts are examples for the later parts."""
+    """Translates one text, or the parts of one, to target, "ja" or "en".
 
-    def __init__(self, server: Server, deadline: float, said: Iterable[str], pairs: list[tuple[str, str]], target: str = "ja"):
+    In a conversation, said holds the messages that the text answers, newest first, and pairs the earlier translations, oldest
+    first. The pairs and the earlier parts of the text are examples for the later parts."""
+
+    def __init__(
+        self,
+        server: Server,
+        deadline: float,
+        target: str = "ja",
+        said: Iterable[str] = (),
+        pairs: Iterable[tuple[str, str]] = (),
+    ):
         self._server = server
         self._deadline = deadline
-        self._pairs = pairs
+        self._pairs = list(pairs)
         self._target = target
         self.new_pairs: list[tuple[str, str]] = []
+        self.failures = 0
+        """How many parts stay in their original language because their translation failed."""
         self._said = ""
         budget = server.context_tokens // 2
         for message in map(_without_tags, said):
             if not self._said:
-                # Even when the newest message is a long paste, its beginning says what the reply is about.
+                # Even when the newest message is a long paste, its beginning says what the text is about.
                 message = message[: int((budget - _tokens("")) * 1.4)]
             budget -= _tokens(message)
             if budget < 0:
@@ -77,6 +89,11 @@ class Translator:
             raise TranslationError("the translation is empty")
         return translation
 
+    def _keep(self, text: str, reason: object) -> str:
+        logger.warning("Showing the original of one part: %s", reason)
+        self.failures += 1
+        return text
+
     def _prose(self, text: str) -> str:
         """Translate one chunk. Return the original when that fails, so that the rest is still translated."""
         protected, kept = protect(_without_tags(text.strip()))
@@ -85,12 +102,10 @@ class Translator:
         try:
             translation = self._request(protected)
         except (TranslationError, LookupError) as error:
-            logger.warning("Showing the original of one part: %s", error)
-            return text
+            return self._keep(text, error)
         restored = restore(translation, kept)
         if restored is None:
-            logger.warning("Showing the original of one part: the translation lost code or a link")
-            return text
+            return self._keep(text, "the translation lost code or a link")
         self.new_pairs.append((protected, translation))
         start = len(text) - len(text.lstrip())
         return text[:start] + restored + text[len(text.rstrip()):]

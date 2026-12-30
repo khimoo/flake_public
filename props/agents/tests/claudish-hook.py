@@ -1,6 +1,6 @@
-"""Run the hook with the real claudish scripts, a fake model server and a fake PLaMo.
+"""Run the hook with the real claudish scripts and a fake model server.
 
-Arguments: hook.py, the claudish source and the plamo-translate package.
+Arguments: hook.py and the claudish source. What the hook imports is on PYTHONPATH.
 """
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,26 +13,12 @@ import tempfile
 import threading
 import unittest
 
-HOOK, CLAUDISH, PLAMO = (sys.argv.pop(1) for _ in range(3))
-FAKE_PLAMO = f"""#!{sys.executable}
-import json, sys
-event = json.load(sys.stdin)
-if event["hook_event_name"] == "PreToolUse":
-    output = {{"updatedInput": {{"message": "PLaMo"}}}}
-else:
-    output = {{"displayContent": "PLaMo:" + event["delta"]}}
-print(json.dumps({{"hookSpecificOutput": output}}))
-"""
+HOOK, CLAUDISH = sys.argv.pop(1), sys.argv.pop(1)
 
 
 class HookTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.chosen = self.home / ".claude" / "translator-plamo"
-        self.chosen.parent.mkdir()
-        plamo = self.home / "plamo-translate-hook"
-        plamo.write_text(FAKE_PLAMO)
-        plamo.chmod(0o755)
         self.rewrite = lambda text: f"G:{text}"
         self.asked = threading.Event()
         self.gpu_free = threading.Event()
@@ -60,12 +46,8 @@ class HookTests(unittest.TestCase):
         server = self.enterContext(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
-        reader = subprocess.Popen(["sleep", "600"], env={"PATH": os.environ["PATH"]})
-        self.addCleanup(reader.wait)
-        self.addCleanup(reader.kill)
         self.env = {
-            "PATH": f"{self.home}:{os.environ['PATH']}", "HOME": str(self.home), "TMPDIR": str(self.home),
-            "PYTHONPATH": f"{PLAMO}/lib", "CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_PID": str(reader.pid),
+            "PATH": os.environ["PATH"], "HOME": str(self.home), "TMPDIR": str(self.home), "PYTHONPATH": os.environ["PYTHONPATH"],
             "CLAUDISH_SOURCE": CLAUDISH, "CLAUDISH_PROVIDER": "openai", "CLAUDISH_MODEL": "model",
             "CLAUDISH_OPENAI_URL": f"http://127.0.0.1:{server.server_port}", "CLAUDISH_LANG": "Japanese",
             "CLAUDISH_MODE": "replace", "CLAUDISH_MIN_CHARS": "1",
@@ -118,34 +100,19 @@ class HookTests(unittest.TestCase):
         self.show("Because.", transcript_path=str(transcript))
         self.assertNotIn("the user asked the assistant", self.instructions)
 
-    def test_reply_that_no_person_reads_stays(self):
-        self.assertIsNone(self.show("Done.", agent_id="agent"))
-        self.env["CLAUDE_CODE_ENTRYPOINT"] = "sdk-cli"
-        self.assertIsNone(self.show("Done."))
-        self.assertFalse(self.asked.is_set())
-
-    def test_choosing_plamo_releases_a_reply_that_waits_for_the_gpu(self):
+    def test_ending_the_hook_ends_the_request_that_waits_for_the_gpu(self):
         self.gpu_free.clear()
-        self.show("One.\n", 0, False)
-        waiting = self.part("Two.", 1, True)
+        waiting = self.part("Done.")
         self.assertTrue(self.asked.wait(10))
-        self.chosen.touch()
-        self.assertEqual(self.finish(waiting)["displayContent"], "PLaMo:One.\nTwo.")
-        self.assertEqual(self.show("Three."), "PLaMo:Three.")
+        waiting.terminate()
+        # The pipe closes only when the scripts of claudish have ended too.
+        self.assertEqual(waiting.communicate(timeout=10)[0], "")
 
-    def test_choosing_plamo_releases_a_message_sent_during_the_work(self):
-        self.gpu_free.clear()
-        waiting = self.tool("mcp__t3-code__send_to_user", message="A draft.")
-        self.assertTrue(self.asked.wait(10))
-        self.chosen.touch()
-        self.assertEqual(self.finish(waiting)["updatedInput"], {"message": "PLaMo"})
-
-    def test_session_starts_with_one_notice_about_the_translator_in_use(self):
-        (self.chosen.parent / "claudish-style").write_text("tldr")
-        notice = lambda: json.loads(self.start(hook_event_name="SessionStart").communicate(timeout=20)[0])["systemMessage"]
-        self.assertIn("style=tldr", notice())
-        self.chosen.touch()
-        self.assertIn("claude-translator gemma", notice())
+    def test_session_starts_with_a_notice_about_the_changed_style(self):
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "claudish-style").write_text("tldr")
+        output = self.start(hook_event_name="SessionStart").communicate(timeout=20)[0]
+        self.assertIn("style=tldr", json.loads(output)["systemMessage"])
 
     def test_each_text_of_a_question_returns_to_its_place(self):
         self.rewrite = lambda text: text.replace("] ", "] G:")
