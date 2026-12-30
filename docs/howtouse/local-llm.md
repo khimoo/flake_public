@@ -120,12 +120,12 @@ colab-glimmer status
 
 ## GPU の共用
 
-GPU を使う処理は、[GPU Queue](../../projects/gpu-queue/README.md) の列に並び、並んだ順に 1 つずつ動きます。LLM への要求、[xsaved](xsaved.md#定期実行) の計算、[画面と貼り付けの翻訳](../../projects/plamo-lens/README.md)、[mimikopi-gpu](cli-tools/mimikopi-env.md#使い方) が同じ列を使います。
+GPU を使う処理は、[GPU Queue](../../projects/gpu-queue/README.md) の列に並び、並んだ順に 1 つずつ動きます。LLM への要求、[xsaved](xsaved.md#定期実行) の計算、[貼り付けの翻訳](../../projects/plamo-translate/README.md)、[mimikopi-gpu](cli-tools/mimikopi-env.md#使い方) が同じ列を使います。
 
 - LLM への要求は、1 件ごとに列に並びます。答え終わると、次の処理が始まります。
 - `polystrata` は最初の要求でモデルを読み込み、RX 6600 の VRAM の大部分（約 7 GB）を使います。答え終わってもモデルを載せたままにし、次の処理の VRAM が足りないときに降ろします。
 - `xsaved` は、計算を短く区切り、区切りごとに並び直します。LLM への要求は、今の区切りが終わると順番が来ます。
-- 画面と貼り付けの翻訳は、待ちません。列が空で VRAM も空いていれば 8B、そうでなければ CPU の 2B で訳します。`polystrata` がモデルを載せている間も 2B です。2B は 770 文字の英文に約 30 秒かかります。
+- 貼り付けの翻訳は、待ちません。列が空で VRAM も空いていれば 8B、そうでなければ CPU の 2B で訳します。`polystrata` がモデルを載せている間も 2B です。2B は 770 文字の英文に約 30 秒かかります。
 
 ポート 8090 は `polystrata` 自身のポートです。ここに直接送った要求は、列に並びません。
 
@@ -184,11 +184,11 @@ GPU を取り替えたときは、[hosts/facts.dsl](../../hosts/facts.dsl) の `
 
 待つ時間は [rewriter.nix](../../props/agents/rewriter.nix) で変えます。claudish が待つ時間（`claudish_timeout_seconds`、86000 秒）は、Claude Code と Hermes が claudish を待つ時間（`caller_timeout_seconds`、86400 秒）より短くします。長くすると、待っている途中で打ち切られ、返信の最後の部分だけが英語で出ます。
 
-GPU のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。同じフックが動き、Gemma 4 には `llm.home.arpa` でつなぎます。PLaMo は使えないので、待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
+GPU のない Hermes のホストでは、代わりに `translate_hermes(<ホスト>, <ユーザー>)` を選びます。同じフックが動き、Gemma 4 には `llm.home.arpa` でつなぎます。PLaMo のサーバが無いので `claude-translator` は入りません。待たずに英語のまま読むときは、そのホストで `claudish-ctl off` を実行します。
 
 ### GPU を待たずに作業を続ける
 
-ほかの処理に GPU を使いながら Claude と作業するときは、端末で [PLaMo Translate](../../projects/plamo-translate/README.md) に切り替えます。
+ほかの処理に GPU を使いながら Claude と作業するときは、端末で [PLaMo](../../projects/plamo-translate/README.md) に切り替えます。
 
 ```sh
 claude-translator plamo   # PLaMo で訳す。GPU の順番を待っている返信も、すぐに PLaMo で出す
@@ -197,6 +197,8 @@ claude-translator         # 今どちらを使うかを表示する
 ```
 
 PLaMo は、GPU をすぐに使えなければ、CPU の 2B のモデルで訳します。訳の質は Gemma 4 より落ちます。切り替えは、戻すまですべてのセッションに効きます。Claude が返信を待っていないときは、`/translator plamo` でも切り替えられます。
+
+訳語をそろえるため、PLaMo には、あなたの発言と、それまでの英文と訳も渡します。これらの記録は `$XDG_RUNTIME_DIR/plamo-hook/` にあり、ログアウトすると消えます。
 
 ## Hermes から使う
 

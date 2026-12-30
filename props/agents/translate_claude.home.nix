@@ -1,21 +1,21 @@
 { pkgs, ... }:
 let
   local_llm = import ./local_llm.nix { };
-  rewriter = import ./rewriter.nix;
-  plamo-translate = (import ./plamo.nix { inherit pkgs; }).translate;
   claudish = pkgs.callPackage ./claudish {
-    inherit plamo-translate;
     url = "http://127.0.0.1:${toString local_llm.port}/v1";
     model = local_llm.gemma_model;
+  };
+  reply-hook = pkgs.callPackage ./reply-hook {
+    inherit claudish;
+    plamo-hook = pkgs.callPackage ./plamo-hook {
+      plamo-translate = (import ./plamo.nix { inherit pkgs; }).translate;
+    };
   };
 in
 {
   home.packages = [
-    plamo-translate
     claudish
+    reply-hook
   ];
-  local.claude.settings.translate.hooks = rewriter.claude_hooks {
-    inherit claudish;
-    plamoTranslate = plamo-translate;
-  };
+  local.claude.settings.translate.hooks = reply-hook.claude_hooks;
 }

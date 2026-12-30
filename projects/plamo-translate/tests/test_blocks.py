@@ -1,6 +1,6 @@
 import unittest
 
-from plamo_lens.blocks import Line, join_lines
+from plamo_paste.blocks import Line, join_lines
 
 
 def texts(*lines):

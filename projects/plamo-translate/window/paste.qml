@@ -35,7 +35,6 @@ ShellRoot {
 
         implicitWidth: 640
         implicitHeight: 480
-        offersBoth: true
         onTargetChanged: {
             if (root.kind !== "")
                 translate(root.kind, root.path);

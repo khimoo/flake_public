@@ -65,7 +65,7 @@ replace_file() {
 merged_claude_settings() {
   jq -n --argjson nix "$1" --argjson repo "$2" '
     def runs_rewriter:
-      any(.[].hooks[].command // ""; endswith("/bin/claudish-hook") or endswith("/bin/plamo-translate-hook"));
+      any(.[].hooks[].command // ""; endswith("/bin/reply-hook"));
     def without_superseded_wrappers:
       map(.hooks |= map(select(.command | IN(
             "command -v plamo-translate-hook >/dev/null || exit 0; exec plamo-translate-hook",

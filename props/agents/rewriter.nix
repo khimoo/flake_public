@@ -6,39 +6,4 @@ in
 assert claudish_timeout_seconds > 0 && claudish_timeout_seconds < caller_timeout_seconds;
 {
   inherit caller_timeout_seconds claudish_timeout_seconds;
-
-  claude_hooks =
-    { claudish, plamoTranslate }:
-    let
-      plamo = {
-        type = "command";
-        command = "${plamoTranslate}/bin/plamo-translate-hook";
-      };
-      rewrite = {
-        type = "command";
-        command = "${claudish}/bin/claudish-hook";
-      };
-      wait_for_rewrite = rewrite // {
-        timeout = caller_timeout_seconds;
-      };
-    in
-    {
-      SessionStart = [
-        {
-          matcher = "startup|clear|compact";
-          hooks = [
-            plamo
-            rewrite
-          ];
-        }
-      ];
-      UserPromptSubmit = [ { hooks = [ plamo ]; } ];
-      MessageDisplay = [ { hooks = [ wait_for_rewrite ]; } ];
-      PreToolUse = [
-        {
-          matcher = "AskUserQuestion|mcp__t3-code__send_to_user";
-          hooks = [ wait_for_rewrite ];
-        }
-      ];
-    };
 }

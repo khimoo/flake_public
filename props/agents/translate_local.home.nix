@@ -5,10 +5,7 @@
   ...
 }:
 let
-  rewriter = import ./rewriter.nix;
-  plamo-translate = (import ./plamo.nix { inherit pkgs; }).translate;
   claudish = pkgs.callPackage ./claudish {
-    inherit plamo-translate;
     inherit (config.local.llm.rewriter) url model;
   };
 in
@@ -23,13 +20,8 @@ in
     description = "claudish が返信の書き直しに使う、OpenAI 互換のサーバーとモデル";
   };
   config = {
-    home.packages = [
-      plamo-translate
-      claudish
-    ];
-    local.claude.settings.translate.hooks = rewriter.claude_hooks {
-      inherit claudish;
-      plamoTranslate = plamo-translate;
-    };
+    home.packages = [ claudish ];
+    local.claude.settings.translate.hooks =
+      (pkgs.callPackage ./reply-hook { inherit claudish; }).claude_hooks;
   };
 }

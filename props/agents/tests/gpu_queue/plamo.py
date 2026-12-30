@@ -1,10 +1,9 @@
-"""The hook of plamo-translate with its task on the GPU, whose server is llama_server.py.
+"""plamo-hook with the PLaMo task on the GPU, whose server is llama_server.py.
 
     plamo.py HOOK GPU_PORT CPU_PORT
 """
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -28,8 +27,7 @@ class Plamo(QueueTest):
 
     def show(self):
         """Return a hook that translates a reply."""
-        env = os.environ | {"CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_PID": str(os.getpid())}
-        hook = subprocess.Popen([HOOK], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        hook = subprocess.Popen([HOOK], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.addCleanup(hook.wait)
         self.addCleanup(hook.kill)
         json.dump({"hook_event_name": "MessageDisplay", "session_id": str(hook.pid), "message_id": "message",

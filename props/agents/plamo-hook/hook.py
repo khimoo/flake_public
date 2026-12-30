@@ -1,32 +1,19 @@
-"""Claude Code hook: have Claude write in English, and show it to the user in Japanese."""
+"""Claude Code hook: show what Claude writes to the user in Japanese, translated by PLaMo. reply-hook chooses the events."""
 
 import json
 import logging
 import sys
 import time
 
-from .markdown import needs_translation, protect, split_code
-from .queue_client import TranslationError, translation_lease
-from .session import Conversation, open_fence, read_by_user
-from .tools import SEND_TO_USER, TOOLS
-from .translate import Translator
+from plamo_translate.markdown import needs_translation, protect, split_code
+from plamo_translate.queue_client import TranslationError, translation_lease
+from plamo_translate.translate import Translator
 
-# Below the hook timeout in the README: Claude Code drops the whole translation when the hook times out.
+from claude_tools import TOOLS
+from conversation import Conversation, open_fence
+
+# After this, the rest of the text stays in English.
 _TIME_LIMIT = 270
-
-_INSTRUCTIONS = f"""\
-A hook translates what you write to the user from English into Japanese before the user sees it. You and the transcript keep your English replies.
-
-- Write every reply, every progress note, and the input of AskUserQuestion and {SEND_TO_USER} in English, even though the user writes in Japanese. Do not translate them yourself.
-- Write complete sentences. Put code, commands, paths and identifiers in backticks or fenced blocks, which the hook leaves as they are.
-- The answer to AskUserQuestion comes back in Japanese.
-- The hook translates nothing else. Write files, commit messages and text for other tools in the language they would otherwise have. Quote or draft Japanese text as Japanese.
-- If the user asks you to stop translating, reply in Japanese for the rest of the session. The hook shows Japanese as it is.
-"""
-
-
-def _instruct(event: dict, deadline: float) -> dict:
-    return {"additionalContext": _INSTRUCTIONS}
 
 
 def _said(event: dict, deadline: float) -> None:
@@ -52,16 +39,13 @@ def _has_english(text: str, fence: str = "") -> bool:
 
 
 def _message(event: dict, deadline: float) -> dict | None:
-    # A subagent writes to Claude, not to the user.
-    if "agent_id" in event:
-        return None
     fence = _fence(event)
     text = event["delta"]
     if not _has_english(text, fence):
         return None
     conversation = Conversation(event["session_id"])
     with translation_lease() as server:
-        translator = Translator(server, deadline, conversation.said(), conversation.pairs())
+        translator = Translator(server, deadline, said=conversation.said(), pairs=conversation.pairs())
         shown = translator.markdown(text, fence)
     conversation.add_pairs(translator.new_pairs)
     return {"displayContent": shown}
@@ -75,18 +59,16 @@ def _tool(event: dict, deadline: float) -> dict | None:
         return None
     conversation = Conversation(event["session_id"])
     with translation_lease() as server:
-        translator = Translator(server, deadline, conversation.said(), conversation.pairs())
+        translator = Translator(server, deadline, said=conversation.said(), pairs=conversation.pairs())
         translated = translate_input(event["tool_input"], translator.markdown)
     return {"updatedInput": event["tool_input"] | translated}
 
 
-_HANDLERS = {"SessionStart": _instruct, "UserPromptSubmit": _said, "MessageDisplay": _message, "PreToolUse": _tool}
+_HANDLERS = {"UserPromptSubmit": _said, "MessageDisplay": _message, "PreToolUse": _tool}
 
 
 def main() -> None:
-    if not read_by_user():
-        return
-    logging.basicConfig(level=logging.INFO, format="plamo-translate: %(message)s")
+    logging.basicConfig(level=logging.INFO, format="plamo-hook: %(message)s")
     event = json.load(sys.stdin)
     name = event["hook_event_name"]
     try:

@@ -4,15 +4,12 @@ Image {
     id: picture
 
     required property ResultWindow window
-    // The part of the image to show, in its pixels. Empty for all of it.
-    property rect region
     // Pixels of the image for each logical one of the window.
     readonly property real scaling: implicitWidth / Math.max(1, width)
 
     anchors.centerIn: parent
     width: Math.min(parent.width, parent.height * implicitWidth / Math.max(1, implicitHeight))
     height: width * implicitHeight / Math.max(1, implicitWidth)
-    sourceClipRect: region
     smooth: true
 
     Repeater {
@@ -23,8 +20,8 @@ Image {
             readonly property string translation: picture.window.translations[index] ?? ""
             readonly property var box: modelData.box
 
-            x: (box[0] - picture.region.x) / picture.scaling - 2
-            y: (box[1] - picture.region.y) / picture.scaling - 1
+            x: box[0] / picture.scaling - 2
+            y: box[1] / picture.scaling - 1
             width: (box[2] - box[0]) / picture.scaling + 4
             height: Math.max((box[3] - box[1]) / picture.scaling + 2, label.contentHeight)
             visible: translation !== "" && !picture.window.showsOriginal

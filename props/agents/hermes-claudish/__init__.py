@@ -1,10 +1,9 @@
-"""Hermes plugin: hand the replies of Qwen to the hook that rewrites those of Claude Code."""
+"""Hermes plugin: hand the replies of Qwen to claudish, which also rewrites those of Claude Code."""
 
 from contextvars import ContextVar
 from dataclasses import dataclass
 import functools
 import json
-import os
 import shutil
 import subprocess
 import tempfile
@@ -49,13 +48,8 @@ def rewrite(response_text: str, session_id: str, model: str, platform: str = "",
     return json.loads(output)["hookSpecificOutput"]["displayContent"] if output else None
 
 
-def interactive_session_env() -> dict[str, str]:
-    return os.environ | {"CLAUDE_CODE_ENTRYPOINT": "hermes-agent", "CLAUDE_PID": str(os.getpid())}
-
-
 def run_hook(payload: str) -> str | None:
-    with subprocess.Popen([HOOK], env=interactive_session_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          text=True) as hook:
+    with subprocess.Popen([HOOK], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as hook:
         try:
             while True:
                 try:
