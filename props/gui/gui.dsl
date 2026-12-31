@@ -50,3 +50,9 @@ kitty_scrollback(m, u) <= {
   kitty(m, u),
   neovim(m, u)
 }
+wine(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./wine.home.nix
+  ```,
+  gui_apps(m, u)
+}

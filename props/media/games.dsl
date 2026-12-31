@@ -40,6 +40,9 @@ minecraft_backup(m, u) <= {
   backup_storage(m), failure_notify(m, u)
 }
 steam(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./steam.home.nix
+  ```,
   nixos.unsafe(m) ```nix
     import ./steam.nixos.nix
   ```,

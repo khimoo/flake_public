@@ -110,6 +110,7 @@ select {
   hermes_task_collect(nixos-desktop, pomu)
   personal_folders(nixos-desktop, pomu)
   make_music(nixos-desktop, pomu)
+  wine(nixos-desktop, pomu)
   game(nixos-desktop, pomu)
   game_development(nixos-desktop, pomu)
   collect_xsaved(nixos-desktop, pomu)

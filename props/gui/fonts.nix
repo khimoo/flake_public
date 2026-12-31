@@ -32,8 +32,36 @@ let
     "Fira Code"
     "Source Code Pro"
   ];
+  cjkFamilies = [
+    "Noto Sans CJK"
+    "Noto Sans Mono CJK"
+    "Noto Serif CJK"
+  ];
+  excludedFamilies = [
+    "IBM Plex Sans SC"
+    "IBM Plex Sans TC"
+  ]
+  ++ lib.concatMap (family: [
+    "${family} SC"
+    "${family} TC"
+    "${family} HK"
+  ]) cjkFamilies;
 in
 {
+  # Noto CJK は JP と他地域の書体が同じ TTC に入っている。
+  rejectFonts = ''
+    <?xml version="1.0"?>
+    <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+    <fontconfig>
+      <selectfont>
+        <rejectfont>
+          ${lib.concatMapStringsSep "\n" (family: ''
+            <pattern><patelt name="family"><string>${family}</string></patelt></pattern>
+          '') excludedFamilies}
+        </rejectfont>
+      </selectfont>
+    </fontconfig>
+  '';
   terminal_font = {
     package = pkgs.plemoljp-nf;
     name = builtins.head defaultFonts.monospace;
