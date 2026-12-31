@@ -3,6 +3,10 @@
 {
   local.gui_apps.make_music = [
     {
+      pkg = import ./musa { inherit pkgs; };
+      gpu = "main";
+    }
+    {
       pkg = pkgs.transcribe;
       gpu = "main";
     }

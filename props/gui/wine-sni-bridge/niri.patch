@@ -1,0 +1,69 @@
+--- a/bridge.py
++++ b/bridge.py
+@@ -15,6 +15,7 @@
+ spec literally and shows color-swapped icons with the default.
+ """
+ 
++from native import TrayMenu, wine_click
+ import argparse
+ import os
+ import sys
+@@ -94,7 +95,7 @@
+                 ("", dbus.Array([], signature="(iiay)"), self._title, ""),
+                 signature="sa(iiay)ss"),
+             "ItemIsMenu": dbus.Boolean(False),
+-            "Menu": dbus.ObjectPath("/NO_MENU"),
++            "Menu": dbus.ObjectPath("/Menu"),
+             "WindowId": dbus.Int32(self._icon_xid),
+         }
+ 
+@@ -206,7 +207,7 @@
+         dbus_name = dbus.service.BusName(bus_name, slot_bus, do_not_queue=True)
+-        sni = SNIItem(dbus_name, "/StatusNotifierItem", self)
++        sni = SNIItem(slot_bus, "/StatusNotifierItem", self)
+ 
+-        slot = {"sni": sni, "bus_name": bus_name, "dbus_name": dbus_name,
++        slot = {"sni": sni, "menu": TrayMenu(slot_bus, sni), "bus_name": bus_name, "dbus_name": dbus_name,
+                 "slot_bus": slot_bus,
+                 "xid": None, "window": None, "icon_ready": False}
+ 
+@@ -240,7 +241,10 @@
+             [self._display.intern_atom("_NET_WM_STATE_SKIP_TASKBAR"),
+              self._display.intern_atom("_NET_WM_STATE_SKIP_PAGER")])
+         self._tray_window.configure(x=-9999, y=-9999)
+-        self._tray_window.map()
++        # Keep the XEmbed parent unmapped so Niri never tiles or focuses it.
++        if self._display.get_selection_owner(sel_atom):
++            log("An X11 tray manager is already running")
++            return False
+         self._tray_window.change_property(
+             self._atoms["_NET_SYSTEM_TRAY_ORIENTATION"],
+             Xatom.CARDINAL, 32, [0])
+@@ -316,6 +320,7 @@
+ 
+             self._active_icons[icon_xid] = slot_idx
+ 
++            self._extract_icon(icon_xid)
+             # Register with watcher
+             for attempt in range(10):
+                 try:
+@@ -347,6 +352,7 @@
+ 
+         # Fully remove from DBus so waybar drops the icon
+         try:
++            slot["menu"].remove_from_connection()
+             slot["sni"].remove_from_connection()
+         except Exception:
+             pass
+@@ -530,6 +536,11 @@
+         slot = self._slots[self._active_icons[icon_xid]]
+         icon_win = slot["window"]
+         try:
++            try:
++                if wine_click(icon_win, button):
++                    return
++            except Exception as exc:
++                log(f"Wine click unavailable: {exc}")
+             geom = icon_win.get_geometry()
+             cx, cy = geom.width // 2, geom.height // 2
+             for EvType in [protocol.event.ButtonPress, protocol.event.ButtonRelease]:

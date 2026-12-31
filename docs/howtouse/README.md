@@ -12,6 +12,7 @@
 | purposes 単独利用 | 十分条件から NixOS の設定と検査を生成する | [purposes.md](./purposes.md) |
 | ユーザー管理 | ユーザーの追加と権限、利用目的別の利用ユーザー | [users.md](./users.md) |
 | 日本語フォント | Linux と Wine・Proton で日本語の字体を使う | [japanese-fonts.md](./japanese-fonts.md) |
+| MUSA Studio | Windows 版を専用 Wine で起動する | [musa.md](./musa.md) |
 | SSH 鍵と private repo | 鍵の配布と更新、private repo の clone と更新 | [private-repo-clone.md](./private-repo-clone.md) |
 | 短命 GitHub トークン発行 | GitHub App から 1 時間失効トークンを発行する手順 | [gh-oneshot-token.md](./gh-oneshot-token.md) |
 | Gemini Decisions API CLI | 端末やスクリプトから `gemini-decision-1` の確率判定を呼ぶ手順と設計 | [gemini-decisions.md](./gemini-decisions.md) |
