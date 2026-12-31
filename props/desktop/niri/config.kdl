@@ -77,9 +77,6 @@ binds {
     Mod+Alt+V { switch-focus-between-floating-and-tiling; }
 
     // スクリーンショット（Print 系は spin713 等の物理キー互換として残す）
-    Mod+Shift+S { screenshot; }
-    Mod+Ctrl+S { screenshot-screen; }
-    Mod+Alt+S { screenshot-window; }
     Print { screenshot; }
     Ctrl+Print { screenshot-screen; }
     Alt+Print { screenshot-window; }

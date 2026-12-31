@@ -28,6 +28,12 @@ niri_config(m, u) <= {
   dotfiles_mode(m, u), niri(m), terminal_exec(m),
   pkgs.adwaita-icon-theme in nixos.environment.systemPackages(m)
 }
+niri_capture(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./niri_capture.home.nix
+  ```,
+  niri_config(m, u), pipewire(m)
+}
 niri_draft(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./niri_draft.home.nix
