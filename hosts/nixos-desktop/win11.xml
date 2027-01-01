@@ -87,14 +87,6 @@
     </disk>
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='/var/lib/libvirt/images/ja-jp_windows_11_consumer_editions_version_25h2_x64_dvd_cd83d3e7.iso'/>
-      <backingStore/>
-      <target dev='sdb' bus='sata'/>
-      <readonly/>
-      <address type='drive' controller='0' bus='0' target='0' unit='1'/>
-    </disk>
-    <disk type='file' device='cdrom'>
-      <driver name='qemu' type='raw'/>
       <source file='/var/lib/libvirt/images/virtio-win-0.1.285.iso'/>
       <backingStore/>
       <target dev='sdc' bus='sata'/>

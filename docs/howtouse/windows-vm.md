@@ -101,7 +101,7 @@ VM 内の MotionPro から会社の PC へ RDP 接続している場合、クリ
    ```
 2. 通常通信がテザリングに漏れない設定で `tethering-` 始まりのプロファイルを作成します（Wi-Fi テザリングの例）。
    ```sh
-   nmcli connection add type wifi ifname wlp6s0 con-name tethering-wifi ssid '<スマホのSSID>' \
+   nmcli connection add type wifi ifname '*' con-name tethering-wifi ssid '<スマホのSSID>' \
      wifi-sec.key-mgmt wpa-psk \
      ipv4.method auto ipv4.never-default yes ipv6.method disabled
    nmcli --ask connection up tethering-wifi
@@ -115,7 +115,7 @@ VM 内の MotionPro から会社の PC へ RDP 接続している場合、クリ
 - 経路の確認:
   ```sh
   ip route get 1.1.1.1            # 通常通信は enp5s0 のまま
-  ip route get <接続先IP>         # 会社 VPN 宛てだけ wlp6s0（テザリング側）
+  ip route get <接続先IP>         # 会社 VPN 宛てだけテザリング側の Wi-Fi
   ```
 
 ## VM を再作成した場合の設定
