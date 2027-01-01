@@ -3,10 +3,14 @@
 import contextlib
 import http.client
 import http.server
+import os
+import pathlib
 import socket
+import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -57,12 +61,17 @@ class Origin(http.server.BaseHTTPRequestHandler):
 
 class OutboundProxy(unittest.TestCase):
     def setUp(self):
+        self.origin = self.serve_origin()
+        self.requested = []
+
+    def serve_origin(self, tls=None):
         origin = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Origin)
+        if tls:
+            origin.socket = tls.wrap_socket(origin.socket, server_side=True)
         threading.Thread(target=origin.serve_forever, daemon=True).start()
         self.addCleanup(origin.server_close)
         self.addCleanup(origin.shutdown)
-        self.origin = origin.server_port
-        self.requested = []
+        return origin.server_port
 
     def socks(self, status=0):
         """A SOCKS5 server that sends every destination to the origin, so any name is reachable only through it."""
@@ -89,19 +98,20 @@ class OutboundProxy(unittest.TestCase):
         self.addCleanup(listener.close)
         return listener.getsockname()[1]
 
-    def proxy(self, socks_port):
+    def proxy(self, socks_port, **env):
         process = subprocess.Popen(
             [sys.executable, SCRIPT, "--listen", "127.0.0.1:0"]
             + ["--socks", f"127.0.0.1:{socks_port}", "--socks-timeout", "1"],
             stdout=subprocess.PIPE,
             text=True,
+            env=os.environ | env,
         )
         self.addCleanup(process.stdout.close)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
         return int(process.stdout.readline().rpartition(":")[2])
 
-    def get(self, proxy, host, port, tunnel):
+    def get(self, proxy, host, port, tunnel, scheme="http"):
         conn = http.client.HTTPConnection("127.0.0.1", proxy, timeout=10)
         self.addCleanup(conn.close)
         if tunnel:
@@ -109,7 +119,7 @@ class OutboundProxy(unittest.TestCase):
             conn.request("GET", "/x?y=1")
         else:
             headers = {"Proxy-Authorization": "secret"}
-            conn.request("GET", f"http://{host}:{port}/x?y=1", headers=headers)
+            conn.request("GET", f"{scheme}://{host}:{port}/x?y=1", headers=headers)
         response = conn.getresponse()
         return response.status, response.read()
 
@@ -122,6 +132,30 @@ class OutboundProxy(unittest.TestCase):
                     self.get(proxy, "only-remote.invalid", 8443, tunnel), (200, b"GET /x?y=1 None")
                 )
                 self.assertEqual(self.requested, [(3, b"only-remote.invalid", 8443)])
+
+    def test_sends_https_urls_over_verified_tls(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        key, certificate = (str(pathlib.Path(directory.name, n)) for n in ("key.pem", "cert.pem"))
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+            + ["-keyout", key, "-out", certificate, "-subj", "/CN=test"]
+            + ["-addext", "subjectAltName=DNS:only-remote.invalid"],
+            check=True,
+            capture_output=True,
+        )
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(certificate, key)
+        self.origin = self.serve_origin(tls)
+        trusting = self.proxy(self.socks(), SSL_CERT_FILE=certificate, NIX_SSL_CERT_FILE=certificate)
+        cases = {
+            "trusted": (trusting, "only-remote.invalid", (200, b"GET /x?y=1 None")),
+            "another name": (trusting, "other.invalid", (502, b"")),
+            "unknown issuer": (self.proxy(self.socks()), "only-remote.invalid", (502, b"")),
+        }
+        for name, (proxy, host, expected) in cases.items():
+            with self.subTest(certificate=name):
+                self.assertEqual(self.get(proxy, host, 443, False, "https"), expected)
 
     def test_goes_directly_when_socks_fails(self):
         silent = serve(lambda conn: conn.recv(1) and threading.Event().wait())

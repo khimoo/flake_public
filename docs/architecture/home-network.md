@@ -22,7 +22,7 @@
 損失の原因は自宅回線そのものであり、通常のサーバ（CUBIC）の大半が遅くなる。遅い宛先を個別に列挙するホワイトリスト方式は、実ファイルや画像が別の CDN ドメインへ飛ぶため保守が続かない。そこで、`use_outbound_proxy` を選んだユーザーでは既定でプロキシを通し、問題が出た宛先だけを [outbound_proxy.nix](../../props/network/outbound_proxy.nix) の `blacklistDomains` に足すブラックリスト方式を採る。システム全体の `networking.proxy` はほかのユーザーにも入るので使わず、`home.sessionVariables` で選んだユーザーだけに絞る。
 
 - **ブラウザ** は PAC を読み、SOCKS5 を直接使う。失敗したら `DIRECT` に移る。Firefox 162 は失敗したプロキシを既定で 30 分使わないので、`network.proxy.failover_timeout` を短くする。
-- **ユーザーのセッションと `nix-daemon`** は、直結への切り替えを受け持つローカル HTTP プロキシ（`127.0.0.1:11081`）へ向ける。サーバが止まっていても自動で直結へ切り替わる。`home.sessionVariables` はログインセッション経由でユーザーサービス（`collect_xsaved` など）にも引き継がれるため、クラウド IP で制限されるサービスが出たら `blacklistDomains` へ足すか `without-proxy` で外す。
+- **ユーザーのセッションと `nix-daemon`** は、直結への切り替えを受け持つローカル HTTP プロキシ（`127.0.0.1:11081`）へ向ける。サーバが止まっていても自動で直結へ切り替わる。axios を使うプログラム（Heroic など）は `CONNECT` を使わず `https://` の URL をそのまま送るので、このプロキシが代わりに TLS でつなぎ、証明書を確かめる。`home.sessionVariables` はログインセッション経由でユーザーサービス（`collect_xsaved` など）にも引き継がれるため、クラウド IP で制限されるサービスが出たら `blacklistDomains` へ足すか `without-proxy` で外す。
 - **`without-proxy`** はプロキシの環境変数を外して 1 コマンドだけ直結で動かす。逆に `all_proxy` を付けたい場面のために **`via-proxy`** も残す。
 
 PAC と `no_proxy` の例外は一つの一覧（`localDomains ++ blacklistDomains`）から作る。`home.arpa` を含めるのは、[Web UI の名前](tailnet-web.md)がクライアント自身を指すからで、外すと開けなくなる。`127.0.0.1` を CIDR（`127.0.0.0/8`）と別に並べるのは、CIDR を解釈しないクライアントがローカルのサーバへプロキシ越しに繋ぐのを防ぐためである。PAC で名前を IP アドレスの範囲と比べると、ブラウザが手元で名前を引いて待つので、IP アドレスがそのまま書かれた URL だけを比べる。

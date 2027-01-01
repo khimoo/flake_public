@@ -10,6 +10,7 @@
 {
   outbound-proxy = python "outbound-proxy" ./outbound-proxy.py {
     args = [ ../outbound-proxy.py ];
+    tools = [ pkgs.openssl ];
   };
 
   # The tailnet gate in front of the board: the host's real Caddyfile with only ports and the log directory

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import contextlib
 import ipaddress
+import ssl
 import struct
 from urllib.parse import urlsplit
 
@@ -30,7 +31,7 @@ def split_address(text, default_port=None):
 
 
 def parse_request(head):
-    """(host, port, bytes to send upstream); the bytes are None for CONNECT."""
+    """(host, port, whether to wrap in TLS, bytes to send upstream); the bytes are None for CONNECT."""
     request, *fields = head[:-4].split(b"\r\n")
     try:
         method, target, version = request.decode("ascii").split(" ")
@@ -39,12 +40,13 @@ def parse_request(head):
     if not version.startswith("HTTP/1."):
         raise BadRequest(version)
     if method == "CONNECT":
-        return *split_address(target), None
+        return *split_address(target), False, None
     scheme, separator, rest = target.partition("://")
-    if not separator or scheme.lower() != "http":
+    default_port = {"http": 80, "https": 443}.get(scheme.lower())
+    if not separator or default_port is None:
         raise BadRequest(target)
     end = min((rest.find(c) for c in "/?#" if c in rest), default=len(rest))
-    host, port = split_address(rest[:end], 80)
+    host, port = split_address(rest[:end], default_port)
     path = rest[end:].partition("#")[0]
     if not path.startswith("/"):
         path = "/" + path
@@ -52,7 +54,7 @@ def parse_request(head):
     names = (b"connection", b"keep-alive", b"proxy-connection", b"proxy-authorization")
     kept = [f for f in fields if f.partition(b":")[0].strip().lower() not in names]
     lines = [f"{method} {path} {version}".encode(), *kept, b"Connection: close"]
-    return host, port, b"\r\n".join(lines) + b"\r\n\r\n"
+    return host, port, default_port == 443, b"\r\n".join(lines) + b"\r\n\r\n"
 
 
 def socks_address(host):
@@ -122,7 +124,7 @@ async def relay(client, upstream):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def handle(reader, writer, socks, socks_timeout):
+async def handle(reader, writer, socks, socks_timeout, tls):
     async def refuse(status):
         writer.write(f"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())
         with contextlib.suppress(OSError):
@@ -131,7 +133,7 @@ async def handle(reader, writer, socks, socks_timeout):
     try:
         try:
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), CLIENT_TIMEOUT)
-            host, port, request = parse_request(head)
+            host, port, secure, request = parse_request(head)
         except (BadRequest, asyncio.LimitOverrunError):
             return await refuse("400 Bad Request")
         except (OSError, EOFError, TimeoutError):
@@ -142,6 +144,15 @@ async def handle(reader, writer, socks, socks_timeout):
             print(f"failed: {host}:{port}: {error!r}", flush=True)
             return await refuse("502 Bad Gateway")
         try:
+            if secure:
+                # axios sends https:// URLs to a proxy like this instead of using CONNECT.
+                try:
+                    await upstream[1].start_tls(
+                        tls, server_hostname=host, ssl_handshake_timeout=DIRECT_TIMEOUT
+                    )
+                except (OSError, ValueError) as error:
+                    print(f"failed: {host}:{port}: {error!r}", flush=True)
+                    return await refuse("502 Bad Gateway")
             if request is None:
                 writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
             else:
@@ -154,8 +165,9 @@ async def handle(reader, writer, socks, socks_timeout):
 
 
 async def serve(listen, socks, socks_timeout):
+    tls = ssl.create_default_context()
     server = await asyncio.start_server(
-        lambda r, w: handle(r, w, socks, socks_timeout), *listen, limit=HEADER_LIMIT
+        lambda r, w: handle(r, w, socks, socks_timeout, tls), *listen, limit=HEADER_LIMIT
     )
     print("listening on {}:{}".format(*server.sockets[0].getsockname()[:2]), flush=True)
     async with server:
