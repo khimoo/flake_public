@@ -63,10 +63,15 @@ proton(m, u) <= {
   nixos.services.pipewire.alsa.support32Bit(m) = true
 }
 steam(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./steam.home.nix
+  ```,
   nixos.unsafe(m) ```nix
     import ./steam.nixos.nix
   ```,
   proton(m, u),
+  home.programs.steam.config.enable(m, u) = true,
+  home.programs.steam.config.defaultCompatTool(m, u) = "GE-Proton",
   nixos.programs.steam.enable(m) = true,
   nixos.programs.gamescope.enable(m) = true,
   nixos.programs.gamescope.capSysNice(m) = true,

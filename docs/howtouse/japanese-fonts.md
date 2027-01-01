@@ -33,7 +33,19 @@ WINEPREFIX="$HOME/.wine-app" wine-ja-run /path/to/wine アプリ.exe
 
 ## Steam
 
-Steam を再起動し、Steam の「設定」から「互換性」を開いて既定の互換ツールに **GE-Proton** を選ぶ。個別に互換ツールを指定しているゲームでは、ゲームのプロパティで GE-Proton を選ぶ。
+既定の互換ツールは **GE-Proton** で、[games.dsl](../../props/media/games.dsl) の `steam` が決める。Steam の画面で変えても、PC の次の起動か世代の切り替えの後に GE-Proton へ戻る。Steam は終了するときに設定ファイルを書き戻すので、起動中は書き換えず、終了してから書き換える。
+
+次のゲームは既定を使わない。ゲームのプロパティの「互換性」で GE-Proton を選ぶ。
+
+- Valve が互換ツールを決めているゲーム。Valve の指定は既定より優先される。
+- 個別に互換ツールを指定しているゲーム。
+
+新しい PC では、Steam に一度サインインして終了した後、次のコマンドで既定を書き込む。
+
+```sh
+systemctl --user start steam-config-patcher
+journalctl --user -u steam-config-patcher -n 5   # wrote config.vdf
+```
 
 この GE-Proton は、[中国語の書体を除いたもの](../../props/media/proton-ge.nix)である。[共通設定](../../props/media/proton.home.nix)は GE-Proton の protonfixes を使い、日本語フォントを設定する。
 
