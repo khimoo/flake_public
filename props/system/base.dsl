@@ -4,7 +4,7 @@ allow_unfree(m) <= {
 automatic_gc(m) <= {
   nixos.nix.gc.automatic(m) = true,
   nixos.nix.gc.dates(m) = ["weekly"],
-  nixos.nix.gc.options(m) = "--delete-older-than 30d"
+  nixos.nix.gc.options(m) = "--delete-older-than 7d"
 }
 automatic_store_optimisation(m) <= {
   nixos.nix.settings.auto-optimise-store(m) = true
