@@ -54,9 +54,9 @@ hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
 
 ## 1 台の中だけで常駐させる
 
-`local_hermes` を選ぶと、秘密も Tailscale も使わずに、Hermes の Gateway がそのホストの `hermes-agent.service` として常駐する。会話と cron が動き、Webapp は動かない。会社 PC 向けの [local_ai_agents](../wsl.md#ローカルのモデルで-ai-エージェントを使う) が右辺に挙げている。
+`local_hermes` を選ぶと、秘密も Tailscale も使わずに、Hermes の Gateway がそのホストの `hermes-agent.service` として常駐する。会話と cron が動き、Webapp は動かない。[nixos-work-wsl](../wsl.md#hermes-を使う) が選んでいる。
 
-使うモデルのサーバーは、ホストのファイルの `local.hermes.providers` に書く（[書き方](../wsl.md#ローカルのモデルで-ai-エージェントを使う)）。書いたものが `hermes model` の選択肢に出る。
+使うモデルのサーバーは、ホストのファイルの `local.hermes.providers` に書く（例: [nixos-work-wsl](../../../hosts/nixos-work-wsl/default.nix)）。書いたものが `hermes model` の選択肢に出る。
 
 - Hermes 1.0.6 は、コンテキストが 64,000 トークン未満のモデルでは会話を始めない（`agent/model_metadata.py` の `MINIMUM_CONTEXT_LENGTH`）。
 - 自分用サーバの `serve_hermes` と同じ `/etc/hermes/config.yaml` を書くので、同じホストで両方を選ぶと評価が止まる。

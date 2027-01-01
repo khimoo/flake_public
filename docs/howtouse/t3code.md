@@ -86,7 +86,7 @@ Hermes の `t3-pstack` スキルは、作業を `t3-pstack-run`（[t3-pstack-run
 `t3-pstack-run` は、T3 Code とリポジトリのあるホストで動かす。Hermes がどこで動いているかで、呼び方が変わる。
 
 - `serve_hermes` の Hermes（`nixos-oci`）：T3 Code は `nixos-desktop` にある。Hermes は、[hermes_hands](./cli-tools/hermes-agent.md#サーバの-hermes-に手元の-pc-を操作させる) が登録した接続先を `device="desktop"` で選び、`nixos-desktop` の `t3-pstack-run` を実行する。
-- `local_hermes` の Hermes（`nixos-work-wsl` など）：T3 Code も同じホストにあり、`device="desktop"` という選択肢はない。Hermes は `PATH` にある `t3-pstack-run` を手元で実行する。
+- `local_ai_agents` が入れる Hermes：T3 Code も同じホストにあり、`device="desktop"` という選択肢はない。Hermes は `PATH` にある `t3-pstack-run` を手元で実行する。
 
 ### プロバイダとモデル
 

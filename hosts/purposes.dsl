@@ -184,4 +184,6 @@ select {
   gui_editing(nixos-work-wsl, nixos)
   kitty_scrollback(nixos-work-wsl, nixos)
   japanese_input_wslg(nixos-work-wsl, nixos)
+  local_hermes(nixos-work-wsl, nixos)
+  hermes_desktop(nixos-work-wsl, nixos)
 }

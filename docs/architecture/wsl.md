@@ -44,13 +44,13 @@ Git は Home Manager の `~/.config/git/config` と `~/.gitconfig` の両方を�
 認証情報は会社から読めるディスクに残り、会話の履歴を通じて業務の内容が個人のアカウントに溜まる。
 使わないのに agents-private を置くと、その中身が会社から読めるリスクだけが残るので置かない。
 
-既定の選択では、`claude` と `codex` のコマンドも入らない。`local_ai_agents` を選ぶと入るが、コマンドがあるだけでは何も送られない。どのアカウントでログインするかは assertion で強制できないので、使い方の文書に書いて運用で守る。
+`claude` のコマンドは `local_hermes` と一緒に入り、`local_ai_agents` を選ぶと `codex` も入るが、コマンドがあるだけでは何も送られない。どのアカウントでログインするかは assertion で強制できないので、使い方の文書に書いて運用で守る。
 
 ### ローカルのモデルで AI エージェントを使うとき
 
 会社 PC の中で動くモデルを使えば、会社のコードを外部のサービスへ送らずに済む。そのための利用目的が [local_ai_agents](../../props/agents/agents.dsl) で、Claude Code、Codex、Hermes、T3 Code、agents-private の追従をまとめて入れる。Tailscale、age 鍵、自宅のサーバを使わないので、上の検査を通る。
 Hermes の Web 検索だけは、検索語と開く URL を Tavily などの外部のサービスへ送る（[hermes.nix](../../props/agents/hermes.nix) の `web`）。
-選ぶと agents-private の中身が会社から読めるようになるので、既定では選ばない。
+`local_ai_agents` を選ぶと agents-private の中身が会社から読めるようになるので、既定では Hermes だけを `local_hermes` と `hermes_desktop` で選ぶ。この 2 つは agents-private を置かない。
 
 - 個人用 PC の `use_ai_agents` は使えない。右辺の `agent_config` が持ち主の GitHub の鍵で clone し、`t3code` が自宅のモデルへの経路を要求するため、検査で止まる。
 - T3 Code は、モデルの接続先を持たない `t3code_standalone` と、自宅のモデルを足す `t3code` に分けた。モデルの宣言（`local.llm.providers`）が空なら、Pi と OpenCode の設定は作らない。
@@ -82,7 +82,7 @@ NixOS-WSL のモジュールは、platform の設定としてホストの `hardw
 ## Home Manager の個人設定を読まない
 
 `nixos` ユーザーは、持ち主の値（`hosts/owner.nix`）を使うコンポーネント（`git_identity`、`personal_files`、`agent_config` など）を選ばないので、持ち主の値を受け取らない。`khimoo` の Git の identity、Gemini の秘密、`antigravity-cli`、agents-private の設定は入らない。
-ユーザーの利用目的も [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で選ぶ。土台は `wsl_default_user` と `gui` で、Niri とログイン画面（greetd）は入れない。`wsl_default_user` は、選んだユーザーを WSL の既定のログインユーザーにする。二人が選ぶと評価が止まる。作業のための利用目的は、AI を使わずにプログラムを書く `programming_without_ai`、ng で編集する `gui_editing`、日本語を打つ `japanese_input_wslg` と、このホストの設定を管理する `etc_nixos_link` だけにする。ほかに、管理とネットワークの権限の規則を選ぶ。AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は[選ばない](#自分用のエージェント設定は既定で置かない)。AI エージェントを使うときは、`programming_without_ai` に [local_ai_agents](#ローカルのモデルで-ai-エージェントを使うとき) を足す。`programming_without_ai` は右辺の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、`hosts/purposes.dsl` の nixos-work-wsl の選択に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守る。ほかの利用目的を通して入ったときは、[検査](#持ち込んではならないものは評価で止める)が評価を止める。
+ユーザーの利用目的も [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で選ぶ。土台は `wsl_default_user` と `gui` で、Niri とログイン画面（greetd）は入れない。`wsl_default_user` は、選んだユーザーを WSL の既定のログインユーザーにする。二人が選ぶと評価が止まる。作業のための利用目的は、AI を使わずにプログラムを書く `programming_without_ai`、ng で編集する `gui_editing`、日本語を打つ `japanese_input_wslg`、手元のモデルで Hermes を動かす `local_hermes` と `hermes_desktop`、このホストの設定を管理する `etc_nixos_link` だけにする。ほかに、管理とネットワークの権限の規則を選ぶ。AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は[選ばない](#自分用のエージェント設定は既定で置かない)。AI エージェントは [Hermes だけを選び](#ローカルのモデルで-ai-エージェントを使うとき)、ほかも使うときは `programming_without_ai` に `local_ai_agents` を足す。`programming_without_ai` は右辺の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、`hosts/purposes.dsl` の nixos-work-wsl の選択に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守る。ほかの利用目的を通して入ったときは、[検査](#持ち込んではならないものは評価で止める)が評価を止める。
 checkout の場所は既定の `~/sagyo/flake_public` のまま（[checkout.nix](../../props/editor/checkout.nix) の既定値）。Neovim の設定がこのパスへの symlink なので、WSL でも同じ場所に clone する。
 
 ## ローカルのモデルを Windows の NVIDIA ドライバで動かす

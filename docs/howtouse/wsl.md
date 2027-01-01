@@ -115,15 +115,32 @@ Neovim の pyright にプロジェクト固有の `.venv` を認識させるに�
 
 Windows のアプリのために GPU を空けるときは、[モデルを手で降ろします](./local-llm.md#モデルを手で降ろす)。
 
-やめるときは、手順 4 の選択を消して switch し、`sudo rm -rf /var/lib/polystrata` でモデルを消します。
+やめるときは、このモデルを使う [Hermes の選択と値](#hermes-を使う)、手順 4 の選択を一緒に消して switch し、`sudo rm -rf /var/lib/polystrata` でモデルを消します。
 
 ## ローカルのモデルで AI エージェントを使う
 
-既定では AI エージェントを入れていません。会社 PC の中で動くモデルだけを使う場合は、Tailscale も age 鍵も置かずに、Hermes、T3 Code、Claude Code、Codex と、設定リポジトリ（agents-private）の追従を入れられます。
-設定リポジトリの中身は会社から読めるようになります。先に[設計](../architecture/wsl.md#ローカルのモデルで-ai-エージェントを使うとき)を読んで、置いてよいかを決めてください。
-モデルが手元にあっても、Hermes の Web 検索は検索語と開く URL を外部のサービス（Tavily など）へ送ります。会社の情報を検索させないでください。
-
 先に[ローカルのモデルを動かし](#ローカルのモデルを動かす)、WSL の中から `curl http://127.0.0.1:8080/v1/models` で一覧が返ることを確かめておきます。
+
+### Hermes を使う
+
+`hermes` コマンド、デスクトップアプリ、常駐する Gateway が入っています（[使い方](./cli-tools/hermes-agent.md)）。
+モデルが手元にあっても、Web 検索は検索語と開く URL を外部のサービス（Tavily など）へ送ります。モデルが自分の判断で検索することもあるので、外に出せない情報を会話に書くときは気を付けてください。
+
+最初に、既定のモデルを選びます。選ぶまで、Hermes は会話を始めません。
+
+```sh
+hermes config set model.provider local-qwen4
+hermes config set model.default qwen4-35b-a3b-gsq-rco-iq3_xxs
+hermes -z "17×23 は？"                  # 答えが返ることを確かめる
+systemctl --user status hermes-agent    # Gateway が動いていることを確かめる
+```
+
+やめるときは、[hosts/purposes.dsl](../../hosts/purposes.dsl) の `local_hermes` と `hermes_desktop`、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) の `local.hermes.providers` を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes` は残るので、手で消してください。
+
+### ほかのエージェントも足す
+
+Tailscale も age 鍵も置かずに、T3 Code、Claude Code、Codex と、設定リポジトリ（agents-private）の追従も入れられます。
+設定リポジトリの中身は会社から読めるようになります。先に[設計](../architecture/wsl.md#ローカルのモデルで-ai-エージェントを使うとき)を読んで、置いてよいかを決めてください。
 
 1. 自宅マシンで、[hosts/purposes.dsl](../../hosts/purposes.dsl) の nixos-work-wsl の選択に足します。`programming_without_ai` は残します。`translate_local` は、返信を日本語に書き直すときだけ選びます。
 
@@ -132,7 +149,7 @@ Windows のアプリのために GPU を空けるときは、[モデルを手で
    translate_local(nixos-work-wsl, nixos)
    ```
 
-2. [hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) に、モデルのサーバーを書きます。引数に `config` を足します。
+2. [hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) に、T3 Code と書き直しで使うモデルのサーバーを書きます。
 
    ```nix
    home-manager.users.nixos.local.llm = {
@@ -151,15 +168,9 @@ Windows のアプリのために GPU を空けるときは、[モデルを手で
        model = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
      };
    };
-   # 同じモデルを Hermes からも使う
-   local.hermes.providers =
-     let
-       hermes = import ../../props/agents/hermes.nix { inherit lib; };
-     in
-     lib.mapAttrs (_: hermes.provider_entry) config.home-manager.users.nixos.local.llm.providers;
    ```
 
-   `contextWindow` は、サーバーが実際に受け付ける長さに合わせます。Hermes 1.0.6 は 64,000 トークン未満のモデルでは会話を始めません。
+   `contextWindow` は、サーバーが実際に受け付ける長さに合わせます。
 
 3. push し、この PC で [deploy key を作って設定リポジトリを clone](./agent-config.md#持ち主の-github-の鍵を置かないホストへの導入) してから、[更新手順](#更新手順)で switch します。
 
@@ -174,7 +185,7 @@ Windows のアプリのために GPU を空けるときは、[モデルを手で
 
    `pi` は `local` のモデルを表示します。最後のコマンドは `~/.ssh/id_agents_private` だけを表示します。会社の鍵も出たときは、`~/.ssh/config` の `Host *` に書いた `IdentityFile` を `Host github.com` に移してください。
 
-5. Hermes のモデルを `hermes model` で選びます。T3 Code は、[画面で Pi を有効にする手順](./t3code.md#pi-でローカルモデルを使う)に従います。
+5. T3 Code は、[画面で Pi を有効にする手順](./t3code.md#pi-でローカルモデルを使う)に従います。
 
 6. Hermes から T3 Code に作業を渡す場合は、T3 の画面で Pi のスレッドを開き、`$setup-pstack` で役を Pi に割り当てます。割り当ては、この PC の `~/.config/pstack-t3/roles.json` にだけ書かれます。
 
@@ -186,7 +197,7 @@ Windows のアプリのために GPU を空けるときは、[モデルを手で
 
 `translate_local` は、Claude Code の返信と、Hermes の返信のうち ID に `qwen` を含むモデルのものを書き直します。
 
-やめるときは、手順 1 の選択と手順 2 の値を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes`、`~/.pi`、`~/.t3` と clone した設定リポジトリは残るので、手で消してください。
+やめるときは、手順 1 の選択と手順 2 の値を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.pi`、`~/.t3` と clone した設定リポジトリは残るので、手で消してください。
 
 ## kitty と GUI アプリ
 
@@ -200,7 +211,7 @@ ng（GUI の Neovim）では、WSL の中で動く fcitx5 と Meltype で日本�
 ## この PC に配置してはならないもの
 
 - age 秘密鍵（`~/.config/sops/age/keys.txt`）: 同一の鍵で自宅マシンログイン用の `lan_ssh_key` や GitHub 用の `git_ssh_key` まで復号できてしまうため。
-- 個人アカウントでの Claude や Codex へのログイン: 会社のソースコードや業務情報が、会社契約のない外部サービスへ個人として送信されてしまうリスクがあるほか、認証情報（`~/.claude/.credentials.json`、`~/.codex/auth.json`）が社内から参照可能なディスク上に残ってしまうため。[local_ai_agents](#ローカルのモデルで-ai-エージェントを使う) を選ぶと `claude` や `codex` のコマンドも入りますが、社用アカウントが支給されるまではログインしないでください。
+- 個人アカウントでの Claude や Codex へのログイン: 会社のソースコードや業務情報が、会社契約のない外部サービスへ個人として送信されてしまうリスクがあるほか、認証情報（`~/.claude/.credentials.json`、`~/.codex/auth.json`）が社内から参照可能なディスク上に残ってしまうため。`claude` のコマンドは Hermes と一緒に入り、[local_ai_agents](#ほかのエージェントも足す) を選ぶと `codex` も入りますが、社用アカウントが支給されるまではログインしないでください。
 - `khimoo` の push 権限を持つ認証情報: WSL の仮想ディスクは、会社の端末管理ツールや管理者から閲覧可能な状態にあるため。
 
 利用目的を足した結果、秘密の復号、持ち主の Git identity や SSH 鍵、非公開リポジトリの自動の clone、sshd、Tailscale、リモートビルド、自宅のモデルのどれかが入ると、`nixos-work-wsl:` で始まるエラーが出て評価が止まります（[止めるものの一覧](../architecture/wsl.md#持ち込んではならないものは評価で止める)）。エラーに出た利用目的を選択から外してください。
