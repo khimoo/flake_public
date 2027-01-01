@@ -101,6 +101,7 @@ VRAM が 6 GB の GPU は、上流が確かめた範囲の外にある。上流�
 
 会社 PC でも自宅と同じ kitty と Neovim で作業するため、[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `gui` を選ぶ。
 kitty は Windows 向けの配布物がないので WSL の中で動かし、WSLg で表示する。`wsl.startMenuLaunchers` で `.desktop` ファイルを Windows のスタートメニューに並べる。
+NixOS-WSL の activation は、ユーザーのアプリの一覧（`/etc/profiles`）が新しくなる前に `.desktop` ファイルを写すので、`/etc` の更新を待たせている（[windows.dsl](../../props/windows/windows.dsl) の `windows_start_menu`）。
 
 2026-10-14 に会社 PC で確かめたこと:
 

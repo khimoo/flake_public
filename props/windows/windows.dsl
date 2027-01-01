@@ -23,6 +23,9 @@ windows_vm_images(m) <= {
   ```
 }
 windows_start_menu(m) <= {
-  nixos.wsl.startMenuLaunchers(m) = true
+  nixos.wsl.startMenuLaunchers(m) = true,
+  # NixOS-WSL の copy-launchers は /etc/profiles から写すのに、/etc を更新する etc を待たない。待たせないと、
+  # 足したアプリが、次の switch か WSL の再起動までスタートメニューに出ない。
+  "etc" in nixos.system.activationScripts.copy-launchers.deps(m)
 }
 write_doc_with_windows(m, u) <= { windows_vm_gui(m, u), use_ai_agents(m, u) }
