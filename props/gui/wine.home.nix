@@ -4,12 +4,10 @@ let
   wine = import ./wine-ja.nix { inherit pkgs; };
 in
 {
-  local.gui_apps.wine = [
-    {
-      pkg = wine.package;
-      gpu = "main";
-    }
-  ];
+  local.gui_apps.wine = {
+    pkg = wine.package;
+    gpu = "main";
+  };
   systemd.user.services.wine-sni-bridge = {
     Unit = {
       Description = "Bridge XEmbed tray icons to Quickshell";

@@ -7,22 +7,20 @@
 
 アプリはユーザーの利用目的ごとに選びます。[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択に、`web_procedures`（右辺の `web_browsing` が Zen を既定ブラウザにし、Firefox、Brave、Google Chrome も入れる）、`draw`（右辺の `inkscape`）、`work_ss`（右辺の `teams_dispatcher`）などを挙げます（[purpose-config.md](./purpose-config.md)）。無効にするには選択から対応する利用目的を外します。kitty とフォントは [gui.home.nix](../../props/gui/gui.home.nix) が担当します。`gui`、`desktop`、`japanese_input` は、desktop と spin713 では `personal_pc` の右辺から、会社 PC では選択の `gui(nixos-work-wsl, nixos)` から入ります。
 
-規則の右辺に `gui_apps` を含め、Home Manager のモジュールから `local.gui_apps.<機能名>` にアプリを追加します。[gui_apps.home.nix](../../props/gui/gui_apps.home.nix) がパッケージ、描画に使う GPU、Wayland 起動設定、MIME タイプの関連付けをまとめます。[資料を読む設定](../../props/notes/read_materials.home.nix) では次のように PDF を開くアプリを指定します。
+規則の右辺に `gui_apps` を含め、`home.local.gui_apps.<アプリの名前>` の各欄にアプリを書きます。[gui_apps.home.nix](../../props/gui/gui_apps.home.nix) がパッケージ、描画に使う GPU、Wayland 起動設定、MIME タイプの関連付けをまとめます。[資料を読む規則](../../props/notes/notes.dsl) では次のように PDF を開くアプリを指定します。
 
-```nix
-local.gui_apps.read_materials = [
-  {
-    pkg = pkgs.zathura;
-    gpu = "main";
-    desktop = "org.pwmt.zathura-pdf-mupdf.desktop";
-    mime = [ "application/pdf" ];
-  }
-];
+```text
+home.local.gui_apps.zathura_pdf.pkg(m, u) = pkgs.zathura,
+home.local.gui_apps.zathura_pdf.gpu(m, u) = "main",
+home.local.gui_apps.zathura_pdf.desktop(m, u) = "org.pwmt.zathura-pdf-mupdf.desktop",
+home.local.gui_apps.zathura_pdf.mime(m, u) = ["application/pdf"]
 ```
+
+パッケージを式で組み立てるアプリ（flake の入力から取るもの、`programs.*` の `finalPackage`、`callPackage` するもの）は、エントリ全体を Home Manager のモジュールの `local.gui_apps.<アプリの名前>` に書きます（例: [obs.home.nix](../../props/media/obs.home.nix)）。
 
 zathura は形式ごとに別の .desktop（`org.pwmt.zathura-pdf-mupdf.desktop`、`org.pwmt.zathura-djvu.desktop` など）を持つため、同じパッケージを形式ごとのエントリに分けて書きます。
 
-エントリを削除すると、エントリから自動生成される設定もすべて削除されます。ただし、独立して定義されている外部設定への参照関係は別途確認してください。ターミナルエミュレータは専用のモジュールが担当します。Firefox、Zen、Brave、OBS は `programs.*` のモジュールがパッケージを入れるので、エントリには `external = true` を書きます。また、Discord、Slack、Spotify、Zoom などの URL スキームも各エントリの `mime` で指定します。.desktop の名前や実行ファイルの名前は コンポーネント定義からは調べられないので、`desktop` と `bin` に書きます。Wayland 起動は `wayland = true` で指定します。Obsidian の導入とスキーム登録は [obsidian.home.nix](../../props/notes/obsidian.home.nix) で管理します。パッケージと上の生成設定だけで足りるアプリは、`gui_apps` に寄与するだけのコンポーネントにします（例: [zoom.home.nix](../../props/gui/zoom.home.nix)）。それ以外の設定も持つ GUI アプリのコンポーネント（例: [inkscape.home.nix](../../props/media/inkscape.home.nix)、[media.dsl](../../props/media/media.dsl)）も、右辺に `gui_apps` を挙げます。どちらも、アプリを使う利用目的のコンポーネントの右辺から参照します。
+エントリを削除すると、エントリから自動生成される設定もすべて削除されます。ただし、独立して定義されている外部設定への参照関係は別途確認してください。ターミナルエミュレータは専用のモジュールが担当します。Firefox、Zen、Brave、OBS は `programs.*` のモジュールがパッケージを入れるので、エントリには `external = true` を書きます。また、Discord、Slack、Spotify、Zoom などの URL スキームも各エントリの `mime` で指定します。.desktop の名前や実行ファイルの名前は コンポーネント定義からは調べられないので、`desktop` と `bin` に書きます。Wayland 起動は `wayland = true` で指定します。Obsidian の導入とスキーム登録は [obsidian.home.nix](../../props/notes/obsidian.home.nix) で管理します。パッケージと上の生成設定だけで足りるアプリは、`gui_apps` に寄与するだけの規則にします（例: [apps.dsl](../../props/gui/apps.dsl) の `zoom`）。それ以外の設定も持つ GUI アプリのコンポーネント（例: [inkscape.home.nix](../../props/media/inkscape.home.nix)、[media.dsl](../../props/media/media.dsl)）も、右辺に `gui_apps` を挙げます。どちらも、アプリを使う利用目的のコンポーネントの右辺から参照します。
 
 ## 既定ブラウザの変更と更新
 

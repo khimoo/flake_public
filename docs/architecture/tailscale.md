@@ -1,7 +1,7 @@
 # Tailscale の設計
 
 使い方: [Tailscale](../howtouse/tailscale.md)
-実装: [tailscale.nix](../../props/network/tailscale.nix)、[ssh.nix](../../props/network/ssh.nix) と [ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)（`-ts` の接続名）、自分用サーバの [expose_services](../../props/network/ssh.dsl)（linger）、[stay_awake.nixos.nix](../../props/desktop/stay_awake.nixos.nix)（サスペンド）、[remote.dsl](../../props/desktop/remote.dsl) と [use_remote_desktop.home.nix](../../props/desktop/use_remote_desktop.home.nix)（waypipe）
+実装: [tailscale.nix](../../props/network/tailscale.nix)、[ssh.nix](../../props/network/ssh.nix) と [ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)（`-ts` の接続名）、自分用サーバの [expose_services](../../props/network/ssh.dsl)（linger）、[desktop.dsl](../../props/desktop/desktop.dsl) の `stay_awake`（サスペンド）、[remote.dsl](../../props/desktop/remote.dsl) と [use_remote_desktop.home.nix](../../props/desktop/use_remote_desktop.home.nix)（waypipe）
 
 自宅 LAN の外にいるラップトップから、デスクトップへの SSH とリモートビルドを通すための構成。
 

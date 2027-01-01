@@ -4,10 +4,8 @@ let
 in
 {
   local.neovim.ng = [ { specs = [ ./ng.lua ]; } ];
-  local.gui_apps.ng = [
-    {
-      pkg = _NG_PKG;
-      gpu = "main";
-    }
-  ];
+  local.gui_apps.ng = {
+    pkg = _NG_PKG;
+    gpu = "main";
+  };
 }

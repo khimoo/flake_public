@@ -67,13 +67,11 @@ in
 {
   imports = [ inputs.zen-browser.homeModules.beta ];
   programs.zen-browser.enable = true;
-  local.gui_apps.zen_browser = [
-    {
-      pkg = config.programs.zen-browser.finalPackage;
-      gpu = "main";
-      external = true;
-    }
-  ];
+  local.gui_apps.zen_browser = {
+    pkg = config.programs.zen-browser.finalPackage;
+    gpu = "main";
+    external = true;
+  };
   programs.zen-browser.profiles.default = {
     isDefault = true;
     settings = browser_common.settings // {

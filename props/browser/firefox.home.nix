@@ -14,13 +14,11 @@ let
   };
 in
 {
-  local.gui_apps.firefox = [
-    {
-      pkg = config.programs.firefox.finalPackage;
-      gpu = "main";
-      external = true;
-    }
-  ];
+  local.gui_apps.firefox = {
+    pkg = config.programs.firefox.finalPackage;
+    gpu = "main";
+    external = true;
+  };
   programs.firefox.profiles.default = {
     isDefault = true;
     settings = settings';

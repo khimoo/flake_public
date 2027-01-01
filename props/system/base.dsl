@@ -23,9 +23,9 @@ cpu_boost(m) <= {
   ```
 }
 emulate_aarch64(m) <= {
-  nixos.unsafe(m) ```nix
-    import ./emulate_aarch64.nixos.nix
-  ```
+  # aarch64-linux のプログラムを QEMU で動かし、aarch64 のホスト（nixos-oci）の構成をビルドできるようにする。
+  # NixOS が Nix の extra-platforms にも aarch64-linux を足す。
+  "aarch64-linux" in nixos.boot.binfmt.emulatedSystems(m)
 }
 failure_notify(m, u) <= {
   home.unsafe(m, u) ```nix
@@ -88,9 +88,11 @@ passwordless_rebuild(m, u) <= {
   system_administration(m, u)
 }
 personal_folders(m, u) <= {
-  nixos.unsafe(m, data_device(m)) ```nix
-    import ./personal_folders.nixos.nix
-  ```,
+  # btrfs の subvol= は subvol の根しか指せないので、subvol をホームへ直接マウントする形では、ユーザーを足すたびに
+  # subvol を手で作ることになる。1 つの subvol をここに載せ、各ホームへは personal_folders.user.nix が bind mount する。
+  nixos.fileSystems."/mnt/personal".device(m) = data_device(m),
+  nixos.fileSystems."/mnt/personal".fsType(m) = "btrfs",
+  nixos.fileSystems."/mnt/personal".options(m) = ["subvol=@personal", "noatime", "compress=zstd"],
   nixos.unsafe(m, u) ```nix
     import ./personal_folders.user.nix
   ```

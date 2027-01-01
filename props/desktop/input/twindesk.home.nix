@@ -33,13 +33,11 @@ in
       run ${lib.getExe' pkgs.python3 "python3"} ${disable_edge_drag} "${settings_path}"
     fi
   '';
-  local.gui_apps.twindesk = [
-    {
-      pkg = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      gpu = "compositor";
-      bin = "twindesk";
-      desktop = "twindesk.desktop";
-      wayland = true;
-    }
-  ];
+  local.gui_apps.twindesk = {
+    pkg = inputs.twindesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
+    gpu = "compositor";
+    bin = "twindesk";
+    desktop = "twindesk.desktop";
+    wayland = true;
+  };
 }

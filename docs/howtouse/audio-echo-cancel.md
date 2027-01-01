@@ -4,7 +4,7 @@ nixos-desktop および nixos-spin713 の PipeWire に、WebRTC ベースのエ�
 処理後の仮想マイクは `Echo-Cancel Microphone`（node.name は `echo-cancel-source`）となり、AEC に入力する実マイクはホストごとの `hosts/<ホスト>/default.nix` の `echo_cancel_source` で指定する（desktop は HyperX SoloCast、spin713 は内蔵マイクの `alsa_input.platform-avs_dmic.19.auto.stereo-fallback`）。
 
 設計: [WebRTC エコーキャンセルの設計](../architecture/audio-echo-cancel.md)
-実装: [call_audio.nixos.nix](../../props/hardware/call_audio.nixos.nix) / [call_audio_virtual_sink.nixos.nix](../../props/hardware/call_audio_virtual_sink.nixos.nix)
+実装: [call_audio.nixos.nix](../../props/hardware/call_audio.nixos.nix) / [audio.dsl](../../props/hardware/audio.dsl) の `call_audio_virtual_sink`
 
 ## 使い方
 

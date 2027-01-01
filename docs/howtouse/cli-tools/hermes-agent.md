@@ -2,7 +2,7 @@
 
 Nous Research の Hermes Agent を `hermes` として入れ、ネイティブデスクトップアプリの Hermes Desktop も `hermes-desktop` として入れる。
 作業の経験から手順をスキルとして書き足し、使いながら直す AI エージェントである。
-パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `hermes-agent` と `hermes-desktop` を使い、[tools.dsl](../../../props/agents/tools.dsl) と [hermes_desktop.home.nix](../../../props/agents/hermes_desktop.home.nix) が入れる。[use_ai_agents](../../../props/agents/agents.dsl) の右辺にあるので、AI エージェントを使う利用目的（`programming` など）を選んだユーザーに入る。
+パッケージは [llm-agents.nix](https://github.com/numtide/llm-agents.nix) の `hermes-agent` と `hermes-desktop` を使い、[tools.dsl](../../../props/agents/tools.dsl) が入れる。[use_ai_agents](../../../props/agents/agents.dsl) の右辺にあるので、AI エージェントを使う利用目的（`programming` など）を選んだユーザーに入る。
 
 ## 初回の設定
 

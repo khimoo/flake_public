@@ -14,7 +14,7 @@ Zen の flake は、ホストと同じ `nixpkgs` 入力を参照します。別�
 
 ## ブラウザ以外の関連付け
 
-[gui_apps.home.nix](../../props/gui/gui_apps.home.nix) は、アプリの `mime` から `xdg.mimeApps.defaultApplications` を作ります。アプリの追加と関連付けの追加を同じエントリで行えるためです。同じ MIME を複数のエントリに書くと、後のエントリが優先されます。
+[gui_apps.home.nix](../../props/gui/gui_apps.home.nix) は、アプリの `mime` から `xdg.mimeApps.defaultApplications` を作ります。アプリの追加と関連付けの追加を同じエントリで行えるためです。同じ MIME を複数のエントリに書くと、どのアプリで開くか決まらないので評価が止まります。
 
 Discord・Slack・Spotify・Zoom の URL スキームも、各エントリの `mime` に書きます。portal 経由のスキーム解決を確実にするための指定です（[理由](./xdg-scheme-workaround.md)）。Obsidian のスキームは [obsidian.home.nix](../../props/notes/obsidian.home.nix) が担当し、利用目的 `grow_notes` か `write_documents` の右辺から `obsidian` が入った場合だけ登録します。
 

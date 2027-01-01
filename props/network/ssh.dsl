@@ -40,7 +40,15 @@ ssh_route(client, cu, server, su) <= {
   lan_ssh_key(client, cu)
 }
 ssh_server(m) <= {
-  nixos.unsafe(m) ```nix
-    import ./ssh_server.nixos.nix
-  ```
+  # 公開鍵を入れるのは持ち主のアカウント（personal_files）。
+  nixos.services.openssh.enable(m) = true,
+  nixos.services.openssh.openFirewall(m) = true,
+  nixos.services.openssh.settings.PasswordAuthentication(m) = false,
+  nixos.services.openssh.settings.KbdInteractiveAuthentication(m) = false,
+  nixos.services.openssh.settings.PermitRootLogin(m) = "no",
+  # mDNS で <ホスト名>.local を知らせる。
+  nixos.services.avahi.settings.publish.disable-publishing(m) = false,
+  nixos.services.avahi.settings.publish.publish-addresses(m) = true,
+  nixos.services.avahi.settings.publish.publish-domain(m) = true,
+  nixos.services.avahi.settings.publish.publish-workstation(m) = true
 }

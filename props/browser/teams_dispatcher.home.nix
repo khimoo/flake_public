@@ -24,18 +24,6 @@ let
   ];
 in
 {
-  local.gui_apps.teams_dispatcher = [
-    {
-      pkg = pkgs.junction;
-      gpu = "main";
-    }
-    {
-      pkg = pkgs.teams-for-linux;
-      gpu = "main";
-      bin = "teams-for-linux";
-      chromium = true;
-    }
-  ];
   # 同じアイコンのアカウントを区別するため、Junction にアプリ名を表示させる。
   dconf.settings."re/sonny/Junction".show-app-names = true;
   home.file = {

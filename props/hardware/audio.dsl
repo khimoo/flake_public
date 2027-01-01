@@ -8,9 +8,8 @@ call_audio(m) <= {
   pipewire(m)
 }
 call_audio_virtual_sink(m) <= {
-  nixos.unsafe(m) ```nix
-    import ./call_audio_virtual_sink.nixos.nix
-  ```,
+  # エコーキャンセルを仮想スピーカー（Echo-Cancel Sink）経由にし、通常の再生中にマイクと AEC が動くのを防ぐ。
+  nixos.local.call_audio.virtual_sink(m) = true,
   call_audio(m)
 }
 pipewire(m) <= {

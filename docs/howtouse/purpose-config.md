@@ -54,6 +54,7 @@ fonts(m, u) <= { font_preference(m, u, "PlemolJP Console NF") }
 ````
 
 - option は適用先を表す名前から書き始め、末尾の括弧にターゲットを渡します。NixOS は `nixos.<option>(m)`、OS アカウント（`users.users.<u>`）は `account.<option>(m, u)`、Home Manager は `home.<option>(m, u)` です。
+- option の名前に `.` や `/` を含む部分があるときは、Nix と同じように引用符で囲みます（例: `nixos.boot.kernel.sysctl."vm.swappiness"(m) = 180`）。
 - 選んだ人のユーザー名 `u` はそのまま値として使えます（例: `nixos.wsl.defaultUser(m) = u`）。
 - 選んだ人をグループに入れるだけなら、`"audio" in account.extraGroups(m, u)` と書きます。手書きのモジュールは要りません。
 - 左辺で束縛した識別子（`m`、`u`、`name` など）は変数、それ以外の裸の識別子（`nixos-desktop`、`pomu` など）は文字列と同じ定数記号として扱われます。
@@ -61,6 +62,8 @@ fonts(m, u) <= { font_preference(m, u, "PlemolJP Console NF") }
 - GPU や KVM のような実機の条件は書けません。その機械で動く利用目的や事実を選んでください（[分担](../architecture/purpose-config.md#利用目的とホストのモジュールの分担)）。
 
 ## 手書きのモジュールを追加する
+
+決まった値を入れるだけの設定は、モジュールにせず、上の要求として書きます（[理由](../architecture/purpose-config.md#要求と-unsafe-の分担)）。
 
 DSL と同じディレクトリにファイルを置き、規則の右辺に、そのファイルを import する `unsafe` のコードブロックを加えます。閉じる ```` ``` ```` は行頭に置きます。インデントは自由です。後ろに別の要求が続くときは改行するか閉じた直後にカンマを書きます。短いモジュールは、ファイルを作らずにブロックの中へ直接書けます。
 

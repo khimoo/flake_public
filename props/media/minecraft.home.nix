@@ -1,12 +1,6 @@
 # 手段: Minecraft で遊ぶ（Prism Launcher と、インスタンスのバックアップ）。
-{ pkgs, ... }:
+{ ... }:
 {
-  local.gui_apps.minecraft = [
-    {
-      pkg = pkgs.prismlauncher;
-      gpu = "main";
-    }
-  ];
   programs.prismlauncher = {
     enable = true;
     # local.gui_apps が入れる。

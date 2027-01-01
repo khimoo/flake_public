@@ -7,15 +7,4 @@
   services.udev.extraRules = ''
     KERNEL=="uinput", SUBSYSTEM=="misc", GROUP:="input", MODE="0660", OPTIONS+="static_node=uinput"
   '';
-  # TwinDesk の仮想入力デバイス（linux-helper/src/wl.c）を keyd が掴むと、
-  # 注入したクリックが keyd virtual pointer から再出力され、TwinDesk 自身がローカルクリック
-  # （takeBack）と誤認して遠隔操作を終了してしまう（キー入力も二重変換になる）ため除外する。
-  local.keyd.twindesk = [
-    {
-      exclude_default_ids = [
-        "1209:7d01"
-        "1209:7d02"
-      ];
-    }
-  ];
 }

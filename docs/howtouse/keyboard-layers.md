@@ -9,7 +9,7 @@ HID の入力形式、keyd のキーコード変換、Niri の XKB とショー�
 | 層 | 担当役割 | 設定場所 | 調査用ツール |
 |----|------|------|-----------|
 | HID | 機器の申告を Linux のキー入力に変換。HHKB-BT の音量キーは HID-BPF で申告を補正 | [HHKB-BT 補正](../../props/desktop/hhkb-bt-audio/) | HID の生レポートと evdev の比較 |
-| keyd | evdev レベルのキーコード変換 | `/etc/keyd/*.conf`（[keyd.nixos.nix](../../props/hardware/keyd.nixos.nix) が集約） | `keyd monitor`, `keyd listen` |
+| keyd | evdev レベルのキーコード変換 | `/etc/keyd/*.conf`（各規則が `services.keyd.keyboards` に書く） | `keyd monitor`, `keyd listen` |
 | xkb | レイアウトとシフトレベル（Shift / AltGr） | [xkb.nix](../../props/desktop/input/xkb.nix) を正本とし、Niri（`generated.kdl`）とログイン画面（`services.xserver.xkb` と `console.useXkbConfig`）の両方が参照 | `xkbcli compile-keymap`, `xkbcli interactive-wayland` |
 | コンポジタ / アプリ | Niri のショートカット、IME（fcitx5）、各アプリケーション | [config.kdl](../../props/desktop/niri/config.kdl)、各アプリケーションの設定 | Niri の `Mod+?`、各アプリケーションの設定画面 |
 
@@ -20,7 +20,7 @@ XKB の既定配列 `us+altgr-intl` は [xkb.nix](../../props/desktop/input/xkb.
 
 例として、spin713 では Alt+Backspace で Delete が入力されますが、xkb 側にはその定義は存在しません。`/etc/keyd/internal.conf` の `[alt]` セクションに記述された `backspace=delete` が実際の挙動を定義しています。
 
-Meltype の日本語と英数は、spin713 の内蔵キーボードでも HHKB などの外付けでも **左 Alt+Space** で切り替えます（[ime_toggle_key.nix](../../props/desktop/input/ime_toggle_key.nix)）。Caps Lock は大文字固定のまま、右 Alt（AltGr）はアクセント入力のままです。
+Meltype の日本語と英数は、spin713 の内蔵キーボードでも HHKB などの外付けでも **左 Alt+Space** で切り替えます（[input.dsl](../../props/desktop/input/input.dsl) の `ime_toggle_key`）。Caps Lock は大文字固定のまま、右 Alt（AltGr）はアクセント入力のままです。
 
 ## HHKB Professional BT の音量キー
 
@@ -57,11 +57,11 @@ f1=f1                検索キー + F1 で本来のファンクションキー�
 backspace=delete     Alt+Backspace で Delete
 ```
 
-設定の生成元は以下のとおりです。[keyd.nixos.nix](../../props/hardware/keyd.nixos.nix) が、各コンポーネントとマシン定義の割り当てを `default.conf`（内蔵キーボードなど除外 ID 以外のすべてのキーボード）と追加のキーボードにまとめます。Super の単押しは keyd では変換せず、Niri のリリースバインドがハブを開きます（[設計](../architecture/niri.md#super-単押しは-niri-のリリースバインドで受ける)）。
+設定の生成元は以下のとおりです。各規則が `services.keyd.keyboards` に直接書き、NixOS が `default.conf`（内蔵キーボードなど除外 ID 以外のすべてのキーボード）と追加のキーボードにまとめます。同じキーに違う割り当てを書くと、評価が止まります。Super の単押しは keyd では変換せず、Niri のリリースバインドがハブを開きます（[設計](../architecture/niri.md#super-単押しは-niri-のリリースバインドで受ける)）。
 
 | 対象 | 設定ファイル | 内容 |
 |--------|---------|------|
-| `ime_toggle_key` を使うホスト | [ime_toggle_key.nix](../../props/desktop/input/ime_toggle_key.nix) | `default.conf` へ左 Alt+Space の IME 切り替えを寄与 |
+| `ime_toggle_key` を使うホスト | [input.dsl](../../props/desktop/input/input.dsl) | `default.conf` へ左 Alt+Space の IME 切り替えを寄与 |
 | nixos-spin713 | 利用目的 `internal_keyboard`（[internal_keyboard.nixos.nix](../../props/hardware/internal_keyboard.nixos.nix)） / [hosts/nixos-spin713/default.nix](../../hosts/nixos-spin713/default.nix) | 内蔵キーボード（`internal.conf`：ChromeOS 配列の再現、左 Ctrl の位置を Super にする `layer(meta)`）を寄与し、`default.conf` から内蔵 ID を除外 |
 | nixos-desktop | 利用目的 `mouse_turbo`（[mouse_turbo.nixos.nix](../../props/hardware/mouse_turbo.nixos.nix)） | `default.conf` へ右 Alt による右クリック連打レイヤー（`◇ + 右 Alt` でオン/オフ切替、起動時はオフ）を寄与 |
 

@@ -13,16 +13,6 @@ let
   );
 in
 {
-  local.gui_apps.t3code_desktop = [
-    {
-      pkg = pkgs.t3code-desktop;
-      gpu = "compositor";
-      bin = "t3code-desktop";
-      desktop = "t3code.desktop";
-      mime = [ "x-scheme-handler/t3code" ];
-      wayland = true;
-    }
-  ];
   # 既定ではアプリも ~/.t3 でサーバーを立てようとし、t3code.service が使用中なのでエラーを出して終了する。
   # アプリが窓の位置などを同じファイルに書くので、リンクにせず、無いときだけ置く。
   home.activation.t3codeDesktopSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

@@ -2,12 +2,10 @@
 # 起動中だけ GameMode で GPU と CPU の性能設定を固定するので gamemode を使う（docs/howtouse/blender.md）。
 { pkgs, ... }:
 {
-  local.gui_apps.blender = [
-    {
-      pkg = pkgs.callPackage ./blender-gpu-defaults {
-        blender = pkgs.pkgsRocm.blender;
-      };
-      gpu = "main";
-    }
-  ];
+  local.gui_apps.blender = {
+    pkg = pkgs.callPackage ./blender-gpu-defaults {
+      blender = pkgs.pkgsRocm.blender;
+    };
+    gpu = "main";
+  };
 }

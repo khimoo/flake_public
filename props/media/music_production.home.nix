@@ -38,20 +38,10 @@ in
     pkgs.pipewire.jack
     pkgs.lilypond
   ];
-  local.gui_apps.music_production = [
-    {
-      pkg = jackApps;
-      gpu = "main";
-    }
-    {
-      pkg = pkgs.qpwgraph;
-      gpu = "main";
-    }
-    {
-      pkg = pkgs.pavucontrol;
-      gpu = "main";
-    }
-  ];
+  local.gui_apps.music_production = {
+    pkg = jackApps;
+    gpu = "main";
+  };
   home.file = lib.genAttrs [ ".lv2" ".vst3" ".clap" ".vst" ".lxvst" ] (link: {
     source = config.lib.file.mkOutOfStoreSymlink "/etc/profiles/per-user/${config.home.username}/lib/${lib.removePrefix "." link}";
   });

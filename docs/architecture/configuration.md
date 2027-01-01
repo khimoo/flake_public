@@ -80,7 +80,7 @@ live symlink（エージェント設定、および [Dev モード](../howtouse/
 
 一つの機能に属するものは、その機能の規則を書いた DSL ファイルのディレクトリ（`props/<分野>/`、`props/desktop/niri/` など）に置く。規則が `unsafe` で import する入口、入口が読むスクリプト・設定ファイル・パッケージ定義・モジュール、その機能だけのテスト（`tests/`）が並ぶ。機能を調べるときは一つのディレクトリで実装とテストを読め、機能を外すときはディレクトリの中身を一緒に消せる。入口は補助のファイルを相対パスで読む。読めるのは [`from` に含まれるファイル](purpose-config.md#from-が読む範囲)だけである。ほかの機能と共有する設定は、ファイルの import ではなく DSL の規則（共有する命題）で表す。
 
-機能がほかのアプリの設定を必要とするときも、設定は機能のディレクトリに置き、そのアプリが用意した寄与口へ渡す。受け手のディレクトリに機能のファイルを置いたり、受け手の設定で機能の有無を判定したりしない。寄与口は、`local.<アプリ>.<機能の名前>`（[local.neovim](neovim/features.md)、`local.niri_config` など）、寄与を合成する Home Manager の option（`programs.lazygit.settings` など）、決まったディレクトリの読み込み（[kitty](kitty.md#設定の置き方)）のどれかである。寄与する規則は、受け手の規則を DSL の右辺に直接挙げる。2 つのアプリの両方に依存する設定は、両方を右辺に挙げた規則にする（`lazygit_neovim`、`niri_japanese_input`）。
+機能がほかのアプリの設定を必要とするときも、設定は機能のディレクトリに置き、そのアプリが用意した寄与口へ渡す。受け手のディレクトリに機能のファイルを置いたり、受け手の設定で機能の有無を判定したりしない。寄与口は、`local.<アプリ>.<機能の名前>`（[local.neovim](neovim/features.md)、`local.niri_config` など）、寄与を合成する NixOS と Home Manager の option（`services.keyd.keyboards`、`programs.lazygit.settings` など）、決まったディレクトリの読み込み（[kitty](kitty.md#設定の置き方)）のどれかである。寄与する規則は、受け手の規則を DSL の右辺に直接挙げる。2 つのアプリの両方に依存する設定は、両方を右辺に挙げた規則にする（`lazygit_neovim`、`niri_japanese_input`）。
 
 Nix store に配置する内容とテストは分ける。`pkgs.callPackage ./hhkb-bt-audio { }` のようにディレクトリごと store に入るパッケージ定義にはテストを置かず、テストは機能の `tests/` から参照する（`../tests/hhkb-bt-audio.py`）。
 

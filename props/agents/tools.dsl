@@ -28,10 +28,13 @@ hermes_agent(m, u) <= {
   pkgs.hermes-agent in home.home.packages(m, u)
 }
 hermes_desktop(m, u) <= {
-  home.unsafe(m, u) ```nix
-    import ./hermes_desktop.home.nix
-  ```,
-  gui_apps(m, u), llm_agents(m, u)
+  gui_apps(m, u), llm_agents(m, u),
+  home.local.gui_apps.hermes_desktop.pkg(m, u) = pkgs.hermes-desktop,
+  home.local.gui_apps.hermes_desktop.gpu(m, u) = "compositor",
+  home.local.gui_apps.hermes_desktop.bin(m, u) = "hermes-desktop",
+  home.local.gui_apps.hermes_desktop.desktop(m, u) = "hermes-desktop.desktop",
+  home.local.gui_apps.hermes_desktop.mime(m, u) = ["x-scheme-handler/hermes"],
+  home.local.gui_apps.hermes_desktop.wayland(m, u) = true
 }
 plugin_claude_video(m, u) <= {
   pkgs.yt-dlp in home.home.packages(m, u),
@@ -58,5 +61,11 @@ t3code_desktop(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./t3code_desktop.home.nix
   ```,
-  gui_apps(m, u), llm_agents(m, u), t3code_standalone(m, u)
+  gui_apps(m, u), llm_agents(m, u), t3code_standalone(m, u),
+  home.local.gui_apps.t3code_desktop.pkg(m, u) = pkgs.t3code-desktop,
+  home.local.gui_apps.t3code_desktop.gpu(m, u) = "compositor",
+  home.local.gui_apps.t3code_desktop.bin(m, u) = "t3code-desktop",
+  home.local.gui_apps.t3code_desktop.desktop(m, u) = "t3code.desktop",
+  home.local.gui_apps.t3code_desktop.mime(m, u) = ["x-scheme-handler/t3code"],
+  home.local.gui_apps.t3code_desktop.wayland(m, u) = true
 }

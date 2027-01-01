@@ -129,7 +129,7 @@ nixos-rebuild build --flake .#<ホスト> --build-host desktop-ts --use-substitu
 - `Host key verification failed`: デスクトップのホスト鍵が変わっているか、クライアントの `~/.ssh/known_hosts` に古いエントリが残っています。`ssh-keygen -R nixos-desktop.local` で古いエントリを削除すると、次に接続するとき新しい鍵が受け入れられます。
 - `error: cannot add path '/nix/store/...' because it lacks a signature`: いずれかのホストで `pomu` ユーザーが trusted ユーザーになっていません。両ホストで `nix store info --store daemon` を実行し、`Trusted: 1` になるか確認してください（`pomu` が `wheel` グループに所属していれば `Trusted: 1` になります）。
 - `ping: nixos-desktop.local: System error`: 初回は Avahi のキャッシュが空なだけの場合があるため、数秒待ってから再試行してください。
-- `nixos-desktop.local` が `192.168.122.*` に解決される: デスクトップ側の libvirt 仮想ブリッジでもホスト名がアドバタイズされています。デスクトップ上で `getent hosts nixos-desktop.local` を実行し、LAN 側（`192.168.11.*`）以外が返される場合は、`props/network/ssh_server.nixos.nix` の `nixos` に `"services.avahi.denyInterfaces": ["virbr0", "vnet*"]` を追加してください。
+- `nixos-desktop.local` が `192.168.122.*` に解決される: デスクトップ側の libvirt 仮想ブリッジでもホスト名がアドバタイズされています。デスクトップ上で `getent hosts nixos-desktop.local` を実行し、LAN 側（`192.168.11.*`）以外が返される場合は、`props/network/ssh.dsl` の `ssh_server` に `nixos.services.avahi.denyInterfaces(m) = ["virbr0", "vnet*"]` を追加してください。
 
 ## 別のマシンから switch する（`--target-host`）
 

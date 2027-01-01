@@ -11,9 +11,10 @@ git_identity(m, u) <= {
   git(m, u)
 }
 github_git_protocol(m, u) <= {
-  home.unsafe(m, u) ```nix
-    import ./github_git_protocol.home.nix
-  ```,
+  # GitHub への push と gh が選ぶ Git プロトコルを SSH に揃える。鍵は配らない。
+  # gh をパッケージだけで入れていたときと同様、HTTPS の認証設定は変更しない。
+  # HTTPS の URL は clone / fetch にはそのまま使い、push のときだけ書き換える。
+  home.programs.git.settings.url."git@github.com:".pushInsteadOf(m, u) = "https://github.com/",
   home.programs.git.enable(m, u) = true,
   home.programs.gh.enable(m, u) = true,
   home.programs.gh.settings.git_protocol(m, u) = "ssh",

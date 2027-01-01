@@ -51,6 +51,14 @@ nix eval --raw .#nixosConfigurations.nixos-oci.config.system.build.toplevel.drvP
 
 診断では、リポジトリの外から同じ source に対してコンパイルを呼び出します（[purposes の CLI での診断](../howtouse/purpose-config.md#利用目的の根拠を調べる)）。
 
+## 要求と unsafe の分担
+
+決まった値を入れる設定は、DSL の要求として書く。purposes が矛盾を規則の名前と行で示し、ほかのモジュールが値を変えたときは assertion が評価を止める。`unsafe` の中で設定した値は、`lib.mkForce` などで変わっても評価が止まらない。
+
+`unsafe` に置くのは、式で計算する値、スクリプト、生成するファイル、option の宣言である。要求に移すために DSL へ文字列の組み立てや条件を足さない。規則どうしの要求を比べられなくなるためである。
+
+`local.niri_config` への寄与は、KDL の文をそのまま渡す生成ファイルの断片なので、`unsafe` に置く。
+
 ## 手書きのモジュールの適用先
 
 `unsafe` のコードブロックには、モジュールになる Nix の式を書く。適用先は `nixos.unsafe(m, ...)`、`home.unsafe(m, u, ...)`、`account.unsafe(m, u, ...)` の先頭の名前と先頭引数だけで決まり、ファイル名からは判定しない。`.nixos.nix`、`.home.nix`、`.user.nix` は、中身を読む人に用途を伝える名前にすぎない。モジュールの引数も通常の NixOS と Home Manager のものを使う。
@@ -93,7 +101,7 @@ Nix に渡るのは、括弧に書いた余剰引数だけである。purposes �
 
 残りの運用と権限は、全ホストで選ぶものでも規則にする。どのホストに何が入り、誰が管理者なのかが、[hosts/purposes.dsl](../../hosts/purposes.dsl) だけで読める。
 
-ホストの `default.nix` は、規則が選ばれたときだけ宣言される option（`local.keyd` など）に値を入れない。入れると、その利用目的を外しただけで評価が止まる。
+ホストの `default.nix` は、規則が選ばれたときだけ宣言される option（`local.gamemode` など）に値を入れない。入れると、その利用目的を外しただけで評価が止まる。
 
 規則は、GPU、KVM、センサーのような実機の条件を持たない。評価からは実機が見えないので、DSL に条件を書いても、人が書いた別の宣言と照らし合わせるだけになる。その機械で動く利用目的や能力の事実を書くのは、構成を書く人の責任とする。具体的な入力は、使う場所で確かめる。たとえば `hosts/facts.dsl` の `data_device` がなければマウントの評価が止まり、対象外の system のパッケージは nixpkgs が拒む。書き込み先を間違えると取り返しのつかない処理は、[実行時に確かめる](minecraft-backup.md#マウントを確かめてからリポジトリを使う)。
 

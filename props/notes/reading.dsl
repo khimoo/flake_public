@@ -6,9 +6,7 @@ reading_desk(m, u) <= {
 }
 reading_backup(m, u) <= {
   reading_desk(m, u),
-  home.unsafe(m, u) ```nix
-    { services.library-sync.dailyBackup = true; }
-  ```
+  home.services.library-sync.dailyBackup(m, u) = true
 }
 
 reading_in_memex(m, u) <= {

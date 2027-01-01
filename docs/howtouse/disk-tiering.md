@@ -9,7 +9,7 @@ nixos-desktop では、高速な NVMe（`/`、`/nix/store`、`~/sagyo`）と SAT
 各サブボリュームの用途およびマウント設定の定義場所は以下の通りです。
 
 - **`@personal`（マウント先: `/mnt/personal`）**
-  個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。[personal_folders.nixos.nix](../../props/system/personal_folders.nixos.nix) により、利用目的 `personal_folders` を選んだユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
+  個人用ディレクトリ（`~/ダウンロード`、`~/Games` など）を格納します。規則 `personal_folders`（[base.dsl](../../props/system/base.dsl)）により、利用目的 `personal_folders` を選んだユーザーの `<ユーザー名>/downloads` などのディレクトリが各ホームディレクトリへ bind mount されます。マウント前に `personal-folders-<ユーザー名>` サービスがディレクトリを自動生成するため、手動で作成する必要はありません。
 - **`@backup`（マウント先: `/mnt/backup`）**
   バックアップ用領域です。`minecraft_backup`（利用目的 `game`） を選ぶと、共通の規則 `backup_storage`（[backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)）がマウントします。この目的を外すと次の switch でアンマウントされ、`/mnt/backup` は空のディレクトリに見えますが、subvol の中のデータは残ります。再度選ぶと元どおり見えます。
 - **`@vm`、`@mimikopi`、`@xsaved`**

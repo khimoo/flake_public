@@ -19,7 +19,7 @@ let
       else
         app
     );
-  apps = map check (lib.concatLists (builtins.attrValues config.local.gui_apps));
+  apps = map check (builtins.attrValues config.local.gui_apps);
   installed =
     app:
     let
@@ -33,49 +33,47 @@ let
       wrapped;
 in
 {
-  # GUI アプリを入れる機能が、local.gui_apps.<機能の名前> に項目を足す。項目は機能の名前の順に並ぶ。
+  # GUI アプリを入れる機能が、local.gui_apps.<アプリの名前> に項目を足す。
   options.local.gui_apps = lib.mkOption {
     default = { };
     type = lib.types.attrsOf (
-      lib.types.listOf (
-        lib.types.submodule {
-          options = {
-            pkg = lib.mkOption {
-              type = lib.types.package;
-            };
-            gpu = lib.mkOption {
-              type = lib.types.enum [
-                "main"
-                "compositor"
-              ];
-            };
-            desktop = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-            };
-            mime = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              default = [ ];
-            };
-            wayland = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-            };
-            chromium = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-            };
-            bin = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-            };
-            external = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-            };
+      lib.types.submodule {
+        options = {
+          pkg = lib.mkOption {
+            type = lib.types.package;
           };
-        }
-      )
+          gpu = lib.mkOption {
+            type = lib.types.enum [
+              "main"
+              "compositor"
+            ];
+          };
+          desktop = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+          };
+          mime = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [ ];
+          };
+          wayland = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+          chromium = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+          bin = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+          };
+          external = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+          };
+        };
+      }
     );
   };
   options.local.gui_gpu = lib.mkOption {
@@ -100,14 +98,12 @@ in
     );
     xdg.mimeApps.enable = true;
     # GNOME のスキーム解決には mimeapps.list の既定指定が必要（nixpkgs#301893）。
-    xdg.mimeApps.defaultApplications = builtins.listToAttrs (
-      lib.concatMap (
-        app:
-        map (mime: {
-          name = mime;
-          value = app.desktop;
-        }) app.mime
-      ) apps
-    );
+    xdg.mimeApps.defaultApplications = lib.zipAttrsWith (
+      mime: desktops:
+      if lib.length desktops > 1 then
+        throw "gui_apps: ${mime} を既定で開くアプリが複数ある（${lib.concatStringsSep "、" desktops}）"
+      else
+        lib.head desktops
+    ) (map (app: lib.genAttrs app.mime (_: app.desktop)) apps);
   };
 }

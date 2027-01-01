@@ -1,7 +1,7 @@
 # ディスク階層構成の設計
 
 使い方: [ディスク階層構成](../howtouse/disk-tiering.md)
-実装: [backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)、[personal_folders.nixos.nix](../../props/system/personal_folders.nixos.nix)
+実装: [backup_storage.nixos.nix](../../props/system/backup_storage.nixos.nix)、[base.dsl](../../props/system/base.dsl) の `personal_folders`
 
 nixos-desktop の NVMe（Samsung 980、466G）が 94% まで埋まったので、Windows 用だった SATA SSD（Samsung 860、233G）を全部消してデータの層にし、SATA で遅くならないデータを NVMe から移した。
 分ける基準は、SSD かどうかではなく、そのデータの IO の形である。SATA が NVMe にはっきり負けるのは、小さいファイルへのランダムアクセスで、シーケンシャルな読み書きやネットワークで律速されるものは差がほとんど出ない。

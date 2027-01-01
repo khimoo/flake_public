@@ -28,7 +28,9 @@ minecraft(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./minecraft.home.nix
   ```,
-  gui_apps(m, u), minecraft_backup(m, u)
+  gui_apps(m, u), minecraft_backup(m, u),
+  home.local.gui_apps.prismlauncher.pkg(m, u) = pkgs.prismlauncher,
+  home.local.gui_apps.prismlauncher.gpu(m, u) = "main"
 }
 minecraft_backup(m, u) <= {
   home.unsafe(m, u, backup_dir(m), data_device(m), minecraft_repo(m), minecraft_remote(m)) ```nix

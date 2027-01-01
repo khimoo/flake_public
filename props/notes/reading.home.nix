@@ -15,12 +15,10 @@ in
     pkgs.rclone
     (pkgs.callPackage ./dpt-rp1-py { })
   ];
-  local.gui_apps.reading = [
-    {
-      pkg = inputs.memex-nix.packages.${system}.book-map;
-      gpu = "main";
-    }
-  ];
+  local.gui_apps.reading = {
+    pkg = inputs.memex-nix.packages.${system}.book-map;
+    gpu = "main";
+  };
   services.reading-desk.enable = true;
   services.library-sync = {
     autoSync = true;

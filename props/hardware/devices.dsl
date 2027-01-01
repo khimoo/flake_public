@@ -1,7 +1,9 @@
 bluetooth(m) <= {
-  nixos.unsafe(m) ```nix
-    import ./bluetooth.nixos.nix
-  ```,
+  nixos.hardware.bluetooth.settings.General.Enable(m) = "Source,Sink,Media,Socket",
+  nixos.hardware.bluetooth.settings.General.ControllerMode(m) = "dual",
+  nixos.hardware.bluetooth.settings.General.FastConnectable(m) = "true",
+  nixos.hardware.bluetooth.settings.General.Experimental(m) = "true",
+  nixos.hardware.bluetooth.settings.Policy.AutoEnable(m) = "true",
   nixos.hardware.bluetooth.enable(m) = true,
   nixos.hardware.bluetooth.powerOnBoot(m) = true
 }
@@ -13,12 +15,14 @@ internal_keyboard(m) <= {
   nixos.unsafe(m) ```nix
     import ./internal_keyboard.nixos.nix
   ```,
-  keyd(m), ime_toggle_key(m)
+  keyd(m), ime_toggle_key(m),
+  # IME の切り替えキーは内蔵でも外付けと揃える。
+  nixos.services.keyd.keyboards.internal.settings.alt.space(m) = "katakanahiragana"
 }
 keyd(m) <= {
-  nixos.unsafe(m) ```nix
-    import ./keyd.nixos.nix
-  ```
+  nixos.services.keyd.enable(m) = true,
+  # ほかの規則が -<ID> で除外しない、すべてのキーボード。
+  "*" in nixos.services.keyd.keyboards.default.ids(m)
 }
 mouse_turbo(m) <= {
   nixos.unsafe(m, turbo_interval_ms(m)) ```nix

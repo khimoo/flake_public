@@ -16,7 +16,7 @@ Niri の外側で要る共通サービスは、GNOME セッションを前提に
 | polkit エージェント | soteria（`security.soteria`） | どのデスクトップでも動き、nixpkgs にユーザーユニットがある |
 | ファイル選択、画面共有、スクリーンショット | xdg-desktop-portal-cosmic | 固定した Niri が実装する `ext-image-copy-capture` で画面を取り込むので、Mutter 互換の D-Bus を使う GNOME の portal が要らない |
 | その他の portal | GTK の portal（既定）、Secret は oo7-portal | Settings（色の設定）、Access、Notification を GTK が受け持つ |
-| ファイラー | COSMIC Files（[cosmic_files.home.nix](../../props/desktop/cosmic_files.home.nix)） | `inode/directory` の既定にし、`xdg-open` とハブの Files はこれで開く。`org.freedesktop.FileManager1` は登録しない。それを持つ cosmic-files-applet はデスクトップアイコンも描くからである。ブラウザの「フォルダーを開く」は親フォルダーを COSMIC Files で開き、ファイルは選択されない |
+| ファイラー | COSMIC Files（[desktop.dsl](../../props/desktop/desktop.dsl) の `cosmic_files`） | `inode/directory` の既定にし、`xdg-open` とハブの Files はこれで開く。`org.freedesktop.FileManager1` は登録しない。それを持つ cosmic-files-applet はデスクトップアイコンも描くからである。ブラウザの「フォルダーを開く」は親フォルダーを COSMIC Files で開き、ファイルは選択されない |
 
 nixpkgs 26.11 の `programs.niri` は `gnome-keyring` を `mkDefault` で有効にし、portal の組（`xdg-desktop-portal-gnome` と `Secret = gnome-keyring`）を `mkDefault` なしで書く（[nixpkgs ddb397f の niri.nix](https://github.com/NixOS/nixpkgs/blob/ddb397fda8b255035d717e1d2b9170f57a8edfc7/nixos/modules/programs/wayland/niri.nix)）。そのため gnome-keyring は明示して切り、portal の組は `mkForce` で置き換える。`useNautilus = false` で、GNOME の portal のファイル選択用に D-Bus へ登録される Nautilus も外す。
 

@@ -11,7 +11,7 @@
 
 | キー | 操作 |
 |---|---|
-| `Mod+Return` | 端末（kitty）を開く。開く端末は [terminal_exec.nixos.nix](../../props/desktop/terminal_exec.nixos.nix) が `xdg-terminal-exec` の設定として決める |
+| `Mod+Return` | 端末（kitty）を開く。開く端末は規則 `terminal_exec`（[desktop.dsl](../../props/desktop/desktop.dsl)）が `xdg-terminal-exec` の設定として決める |
 | `Mod+G` | 一時 Markdown の下書きをフローティングの [ng](neovim/ng.md) で開く（`:wq` でクリップボードへコピー、[niri_draft.home.nix](../../props/desktop/niri/niri_draft.home.nix)） |
 | `Super` 単押し | [オーバーレイ](overlay.md)を開閉する。閉じているときは開いて Hub にフォーカスする。開いているときは通常のワークスペースへ戻る |
 | `Mod+D` | [オーバーレイ](overlay.md)と通常のワークスペースを切り替える |

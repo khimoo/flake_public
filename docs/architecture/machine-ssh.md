@@ -1,7 +1,7 @@
 # マシン間 SSH の設計
 
 使い方: [マシン間 SSH](../howtouse/machine-ssh.md)
-実装: [ssh.dsl](../../props/network/ssh.dsl)、[ssh.nix](../../props/network/ssh.nix)、[ssh_server.nixos.nix](../../props/network/ssh_server.nixos.nix)、[ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix)、[ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)、[authorize_lan_key.user.nix](../../props/network/authorize_lan_key.user.nix)、[lan_ssh_key.home.nix](../../props/network/lan_ssh_key.home.nix)、[owner.nix](../../hosts/owner.nix)
+実装: [ssh.dsl](../../props/network/ssh.dsl)、[ssh.nix](../../props/network/ssh.nix)、[ssh_host.nixos.nix](../../props/network/ssh_host.nixos.nix)、[ssh_host_tailnet.nixos.nix](../../props/network/ssh_host_tailnet.nixos.nix)、[authorize_lan_key.user.nix](../../props/network/authorize_lan_key.user.nix)、[lan_ssh_key.home.nix](../../props/network/lan_ssh_key.home.nix)、[owner.nix](../../hosts/owner.nix)
 
 ssh のログインを受け付けるユーザーがいる NixOS ホストへ、ほかのホストから `ssh <短縮名>` または `ssh <短縮名>-ts` で接続できるようにする。
 リモートビルド（[remote-build.md](./remote-build.md)）はこの上に乗る。
