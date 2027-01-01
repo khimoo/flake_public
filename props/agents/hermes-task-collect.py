@@ -56,6 +56,7 @@ QUESTIONS = {
     },
 }
 
+SQLITE_JOURNAL_MAGIC = bytes.fromhex("d9d505f920a163d7")
 MAIL_QUESTIONS = {
     "is_task": {
         "type": "noul",
@@ -236,7 +237,20 @@ def gloda_files(thunderbird_dir: Path, chosen: str | None) -> list[Path]:
 
 
 def open_gloda(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=5.0, isolation_level=None)
+    # Thunderbird holds an exclusive lock for as long as it runs, so a reader that respects locks never gets in.
+    return sqlite3.connect(f"{path.resolve().as_uri()}?immutable=1", uri=True, isolation_level=None)
+
+
+def settled_version(path: Path) -> tuple[int, int]:
+    """Without a lock, only the journal and the file itself show a write in progress."""
+    try:
+        with open(f"{path.resolve()}-journal", "rb") as journal:
+            if journal.read(len(SQLITE_JOURNAL_MAGIC)) == SQLITE_JOURNAL_MAGIC:
+                raise sqlite3.OperationalError("Thunderbird is writing the index")
+    except FileNotFoundError:
+        pass
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size
 
 
 def has_messages(gloda: sqlite3.Connection) -> bool:
@@ -252,11 +266,12 @@ def copy_gloda(paths: list[Path]) -> sqlite3.Connection | None:
     if not used:
         return None
     copy = sqlite3.connect(":memory:")
-    with closing(open_gloda(max(used)[-1])) as gloda:
-        # Connection.backup waits for a locked database forever. A read before it takes the lock, or fails after the timeout.
-        gloda.execute("BEGIN")
-        has_messages(gloda)
+    path = max(used)[-1]
+    version = settled_version(path)
+    with closing(open_gloda(path)) as gloda:
         gloda.backup(copy)
+    if settled_version(path) != version:
+        raise sqlite3.OperationalError("Thunderbird changed the index during the copy")
     copy.row_factory = sqlite3.Row
     copy.text_factory = lambda raw: raw.decode("utf-8", "replace")
     return copy

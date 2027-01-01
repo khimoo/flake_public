@@ -708,6 +708,17 @@ class MailTest(TaskTest):
         self.gloda.execute("DELETE FROM messages")
         self.assertEqual(set(self.collect()), {"日程の件", "図を描く"})
 
+    def test_the_mail_is_read_while_thunderbird_holds_the_index_but_not_during_a_write(self):
+        self.gloda.execute("PRAGMA locking_mode = EXCLUSIVE")
+        self.message("日程の件")
+        self.assertEqual(set(self.collect()), {"日程の件"})
+        self.gloda.execute("PRAGMA cache_size = 1")
+        self.gloda.execute("BEGIN")
+        for _ in range(50):
+            self.message("書きかけ", body="本文" * 5000)
+        self.assertEqual(set(self.collect()), {"日程の件"})
+        self.gloda.execute("ROLLBACK")
+
 
 if __name__ == "__main__":
     unittest.main()
