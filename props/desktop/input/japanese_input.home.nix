@@ -7,7 +7,7 @@
     (pkgs.callPackage ./meltype { })
   ];
   # 入力メソッドの一覧（~/.config/fcitx5/profile）。Home Manager は ~/.config/fcitx5 を丸ごと Nix のリンクにするので、
-  # fcitx5 と設定画面はここに何も保存できない（全体の設定 config・アドオンの conf は fcitx5 の既定のまま）。変えるときはこのファイルを直す。
+  # fcitx5 と設定画面はここに何も保存できない（ここに書いていない設定は fcitx5 の既定のまま）。変えるときはこのファイルを直す。
   # 1 つ目の keyboard-us は IME を切ったとき（Ctrl+Space）の配列、Meltype を既定にする。
   i18n.inputMethod.fcitx5.settings.inputMethod = {
     GroupOrder = {
@@ -27,4 +27,7 @@
       Layout = "";
     };
   };
+  # Wine など XIM のアプリで、未確定の文字をアプリの中に出す。Wine はこの方式ではキャレットの位置を fcitx5 に伝えないので、
+  # 候補のウィンドウはアプリの左上に出る。fcitx5 が真と読むのは "True" だけで、Nix の true（"true" になる）は使えない。
+  i18n.inputMethod.fcitx5.settings.addons.xim.globalSection.UseOnTheSpot = "True";
 }

@@ -19,6 +19,7 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.diffutils
+      pkgs.gnugrep
       pkgs.libnotify
     ];
     text = ''
@@ -35,6 +36,13 @@ let
         export WINEDLLOVERRIDES="winemenubuilder.exe,mscoree,mshtml=d"
         set -- "$(realpath -- "$2")"
       elif [[ -f "$app" ]]; then
+        # fcitx5 の UseOnTheSpot（japanese_input.home.nix）に合わせると、MUSA の Electron は未確定の文字を入力欄に出せず、
+        # Wine が別の小窓に出す。この prefix だけ、fcitx5 のポップアップに出す方式にする。
+        if ! grep -qxF '"InputStyle"="overthespot"' "$WINEPREFIX/user.reg"; then
+          ${japanese.run}/bin/wine-ja-run ${wine}/bin/wine reg add 'HKCU\Software\Wine\X11 Driver' \
+            /v InputStyle /d overthespot /f </dev/null >>"$WINEPREFIX/musa.log" 2>&1 ||
+            echo 'musa: could not set InputStyle, continuing' >&2
+        fi
         cd "$(dirname "$app")"
         set -- 'C:\Musa\musa-desktop\MUSA Studio.exe' --disable-gpu "$@"
       else
