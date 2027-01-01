@@ -175,6 +175,7 @@ select {
   # --- nixos-work-wsl ---
   base_nixos(nixos-work-wsl)
   windows_start_menu(nixos-work-wsl)
+  local_llm_wsl(nixos-work-wsl)
 
   admin_user(nixos-work-wsl, nixos)
   wsl_default_user(nixos-work-wsl, nixos)
