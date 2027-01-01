@@ -57,6 +57,7 @@ hermes --provider claude-cli -m opus   # opus・sonnet・haiku・fable
 `local_hermes` を選ぶと、秘密も Tailscale も使わずに、Hermes の Gateway がそのホストの `hermes-agent.service` として常駐する。会話と cron が動き、Webapp は動かない。[nixos-work-wsl](../wsl.md#hermes-を使う) が選んでいる。
 
 使うモデルのサーバーは、ホストのファイルの `local.hermes.providers` に書く（例: [nixos-work-wsl](../../../hosts/nixos-work-wsl/default.nix)）。書いたものが `hermes model` の選択肢に出る。
+`local.hermes.defaultProvider` にその名前を書くと、既定のモデルになり、初回の設定が要らない。代わりに、`hermes model` と `hermes config set` では既定のモデルを変えられない。1 回だけ別のモデルを使うときは `hermes --provider <名前> -m <モデル>` とする。
 
 - Hermes 1.0.6 は、コンテキストが 64,000 トークン未満のモデルでは会話を始めない（`agent/model_metadata.py` の `MINIMUM_CONTEXT_LENGTH`）。
 - 自分用サーバの `serve_hermes` と同じ `/etc/hermes/config.yaml` を書くので、同じホストで両方を選ぶと評価が止まる。

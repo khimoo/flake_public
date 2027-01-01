@@ -126,16 +126,14 @@ Windows のアプリのために GPU を空けるときは、[モデルを手で
 `hermes` コマンド、デスクトップアプリ、常駐する Gateway が入っています（[使い方](./cli-tools/hermes-agent.md)）。
 モデルが手元にあっても、Web 検索は検索語と開く URL を外部のサービス（Tavily など）へ送ります。モデルが自分の判断で検索することもあるので、外に出せない情報を会話に書くときは気を付けてください。
 
-最初に、既定のモデルを選びます。選ぶまで、Hermes は会話を始めません。
+既定のモデルは [hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) の `local.hermes.defaultProvider` で Qwen4 に決めてあるので、選ばずに使えます。
 
 ```sh
-hermes config set model.provider local-qwen4
-hermes config set model.default qwen4-35b-a3b-gsq-rco-iq3_xxs
 hermes -z "17×23 は？"                  # 答えが返ることを確かめる
 systemctl --user status hermes-agent    # Gateway が動いていることを確かめる
 ```
 
-やめるときは、[hosts/purposes.dsl](../../hosts/purposes.dsl) の `local_hermes` と `hermes_desktop`、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) の `local.hermes.providers` を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes` は残るので、手で消してください。
+やめるときは、[hosts/purposes.dsl](../../hosts/purposes.dsl) の `local_hermes` と `hermes_desktop`、[hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) の `local.hermes` を一緒に消します。値だけを残すと、宣言のない option になって評価が止まります。`~/.hermes` は残るので、手で消してください。
 
 ### ほかのエージェントも足す
 

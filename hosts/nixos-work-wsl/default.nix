@@ -25,9 +25,12 @@ in
 
   home-manager.users.nixos.home.stateVersion = lib.mkDefault "26.05";
 
-  local.hermes.providers.local-qwen4 = hermes.provider_entry {
-    name = "Qwen4 35B (local)";
-    baseUrl = "http://127.0.0.1:${toString config.local.polystrata.port}/v1";
-    models.${local_llm.model}.contextWindow = local_llm.context_length;
+  local.hermes = {
+    providers.local-qwen4 = hermes.provider_entry {
+      name = "Qwen4 35B (local)";
+      baseUrl = "http://127.0.0.1:${toString config.local.polystrata.port}/v1";
+      models.${local_llm.model}.contextWindow = local_llm.context_length;
+    };
+    defaultProvider = "local-qwen4";
   };
 }

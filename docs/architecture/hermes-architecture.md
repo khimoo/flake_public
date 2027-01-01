@@ -227,7 +227,7 @@ ARM ビルド: `nixos-oci` の `pkgs.hermes-agent`（`aarch64-linux`）は `nixo
 
 * `/etc/hermes/config.yaml`（または `$HERMES_MANAGED_DIR`）は、利用者の `config.yaml` にキーごとに深くマージされ、managed の値が勝つ（`hermes_cli/managed_scope.py`）。リストは 1 つの値として丸ごと置き換わる。
 * 固定したキーへの `hermes config set` は拒否され、`save_config` は固定キーを落として保存する。付属モジュールの `HERMES_MANAGED` とは別の仕組みで、固定していないキーの書き込みは止めない。
-* `model.*` を固定すると、`hermes model` と Webapp では変更が落ち、会話中の `/model` は書けても次の読み込みで黙って戻る。したがって `model.*` と `agent.reasoning_effort` は固定しない。
+* `model.*` を固定すると、`hermes model` と Webapp では変更が落ち、会話中の `/model` は書けても次の読み込みで黙って戻る。したがって `nixos-oci` では `model.*` と `agent.reasoning_effort` を固定しない。使うモデルが 1 つだけの `nixos-work-wsl` では、初回の設定を無くすために、既定のモデルだけを固定する（[local_hermes.nixos.nix](../../props/agents/local_hermes.nixos.nix) の `defaultProvider`）。
 * `/etc/hermes/.env` は最後に override で読まれる。文書は root 所有・0644（全員が読める）を指定し、コードは権限を調べない（`hermes_cli/env_loader.py`）。秘密は置かない。
 * 実測（2026-12-24、`nixos-desktop` で同じ revision の `hermes` と一時ディレクトリを使用）: 実装した managed scope の下で、`web.backend` と `fallback_providers` への `hermes config set` は「managed by your administrator」で拒否された。`model.default` と `webapp.public_url` は利用者の `config.yaml` に保存され、`hermes config get` で読めた。
 
