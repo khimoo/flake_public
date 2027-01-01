@@ -78,6 +78,11 @@ local_llm(m) <= {
   account.linger(m, service_user(local_llm)) = true,
   gpu_queue(m, service_user(local_llm))
 }
+local_llm_wsl(m) <= {
+  nixos.unsafe(m) ```nix
+    import ./local_llm_wsl.nixos.nix
+  ```
+}
 llm_router(m, u) <= {
   home.unsafe(m, u) ```nix
     import ./llm_router.home.nix

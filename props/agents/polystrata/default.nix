@@ -1,5 +1,5 @@
-# PolyStrata v0.2.20-poly.18 (Linux x64 HIP RDNA2) + Python API server + model fetcher.
-# 52 GB のモデル本体は /nix/store に複製せず、起動前スクリプト（polystrata-fetch-models）が
+# PolyStrata v0.2.20-poly.18 (Linux x64) + Python API server + model fetcher.
+# モデル本体（Qwen4 が 37 GB、Gemma 4 が 15 GB）は /nix/store に複製せず、起動前スクリプト（polystrata-fetch-models）が
 # 固定の URL と SHA-256 で /var/lib/polystrata/models に配置・検証する。
 {
   lib,
@@ -12,10 +12,18 @@
   coreutils,
   bash,
   writeShellApplication,
+  cudaPackages_13_0,
+  # engines の行の名前。
+  engine,
   qwenModel,
-  gemmaModel,
-  loadVramMib,
+  # null なら、Gemma 4 のファイルも設定も置かない。
+  gemmaModel ? null,
+  contextLength,
   reserveVramMib,
+  # null なら、空き VRAM を確かめずに読み込む。
+  loadVramMib ? null,
+  # 会話の KV キャッシュを、ドライバが固定した RAM に置く（--kv-block-cache）。
+  kvBlockCache,
 }:
 let
   version = "0.2.20-poly.18";
@@ -38,10 +46,36 @@ let
     ];
   };
 
-  engineTarball = fetchurl {
-    url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v${version}/strata-poly-linux-x64-hip-rdna2-7519242a8142cce4.tar.gz";
-    hash = "sha256-arvuAOknLfxQ9+GaPNE51CS0DnrUjI67gg24Ks6vgsg=";
+  engines = {
+    rdna2 = {
+      asset = "strata-poly-linux-x64-hip-rdna2-7519242a8142cce4.tar.gz";
+      hash = "sha256-arvuAOknLfxQ9+GaPNE51CS0DnrUjI67gg24Ks6vgsg=";
+      backend = "hip";
+      libraryPath = "${stdenv.cc.cc.lib}/lib:@out@/libexec/engine/rocm/lib";
+    };
+    # libcuda.so.1 はドライバのもので、動かすサービスが LD_LIBRARY_PATH で渡す。
+    cuda13 = {
+      asset = "strata-poly-linux-x64-cuda13-932700327a247a50.tar.gz";
+      hash = "sha256-3zsqZFr1DACgvfiOBOlHx+MVT8BfAXEIpXvc/boWc3w=";
+      # 上流のサーバは、backend の無い設定を CUDA として扱う。
+      backend = null;
+      libraryPath = lib.makeLibraryPath [
+        stdenv.cc.cc
+        cudaPackages_13_0.libcublas
+        cudaPackages_13_0.cuda_cudart
+      ];
+    };
   };
+  selected = engines.${engine};
+
+  engineTarball = fetchurl {
+    url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v${version}/${selected.asset}";
+    inherit (selected) hash;
+  };
+
+  # 生成する JSON の、値があるときだけ書く行。
+  field =
+    name: value: lib.optionalString (value != null) "  \"${name}\": ${builtins.toJSON value},\n";
 
   pyEnv = python3.withPackages (
     ps: with ps; [
@@ -75,9 +109,49 @@ let
   gemmaDraftName = "mtp-gemma-4-26B-A4B-it-Q8_0.gguf";
   gemmaDraftSha256 = "75f58e20c32281d1adc086c0569d53f147e8d81a7b8493cf4a73a028415f67af";
   gemmaDraftSize = "461785600";
+  gemma = lib.mapAttrs (_: lib.optionalString (gemmaModel != null)) {
+    packDir = "/gemma4";
+    fetch = ''
+      fetch_and_verify "${gemmaBase}/${gemmaName}" "$MODELS/${gemmaName}" "${gemmaSize}" "${gemmaSha256}"
+      fetch_and_verify "${gemmaBase}/MTP/${gemmaDraftName}" "$MODELS/${gemmaDraftName}" "${gemmaDraftSize}" "${gemmaDraftSha256}"
+    '';
+    tokenizer = ''
+
+      if [ ! -f "$PACK/gemma4/tokenizer/vocab.json" ]; then
+        echo "polystrata: extracting Gemma 4 tokenizer into $PACK/gemma4/tokenizer ..."
+        ${pyEnv}/bin/python "@out@/share/polystrata/terminal/tools/strata_tokenizer.py" \
+          --gguf "$MODELS/${gemmaName}" \
+          --out "$PACK/gemma4"
+      fi
+    '';
+    config = ''
+
+      # 同じフォルダの strata-*.json は、要求の model で名指しされたときに切り替わる。
+      cat > "$STATE_DIR/strata-gemma4.json" <<JSON
+      {
+        "exe": "@out@/libexec/strata-poly-wrapped",
+        "args": [
+          "--model", "$STATE_DIR/models/${gemmaName}",
+          "--max-context", "32768",
+          "--expert-profile", "$STATE_DIR/pack/gemma4/expert-profile.txt",
+          "--draft-model", "$STATE_DIR/models/${gemmaDraftName}",
+          "--kv-whole",
+          "--vram-reserve-mib", "${toString reserveVramMib}",
+          "--any-node"
+        ],
+        "cwd": "@out@/share/polystrata/terminal",
+        "tokenizer": "$STATE_DIR/pack/gemma4/tokenizer",
+        "model_name": "${gemmaModel}",
+        "display_name": "Gemma 4 26B-A4B QAT-UD-Q4_K_XL",
+      ${field "backend" selected.backend}  "lazy_load": true,
+      ${field "min_free_vram_mib" loadVramMib}  "log": "$STATE_DIR/strata-gemma4.log"
+      }
+      JSON
+    '';
+  };
 in
 stdenv.mkDerivation {
-  pname = "polystrata-qwen4-rdna2";
+  pname = "polystrata-qwen4-${engine}";
   inherit version;
   dontUnpack = true;
   dontConfigure = true;
@@ -93,7 +167,7 @@ stdenv.mkDerivation {
     cat > "$out/libexec/strata-poly-wrapped" <<'EOF'
 #!${bash}/bin/bash
 set -euo pipefail
-export LD_LIBRARY_PATH="${stdenv.cc.cc.lib}/lib:@out@/libexec/engine/rocm/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="${selected.libraryPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec ${stdenv.cc.bintools.dynamicLinker} "@out@/libexec/engine/strata-poly" "$@"
 EOF
     substituteInPlace "$out/libexec/strata-poly-wrapped" --replace-fail "@out@" "$out"
@@ -105,7 +179,7 @@ set -euo pipefail
 STATE_DIR="''${1:-/var/lib/polystrata}"
 MODELS="$STATE_DIR/models"
 PACK="$STATE_DIR/pack"
-mkdir -p "$MODELS" "$PACK/gemma4"
+mkdir -p "$MODELS" "$PACK${gemma.packDir}"
 
 fetch_and_verify() {
   local url="$1" dst="$2" expected_size="$3" expected_sha="$4"
@@ -122,9 +196,7 @@ fetch_and_verify() {
 
 fetch_and_verify "${shard1Url}" "$MODELS/${shard1Name}" "${shard1Size}" "${shard1Sha256}"
 fetch_and_verify "${shard2Url}" "$MODELS/${shard2Name}" "${shard2Size}" "${shard2Sha256}"
-fetch_and_verify "${gemmaBase}/${gemmaName}" "$MODELS/${gemmaName}" "${gemmaSize}" "${gemmaSha256}"
-fetch_and_verify "${gemmaBase}/MTP/${gemmaDraftName}" "$MODELS/${gemmaDraftName}" "${gemmaDraftSize}" "${gemmaDraftSha256}"
-
+${gemma.fetch}
 if [ ! -f "$PACK/qwen4exp-40x256.prof" ]; then
   ${coreutils}/bin/cp "@out@/libexec/engine/profiles/qwen4exp-40x256.prof" "$PACK/qwen4exp-40x256.prof"
   ${coreutils}/bin/chmod 0644 "$PACK/qwen4exp-40x256.prof"
@@ -136,14 +208,7 @@ if [ ! -f "$PACK/tokenizer/vocab.json" ]; then
     --gguf "$MODELS/${shard1Name}" \
     --out "$PACK"
 fi
-
-if [ ! -f "$PACK/gemma4/tokenizer/vocab.json" ]; then
-  echo "polystrata: extracting Gemma 4 tokenizer into $PACK/gemma4/tokenizer ..."
-  ${pyEnv}/bin/python "@out@/share/polystrata/terminal/tools/strata_tokenizer.py" \
-    --gguf "$MODELS/${gemmaName}" \
-    --out "$PACK/gemma4"
-fi
-EOF
+${gemma.tokenizer}EOF
     substituteInPlace "$out/bin/polystrata-fetch-models" --replace-fail "@out@" "$out"
     chmod +x "$out/bin/polystrata-fetch-models"
 
@@ -159,11 +224,10 @@ cat > "$CFG" <<JSON
   "exe": "@out@/libexec/strata-poly-wrapped",
   "args": [
     "--model", "$STATE_DIR/models/${shard1Name}",
-    "--max-context", "131072",
+    "--max-context", "${toString contextLength}",
     "--expert-profile", "$STATE_DIR/pack/qwen4exp-40x256.prof",
     "--kv", "q8_0",
-    "--kv-block-cache",
-    "--prompt-batch", "512",
+${lib.optionalString kvBlockCache "    \"--kv-block-cache\",\n"}    "--prompt-batch", "512",
     "--stage-mib", "128",
     "--vram-reserve-mib", "${toString reserveVramMib}",
     "--any-node",
@@ -175,43 +239,17 @@ cat > "$CFG" <<JSON
   "model_name": "${qwenModel}",
   "display_name": "Qwen4-35B-A3B GSQ-RCO IQ3_XXS",
   "arch": "qwen4exp",
-  "backend": "hip",
-  "host": "127.0.0.1",
+${field "backend" selected.backend}  "host": "127.0.0.1",
   "port": $PORT,
   "lazy_load": true,
   "conversation_cache_mib": 4096,
   "conversation_cache_disk_dir": "$STATE_DIR/conversations",
   "conversation_cache_disk_mib": 8192,
-  "min_free_vram_mib": ${toString loadVramMib},
-  "switch_on_request": true,
+${field "min_free_vram_mib" loadVramMib}  "switch_on_request": true,
   "log": "$STATE_DIR/strata-qwen4-gsq.log"
 }
 JSON
-
-# 同じフォルダの strata-*.json は、要求の model で名指しされたときに切り替わる。
-cat > "$STATE_DIR/strata-gemma4.json" <<JSON
-{
-  "exe": "@out@/libexec/strata-poly-wrapped",
-  "args": [
-    "--model", "$STATE_DIR/models/${gemmaName}",
-    "--max-context", "32768",
-    "--expert-profile", "$STATE_DIR/pack/gemma4/expert-profile.txt",
-    "--draft-model", "$STATE_DIR/models/${gemmaDraftName}",
-    "--kv-whole",
-    "--vram-reserve-mib", "${toString reserveVramMib}",
-    "--any-node"
-  ],
-  "cwd": "@out@/share/polystrata/terminal",
-  "tokenizer": "$STATE_DIR/pack/gemma4/tokenizer",
-  "model_name": "${gemmaModel}",
-  "display_name": "Gemma 4 26B-A4B QAT-UD-Q4_K_XL",
-  "backend": "hip",
-  "lazy_load": true,
-  "min_free_vram_mib": ${toString loadVramMib},
-  "log": "$STATE_DIR/strata-gemma4.log"
-}
-JSON
-
+${gemma.config}
 exec ${pyEnv}/bin/python "@out@/share/polystrata/terminal/serve/server.py" \
   --engine strata \
   --config "$CFG" \
@@ -228,7 +266,7 @@ EOF
   };
 
   meta = {
-    description = "PolyStrata inference server for Qwen4-35B-A3B GSQ-RCO and Gemma 4 26B-A4B on AMD RDNA2 HIP";
+    description = "PolyStrata inference server for Qwen4-35B-A3B GSQ-RCO and Gemma 4 26B-A4B";
     platforms = [ "x86_64-linux" ];
   };
 }

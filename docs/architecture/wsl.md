@@ -85,6 +85,18 @@ NixOS-WSL のモジュールは、platform の設定としてホストの `hardw
 ユーザーの利用目的も [hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で選ぶ。土台は `wsl_default_user` と `gui` で、Niri とログイン画面（greetd）は入れない。`wsl_default_user` は、選んだユーザーを WSL の既定のログインユーザーにする。二人が選ぶと評価が止まる。作業のための利用目的は、AI を使わずにプログラムを書く `programming_without_ai`、ng で編集する `gui_editing`、日本語を打つ `japanese_input_wslg` と、このホストの設定を管理する `etc_nixos_link` だけにする。ほかに、管理とネットワークの権限の規則を選ぶ。会社の方針で AI を使わないので、AI エージェントのコンポーネント（`use_ai_agents`）を入れる `programming` は選ばない。使うときは、`programming_without_ai` に [local_ai_agents](#ローカルのモデルで-ai-エージェントを使うとき) を足す。`programming_without_ai` は右辺の `use_uv` から、uv と nix-ld と uv の設定をまとめて入れる。自宅への接続経路を持たせない決まりは、`hosts/purposes.dsl` の nixos-work-wsl の選択に `ssh_server`、`connect_ssh`、`tailscale`、`remote_build`、自分用サーバのクライアントを書かないことで守る。ほかの利用目的を通して入ったときは、[検査](#持ち込んではならないものは評価で止める)が評価を止める。
 checkout の場所は既定の `~/sagyo/flake_public` のまま（[checkout.nix](../../props/editor/checkout.nix) の既定値）。Neovim の設定がこのパスへの symlink なので、WSL でも同じ場所に clone する。
 
+## ローカルのモデルを Windows の NVIDIA ドライバで動かす
+
+使い方: [ローカルのモデルを動かす](../howtouse/wsl.md#ローカルのモデルを動かす)
+実装: [local_llm_wsl.nixos.nix](../../props/agents/local_llm_wsl.nixos.nix)、[polystrata.nixos.nix](../../props/agents/polystrata.nixos.nix)
+
+- **`local_llm` と規則を分ける。** `local_llm` は、AMD の GPU、GPU Queue、Gemma 4 をまとめて要求する。この PC にはどれも要らない。パッケージとサービスの定義は共有し、違う値だけを `local_llm_wsl` が渡す。
+- **GPU Queue を使わない。** GPU Queue は、空いている VRAM を amdgpu のカウンタから読むので、NVIDIA の GPU では動かない。この PC で GPU の計算をするのも PolyStrata だけなので、順番を取る相手がいない。窓口を置かず、PolyStrata が 8080 番で直接待つ。
+- **`wsl.useWindowsDriver` を使わない。** Windows のドライバが `hardware.graphics.extraPackages` に入り、kitty と ng の描き方まで変わる（[次の節](#gui-アプリを-wslg-で表示する)）。ドライバのある `/usr/lib/wsl/lib` は、`polystrata` のサービスの `LD_LIBRARY_PATH` にだけ渡す。
+- **会話の KV キャッシュを VRAM に置く。** 自宅のデスクトップは、ドライバが固定した RAM に置いて VRAM を空ける（`--kv-block-cache`）。WSL のドライバが固定できる RAM は約 1 GiB に限られるので、65,536 トークン分の約 680 MiB を断られるおそれがあり、断られるとエンジンは起動しない。
+
+VRAM が 6 GB の GPU は、上流が確かめた範囲の外にある。上流が Qwen4 を測った NVIDIA の GPU は 8 GB 以上である（PolyStrata `v0.2.20-poly.18` の `docs/models/qwen4.md`）。同じ RTX 2060 6 GB では、Windows の上で、これより大きい量子化（IQ4_XS）が KV キャッシュをすべて VRAM に置いて 65,536 トークンの設定で動いたという利用者の報告がある（同じ版の `docs/bench-results/2026-12-19-rtx2060-windows`）。WSL での動作はまだ確かめていない（2027-01-02）。
+
 ## GUI アプリを WSLg で表示する
 
 会社 PC でも自宅と同じ kitty と Neovim で作業するため、[hosts/purposes.dsl](../../hosts/purposes.dsl) の選択で `gui` を選ぶ。

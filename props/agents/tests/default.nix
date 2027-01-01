@@ -91,10 +91,13 @@
       plamo-hook = pkgs.callPackage ../plamo-hook { plamo-translate = plamo.translate; };
       local_llm = import ../local_llm.nix { };
       polystrata = pkgs.callPackage ../polystrata {
+        engine = "rdna2";
         qwenModel = local_llm.model;
         gemmaModel = local_llm.gemma_model;
+        contextLength = 131072;
         loadVramMib = local_llm.load_vram_mib;
         reserveVramMib = local_llm.reserve_vram_mib;
+        kvBlockCache = true;
       };
     in
     pkgs.testers.runNixOSTest {

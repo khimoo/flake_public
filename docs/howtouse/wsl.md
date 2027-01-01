@@ -58,13 +58,72 @@ wheel のインポート時に `cannot open shared object file` が発生した�
 
 Neovim の pyright にプロジェクト固有の `.venv` を認識させるには、`source .venv/bin/activate` を実行してから nvim を起動してください。pyright はプロジェクト内の `.venv` を自動検索せず、PATH 上の `python` を参照します。activate しないと Nix 提供の python3 が使われてしまい、依存パッケージや uv workspace 内の別パッケージの import が `could not be resolved` エラーになります。
 
+## ローカルのモデルを動かす
+
+この PC の NVIDIA の GPU で Qwen4-35B-A3B を動かし、OpenAI / Anthropic 互換の API を `http://127.0.0.1:8080/v1` に出します（[設計](../architecture/wsl.md#ローカルのモデルを-windows-の-nvidia-ドライバで動かす)）。自宅のデスクトップと同じ [PolyStrata](./local-llm.md) を使います。
+
+手順 1〜3 を終えるまで、この規則を選んだ構成を switch しないでください。switch すると、モデルのダウンロードが始まります。
+
+1. WSL のディスクを、空きのある SSD に移します。モデルは約 35 GiB、残しておく会話の状態は最大 8 GiB です。C: が一杯になると、WSL は何も書けなくなります。PowerShell で、退避してから移します。退避先と移動先には、C: ではないドライブのフォルダを書きます。
+
+   ```powershell
+   wsl --shutdown
+   wsl --export NixOS <退避先のフォルダ>\nixos.tar
+   wsl --manage NixOS --move <移動先のフォルダ>
+   ```
+
+   `--move` が使えないときは、`wsl --update` で WSL を更新します。WSL が起動し、ファイルが残っていることを確かめたら、`nixos.tar` を消します。
+
+2. WSL に RAM を 20 GB 割り当てます。VRAM に載らない重み（最大で約 12 GB）を RAM に置くためです。既定は Windows の RAM の半分です。`%UserProfile%\.wslconfig` に書き、PowerShell で `wsl --shutdown` を実行すると、次の起動から効きます。
+
+   ```ini
+   [wsl2]
+   memory=20GB
+   ```
+
+3. Windows の NVIDIA ドライバを確かめます。WSL の中で実行し、`CUDA Version` が 13.0 以上なら使えます。低いときは、Windows のドライバを更新します。
+
+   ```sh
+   LD_LIBRARY_PATH=/usr/lib/wsl/lib /usr/lib/wsl/lib/nvidia-smi
+   ```
+
+4. 自宅マシンで、[hosts/purposes.dsl](../../hosts/purposes.dsl) の nixos-work-wsl の選択に足して push します。この PC で、[更新手順](#更新手順)の pull と switch をします。
+
+   ```text
+   local_llm_wsl(nixos-work-wsl)
+   ```
+
+   最初の switch は、`polystrata` の起動に失敗したと表示することがあります。ダウンロードが起動の制限時間（90 秒）を超えるためで、サービスは自動で起動し直し、続きから取ります。
+
+5. ダウンロードが終わるまで待ちます。端末をすべて閉じると、WSL はサービスごと止まるので、1 つ開いておきます。
+
+   ```sh
+   sudo ls -lh /var/lib/polystrata/models   # 15G と 21G の 2 つが揃うまで増える
+   journalctl -u polystrata -f              # 終わると ready: http://127.0.0.1:8080/v1 が出る
+   ```
+
+   答えが返ることを確かめます。最初の要求でモデルを読み込むので、1 回目は時間がかかります。
+
+   ```sh
+   curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' -d '{
+     "model": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+     "messages": [{"role": "user", "content": "17×23 は？"}]
+   }' | jq -r '.choices[0].message.content'
+   ```
+
+   答えが返らないときは、`sudo tail -n 50 /var/lib/polystrata/strata-qwen4-gsq.log` でエンジンのエラーを読みます。VRAM が足りないときは、GPU を使う Windows のアプリを閉じて、もう一度要求を送ります。
+
+Windows のアプリのために GPU を空けるときは、[モデルを手で降ろします](./local-llm.md#モデルを手で降ろす)。
+
+やめるときは、手順 4 の選択を消して switch し、`sudo rm -rf /var/lib/polystrata` でモデルを消します。
+
 ## ローカルのモデルで AI エージェントを使う
 
 既定では AI エージェントを入れていません。会社 PC の中で動くモデルだけを使う場合は、Tailscale も age 鍵も置かずに、Hermes、T3 Code、Claude Code、Codex と、設定リポジトリ（agents-private）の追従を入れられます。
 設定リポジトリの中身は会社から読めるようになります。先に[設計](../architecture/wsl.md#ローカルのモデルで-ai-エージェントを使うとき)を読んで、置いてよいかを決めてください。
 モデルが手元にあっても、Hermes の Web 検索は検索語と開く URL を外部のサービス（Tavily など）へ送ります。会社の情報を検索させないでください。
 
-モデルのサーバーは、このリポジトリからは入りません。OpenAI 互換の API を持つサーバーを用意し、WSL の中から `curl <アドレス>/v1/models` で一覧が返ることを確かめておきます。
+先に[ローカルのモデルを動かし](#ローカルのモデルを動かす)、WSL の中から `curl http://127.0.0.1:8080/v1/models` で一覧が返ることを確かめておきます。
 
 1. 自宅マシンで、[hosts/purposes.dsl](../../hosts/purposes.dsl) の nixos-work-wsl の選択に足します。`programming_without_ai` は残します。`translate_local` は、返信を日本語に書き直すときだけ選びます。
 
@@ -73,23 +132,23 @@ Neovim の pyright にプロジェクト固有の `.venv` を認識させるに�
    translate_local(nixos-work-wsl, nixos)
    ```
 
-2. [hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) に、モデルのサーバーを書きます。引数に `config` を足し、アドレスとモデルの名前は自分のサーバーに合わせます。
+2. [hosts/nixos-work-wsl/default.nix](../../hosts/nixos-work-wsl/default.nix) に、モデルのサーバーを書きます。引数に `config` を足します。
 
    ```nix
    home-manager.users.nixos.local.llm = {
      # T3 Code から使う Pi と OpenCode のモデル
      providers.local = {
        name = "Local model";
-       baseUrl = "http://127.0.0.1:11434/v1";
-       models."<モデルの ID>" = {
-         name = "<表示する名前>";
+       baseUrl = "http://127.0.0.1:8080/v1";
+       models."qwen4-35b-a3b-gsq-rco-iq3_xxs" = {
+         name = "Qwen4-35B-A3B GSQ-RCO IQ3_XXS";
          contextWindow = 65536;
        };
      };
      # translate_local を選んだときだけ書く
      rewriter = {
-       url = "http://127.0.0.1:11434/v1";
-       model = "<モデルの ID>";
+       url = "http://127.0.0.1:8080/v1";
+       model = "qwen4-35b-a3b-gsq-rco-iq3_xxs";
      };
    };
    # 同じモデルを Hermes からも使う
@@ -122,7 +181,7 @@ Neovim の pyright にプロジェクト固有の `.venv` を認識させるに�
    この PC の Hermes には、自宅のホストを選ぶ `device="desktop"` がありません。Hermes は `PATH` にある `t3-pstack-run` をこの PC で実行し、`roles.json` に書かれた Pi のモデルを使います。割り当てる前に試すときは、モデルを指定します。
 
    ```sh
-   t3-pstack-run --provider pi --model "local/<モデルの ID>" <リポジトリ> "<作業>"
+   t3-pstack-run --provider pi --model "local/qwen4-35b-a3b-gsq-rco-iq3_xxs" <リポジトリ> "<作業>"
    ```
 
 `translate_local` は、Claude Code の返信と、Hermes の返信のうち ID に `qwen` を含むモデルのものを書き直します。
