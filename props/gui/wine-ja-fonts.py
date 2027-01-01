@@ -39,6 +39,7 @@ SUBSTITUTIONS = {
     "Courier New": "IPAGothic",
     "Courier New Bold": "IPAGothic",
 }
+PROTON_CHINESE_FONTS = ("msyh.ttf", "msyhbd.ttf", "simsun.ttc")
 
 
 def query(key):
@@ -91,6 +92,8 @@ def main():
     with (prefix / ".wine-ja-fonts.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         target = prefix / "drive_c/windows/Fonts"
+        # Wine reads the fonts when it starts, so this precedes every Wine command.
+        unlink_chinese_fonts(target)
         marker = target / ".wine-ja-fonts"
         version = f"{__file__} {args.fonts}"
         if (
@@ -109,6 +112,14 @@ def main():
             stamp.write(version)
         os.replace(stamp.name, marker)
         print(f"Japanese fonts configured in {prefix}")
+
+
+def unlink_chinese_fonts(target):
+    """Proton keeps links to fonts that its current version no longer ships."""
+    for name in PROTON_CHINESE_FONTS:
+        link = target / name
+        if link.is_symlink() and "/files/share/" in os.readlink(link):
+            link.unlink()
 
 
 def install(target, fonts):

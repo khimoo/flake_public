@@ -6,6 +6,7 @@
   ...
 }:
 let
+  proton-ge = import ./proton-ge.nix { inherit pkgs; };
   proton = "heroic/tools/proton/GE-Proton";
   games = "${config.home.homeDirectory}/Games/Heroic";
   # セーブデータが入りうるので、取得し直せるゲーム本体とは分ける。
@@ -33,7 +34,7 @@ let
 in
 {
   # Heroic はゲームごとの設定に Proton のパスを書くので、更新しても変わらないパスに置く。
-  xdg.configFile.${proton}.source = pkgs.proton-ge-bin.steamcompattool;
+  xdg.configFile.${proton}.source = proton-ge.steamcompattool;
   # Heroic が同じファイルに設定を書き戻すので、リンクにせず、無いときだけ置く。
   home.activation.heroicSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     # 無いと、Heroic はインストール先を書き込めない場所として警告する。
