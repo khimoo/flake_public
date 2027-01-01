@@ -25,7 +25,7 @@ kitty で対象プロジェクトに移動して `ng .` を実行する。GUI �
 
 ng では fcitx5 の IME（Meltype、[japanese_input.home.nix](../../../props/desktop/input/japanese_input.home.nix)）を使い、skkeleton のキーマップは読み込まない。kitty 上の Neovim は従来どおり Ctrl+J で skkeleton を使う。
 
-Meltype はローマ字を打つだけで英語と日本語を見分け、Mozc と Zenzai でかな漢字に変換する。日本語と英数を手動で切り替えるときは **左 Alt+Space** を押す（[キーボード設定](../keyboard-layers.md)）。左 Alt+バッククォートはウィンドウ選択、右 Alt はアクセント入力に使う。
+Meltype はローマ字を打つだけで英語と日本語を見分け、内蔵の辞書と Zenzai でかな漢字に変換する。日本語と英数を手動で切り替えるときは **左 Alt+Space** を押す（[キーボード設定](../keyboard-layers.md)）。左 Alt+バッククォートはウィンドウ選択、右 Alt はアクセント入力に使う。
 
 IME がオンの間は Neovim の補完が止まる。コードを書くときは **Ctrl+Space** で IME をオフにする（[補完](./completion.md#補完候補が表示されない場合)）。
 

@@ -5,41 +5,46 @@
   unzip,
   cmake,
   autoPatchelfHook,
-  wrapGAppsHook4,
-  gobject-introspection,
+  makeWrapper,
   fcitx5,
+  fontconfig,
   icu,
+  openssl,
   zlib,
-  gtk4,
-  python3,
+  libx11,
+  libice,
+  libsm,
+  libxcursor,
+  libxext,
+  libxi,
+  libxrandr,
 }:
 
-# Meltype (https://github.com/yksr-melt/Meltype) の fcitx5 版。
-# 本体 (libMeltypeNative.so、.NET NativeAOT)・Mozc の変換ヘルパー・Zenzai の llama-server とモデルは
+# Meltype (https://github.com/meltype/Meltype) の fcitx5 版。
+# 本体 (libMeltypeNative.so、.NET NativeAOT)・変換の辞書・Zenzai の llama-server とモデル・設定アプリは
 # 上流のビルド済み zip をそのまま使い、fcitx5 のアドオンだけは nixpkgs の fcitx5 に合わせて同じ版のソースからビルドする。
 # 上流の zip のアドオンは Ubuntu 24.04 の fcitx5 向けで、本体の場所 /opt/meltype が埋め込まれているため。
 let
-  version = "1.7.1";
-  raw = path: "https://raw.githubusercontent.com/yksr-melt/Meltype/v${version}/${path}";
+  version = "2.0.0";
+  raw = path: "https://raw.githubusercontent.com/meltype/Meltype/v${version}/${path}";
   addonSrc = {
     cpp = fetchurl {
       url = raw "linux/fcitx5/meltype.cpp";
-      sha256 = "1fn93b6maakkdai6lfpabsqp731ii7v0csvs1f67akfkh7kvhhy8";
+      hash = "sha256-9zNc+13EYVmjWtiIQvfhmKl6Gppn3lbZJ2j9MxiQcFo=";
     };
     cmake = fetchurl {
       url = raw "linux/fcitx5/CMakeLists.txt";
-      sha256 = "0d586iysvw145qxn7xgwva5zrrlyngzq1733jpgcxrswj6j8xlxj";
+      hash = "sha256-frUOUVyMAg7Ig9Q+lJXZHLFqisA36hi/8OvRrOEY+Rs=";
     };
   };
-  settingsPython = python3.withPackages (ps: [ ps.pygobject3 ]);
 in
 stdenv.mkDerivation {
   pname = "meltype";
   inherit version;
 
   src = fetchurl {
-    url = "https://github.com/yksr-melt/Meltype/releases/download/v${version}/Meltype-${version}-linux.zip";
-    sha256 = "1f7bjkna4cw3n1kii85pp86lq2f2swb520xr32sdkfpmq4a48csp";
+    url = "https://github.com/meltype/Meltype/releases/download/v${version}/Meltype-${version}-linux.zip";
+    hash = "sha256-L1sbqrrG1WdUisRpyo/9OC4CgvwFwb6uMRIEyxgViCs=";
   };
   sourceRoot = "Meltype-linux";
 
@@ -47,34 +52,44 @@ stdenv.mkDerivation {
     unzip
     cmake
     autoPatchelfHook
-    wrapGAppsHook4
-    gobject-introspection
+    makeWrapper
   ];
-  # stdenv.cc.cc.lib: Mozc のヘルパーと llama-server の libstdc++
+  # stdenv.cc.cc.lib: llama-server の libstdc++。fontconfig: 設定アプリの libSkiaSharp.so
   buildInputs = [
     fcitx5
+    fontconfig
     stdenv.cc.cc.lib
     zlib
-    gtk4
-    settingsPython
+  ];
+  # 設定アプリ (Avalonia) が dlopen で読むもの。autoPatchelfHook は実行ファイルの RUNPATH にだけ足す
+  runtimeDependencies = map lib.getLib [
+    icu
+    openssl
+    fontconfig
+    libx11
+    libice
+    libsm
+    libxcursor
+    libxext
+    libxi
+    libxrandr
   ];
 
   # cmake はアドオンのビルドだけに使う (buildPhase の中で呼ぶ)
   dontUseCmakeConfigure = true;
-  dontWrapGApps = true;
 
   buildPhase = ''
     runHook preBuild
     mkdir addon
     cp ${addonSrc.cpp} addon/meltype.cpp
     cp ${addonSrc.cmake} addon/CMakeLists.txt
+    cp fcitx5/meltype.conf fcitx5/meltype-addon.conf addon/
     # 選んでいる文節を Wayland のアプリにも見せる (パッチの中のコメント)
     patch -d addon -p1 < ${./selected-clause-cursor.patch}
-    # 端末では確定し直さない (パッチの中のコメント)
-    patch -d addon -p1 < ${./terminal-no-delete.patch}
     # keyd が出す「かな」キーを半角/全角として扱う (input.dsl の ime_toggle_key)
     patch -d addon -p1 < ${./kana-as-hankaku.patch}
-    cmake -S addon -B addon/build -DCMAKE_BUILD_TYPE=Release -DMELTYPE_DIR="$out/lib/meltype"
+    cmake -S addon -B addon/build -DCMAKE_BUILD_TYPE=Release -DMELTYPE_DIR="$out/lib/meltype" \
+      -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_INSTALL_LIBDIR=lib
     cmake --build addon/build
     runHook postBuild
   '';
@@ -83,13 +98,15 @@ stdenv.mkDerivation {
     runHook preInstall
     dir="$out/lib/meltype"
     mkdir -p "$dir"
-    cp -R libMeltypeNative.so meltype-settings icon.png mozc zenzai LICENSE THIRD-PARTY-NOTICES.md "$dir/"
-    chmod 755 "$dir/meltype-settings" "$dir/mozc/meltype_mozc_helper" "$dir/zenzai/llama-server"
+    cp -R libMeltypeNative.so meltype.dic meltype-settings libSkiaSharp.so libHarfBuzzSharp.so icon.png zenzai \
+      LICENSE THIRD-PARTY-NOTICES.md MOZC-LICENSE.txt MOZC-UT-NOTICE.txt "$dir/"
+    chmod 755 "$dir/meltype-settings" "$dir/zenzai/llama-server"
+    # Zenzai は CPU だけで動かす。既定では GPU を使い、gpu-queue を通らずにゲームや AI と VRAM を取り合う。
+    # GPU のバックエンドが無ければ、本体は既定の設定で CPU を選ぶ (ZenzaiConverter の HasGpu)
+    rm "$dir/zenzai/libggml-vulkan.so"
 
     # fcitx5-with-addons は lib/fcitx5 と share/fcitx5 を読む
-    install -Dm644 addon/build/meltype.so "$out/lib/fcitx5/meltype.so"
-    install -Dm644 fcitx5/meltype-addon.conf "$out/share/fcitx5/addon/meltype.conf"
-    install -Dm644 /dev/stdin "$out/share/fcitx5/inputmethod/meltype.conf" < <(sed "s|@DIR@|$dir|g" fcitx5/meltype.conf)
+    cmake --install addon/build
 
     mkdir -p "$out/bin" "$out/share/applications"
     ln -s "$dir/meltype-settings" "$out/bin/meltype-settings"
@@ -97,18 +114,22 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  # 本体は ICU を dlopen で探す (無いと起動時に止まる)。dlopen は呼んだ .so の RUNPATH も見るので、ICU をそこに足す。
+  # 本体は ICU と OpenSSL を dlopen で探す。ICU が無いと起動時に、OpenSSL が無いと Zenzai を起動するときに、fcitx5 ごと落ちる。
+  # dlopen は呼んだ .so の RUNPATH も見るので、そこに足す。
+  # 設定アプリは既定のフォントを fc-match で選び、fc-match が無いと Noto Sans CJK JP を探して、無ければ起動時に落ちる。
   postFixup = ''
-    patchelf --add-rpath "${lib.getLib icu}/lib" "$out/lib/meltype/libMeltypeNative.so"
-    patchShebangs "$out/lib/meltype/meltype-settings"
-    substituteInPlace "$out/lib/meltype/meltype-settings" \
-      --replace-quiet "#!/usr/bin/env python3" "#!${settingsPython}/bin/python3"
-    wrapProgram "$out/lib/meltype/meltype-settings" "''${gappsWrapperArgs[@]}"
+    patchelf --add-rpath "${
+      lib.makeLibraryPath [
+        icu
+        openssl
+      ]
+    }" "$out/lib/meltype/libMeltypeNative.so"
+    wrapProgram "$out/lib/meltype/meltype-settings" --suffix PATH : ${lib.getBin fontconfig}/bin
   '';
 
   meta = {
     description = "Japanese input method that tells English from romaji (fcitx5 addon)";
-    homepage = "https://github.com/yksr-melt/Meltype";
+    homepage = "https://github.com/meltype/Meltype";
     license = lib.licenses.gpl3Plus;
     platforms = [ "x86_64-linux" ];
     sourceProvenance = with lib.sourceTypes; [
