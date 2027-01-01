@@ -26,12 +26,16 @@ WINEPREFIX="$HOME/.wine-app" wine-ja-run /path/to/wine アプリ.exe
 
 Steam を再起動し、Steam の「設定」から「互換性」を開いて既定の互換ツールに **GE-Proton** を選ぶ。個別に互換ツールを指定しているゲームでは、ゲームのプロパティで GE-Proton を選ぶ。
 
-[共通設定](../../props/media/steam.home.nix)は GE-Proton の protonfixes を使う。公式 Proton を使い続けるゲームは、一度起動して終了した後、次の `APPID` をゲームの ID に置き換えて実行する。
+[共通設定](../../props/media/proton.home.nix)は GE-Proton の protonfixes を使う。公式 Proton を使い続けるゲームは、一度起動して終了した後、次の `APPID` をゲームの ID に置き換えて実行する。
 
 ```sh
 protontricks -l
 protontricks -c "$(command -v wine-ja-fonts)" APPID
 ```
+
+## Heroic（Epic Games Store）
+
+既定で GE-Proton を使うので、設定は要らない。別の Wine や Proton を選んだゲームは、Heroic のゲームの設定で **GE-Proton** に戻す。
 
 ## 確認と復旧
 

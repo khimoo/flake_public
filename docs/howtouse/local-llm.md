@@ -140,6 +140,7 @@ GameMode を有効にする方法は、起動するものごとに違います�
 | 起動するもの | 方法 |
 |---|---|
 | Steam のゲーム | ゲームごとに、起動オプションに `gamemoderun %command%` を書く。書かないゲームは、列を押さえない |
+| Epic Games Store のゲーム | 設定は要らない。[heroic.home.nix](../../props/media/heroic.home.nix) が Heroic の既定のゲーム設定で GameMode を有効にする。外すときは、Heroic でゲームごとに切る |
 | Minecraft | 設定は要らない。[minecraft.home.nix](../../props/media/minecraft.home.nix) が Prism Launcher の Feral GameMode を有効にする |
 | Blender | 設定は要らない。起動している間、ずっと有効になる |
 

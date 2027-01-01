@@ -8,7 +8,7 @@ blender(m, u) <= {
   gamemode(m, u), gui_apps(m, u),
   nixos.hardware.graphics.enable(m) = true
 }
-game(m, u) <= { steam(m, u), minecraft(m, u), gamemode(m, u), use_ai_agents(m, u) }
+game(m, u) <= { steam(m, u), heroic(m, u), minecraft(m, u), gamemode(m, u), use_ai_agents(m, u) }
 game_development(m, u) <= { blender(m, u), use_ai_agents(m, u) }
 gamemode(m, u) <= {
   home.unsafe(m, u) ```nix
@@ -23,6 +23,16 @@ gamemode(m, u) <= {
   nixos.programs.gamemode.enable(m) = true,
   pkgs.mangohud in nixos.environment.systemPackages(m),
   pkgs.numactl in nixos.environment.systemPackages(m)
+}
+heroic(m, u) <= {
+  home.unsafe(m, u) ```nix
+    import ./heroic.home.nix
+  ```,
+  gui_apps(m, u), proton(m, u),
+  home.local.gui_apps.heroic.pkg(m, u) = pkgs.heroic,
+  home.local.gui_apps.heroic.gpu(m, u) = "main",
+  home.local.gui_apps.heroic.bin(m, u) = "heroic",
+  home.local.gui_apps.heroic.chromium(m, u) = true
 }
 minecraft(m, u) <= {
   home.unsafe(m, u) ```nix
@@ -41,18 +51,24 @@ minecraft_backup(m, u) <= {
   ```,
   backup_storage(m), failure_notify(m, u)
 }
-steam(m, u) <= {
+proton(m, u) <= {
   home.unsafe(m, u) ```nix
-    import ./steam.home.nix
+    import ./proton.home.nix
   ```,
+  nixos.unsafe(m) ```nix
+    import ./proton.nixos.nix
+  ```,
+  gamemode(m, u), pipewire(m),
+  nixos.hardware.graphics.enable32Bit(m) = true,
+  nixos.services.pipewire.alsa.support32Bit(m) = true
+}
+steam(m, u) <= {
   nixos.unsafe(m) ```nix
     import ./steam.nixos.nix
   ```,
-  gamemode(m, u), pipewire(m),
+  proton(m, u),
   nixos.programs.steam.enable(m) = true,
   nixos.programs.gamescope.enable(m) = true,
   nixos.programs.gamescope.capSysNice(m) = true,
-  nixos.programs.gamescope.enableWsi(m) = true,
-  nixos.hardware.graphics.enable32Bit(m) = true,
-  nixos.services.pipewire.alsa.support32Bit(m) = true
+  nixos.programs.gamescope.enableWsi(m) = true
 }

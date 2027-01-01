@@ -25,7 +25,8 @@ in
 
     def main_with_id(game_id):
         upstream(game_id, "main")
-        if game_id.isnumeric():
+        # Steam のゲームは数字、umu-launcher で起動するゲームは umu- で始まる ID になる。
+        if game_id.isnumeric() or game_id.startswith("umu-"):
             session = proton.g_session
             env = dict(session.env, WINE_JA_LOADER=proton.g_proton.wine_bin)
             setup = Path(__file__).with_name("wine-ja-fonts")
