@@ -21,6 +21,8 @@ japanese_input_wslg(m, u) <= {
   ```,
   account.linger(m, u) = true,
   japanese_input(m, u),
+  gui_apps(m, u), kitty(m, u),
+  home.local.gui_ime_on_x11(m, u) = true,
   home.systemd.user.services.fcitx5-daemon.Service.Restart(m, u) = "always",
   home.systemd.user.services.fcitx5-daemon.Service.RestartSec(m, u) = 3
 }

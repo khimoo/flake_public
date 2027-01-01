@@ -202,9 +202,11 @@ Tailscale も age 鍵も置かずに、T3 Code、Claude Code、Codex と、設�
 kitty などの GUI アプリケーションは WSLg を通じて Windows デスクトップ上にシームレスに表示され、Windows のスタートメニューにも登録されます。kitty はスタートメニューにピン留めしておくと便利です。
 kitty の設定やキーバインドは自宅マシンと共通です（[cli-tools/kitty.md](./cli-tools/kitty.md) 参照）。
 
-kitty の中の Neovim では skkeleton で日本語を入力します。Windows 側の IME は WSL のアプリには反映されないため、シェルプロンプトなど Neovim の外部では日本語を入力できない点に注意してください。
+kitty（シェルや `hermes`）、Hermes のデスクトップアプリ、ng（GUI の Neovim）では、WSL の中で動く fcitx5 と Meltype で日本語を入力します。Windows 側の IME は、WSL のアプリには効きません。日本語と英数の切り替えは 半角/全角 か、Alt を押したまま ` を押します。日本語が打てなくなったら `systemctl --user restart fcitx5-daemon` を実行してください。kitty の中の Neovim では、skkeleton も使えます。
 
-ng（GUI の Neovim）では、WSL の中で動く fcitx5 と Meltype で日本語を入力します。`ng .` や `$EDITOR`（`ng-edit`、[neovim/ng.md](./neovim/ng.md#ほかのプログラムからエディタとして開く)）は kitty から起動してください。スタートメニューから起動した ng には日本語入力の設定が渡りません。日本語と英数の切り替えは 半角/全角 か、Alt を押したまま ` を押します。日本語が打てなくなったら `systemctl --user restart fcitx5-daemon` を実行してください。
+kitty と Hermes のデスクトップアプリは、日本語を打つために X11 で動きます（[設計](../architecture/wsl.md#gui-アプリを-wslg-で表示する)）。Windows の表示の拡大率によっては、文字がぼやけることがあります。日本語を打たない kitty を Wayland で開くときは、`kitty -o linux_display_server=wayland` を実行します。
+
+ng は、`ng .` や `$EDITOR`（`ng-edit`、[neovim/ng.md](./neovim/ng.md#ほかのプログラムからエディタとして開く)）は kitty から起動してください。スタートメニューから起動した ng には日本語入力の設定が渡りません。
 
 ## この PC に配置してはならないもの
 

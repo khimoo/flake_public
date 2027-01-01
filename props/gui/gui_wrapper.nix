@@ -1,5 +1,9 @@
 { lib, pkgs }:
-{ app, guiGpu }:
+{
+  app,
+  guiGpu,
+  imeOnX11 ? false,
+}:
 let
   inherit (app) pkg;
   isChromium = app.chromium || app.wayland;
@@ -21,12 +25,24 @@ let
   # Chromium は DRI_PRIME を見ずに、コンポジタと同じ GPU を選ぶ。
   renderNode = if app.gpu == "compositor" then guiGpu.compositorRenderNode else guiGpu.mainRenderNode;
   chromiumFlags =
-    lib.optional app.wayland "--enable-features=UseOzonePlatform --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3"
+    lib.optional app.wayland (
+      if imeOnX11 then
+        "--ozone-platform=x11"
+      else
+        "--enable-features=UseOzonePlatform --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3"
+    )
     ++ lib.optional (guiGpu != null && isChromium) "--render-node-override=${renderNode}";
-  chromiumArgs = lib.concatMap (flags: [
-    "--add-flags"
-    flags
-  ]) chromiumFlags;
+  chromiumArgs =
+    lib.concatMap (flags: [
+      "--add-flags"
+      flags
+    ]) chromiumFlags
+    # Windows のスタートメニューから起動したアプリは、Home Manager の環境変数を受け取らない。
+    ++ lib.optionals (app.wayland && imeOnX11) [
+      "--set-default"
+      "XMODIFIERS"
+      "@im=fcitx"
+    ];
 in
 pkgs.symlinkJoin {
   inherit (pkg) name;

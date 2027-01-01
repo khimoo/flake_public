@@ -23,7 +23,10 @@ let
   installed =
     app:
     let
-      wrapped = wrap { inherit app guiGpu; };
+      wrapped = wrap {
+        inherit app guiGpu;
+        imeOnX11 = config.local.gui_ime_on_x11;
+      };
     in
     if guiGpu == null && (app.external || !app.wayland) then
       app.pkg
@@ -85,6 +88,11 @@ in
         );
       }
     );
+  };
+  options.local.gui_ime_on_x11 = lib.mkOption {
+    type = lib.types.bool;
+    default = false;
+    description = "wayland = true のアプリを X11 で動かし、XIM で fcitx5 につなぐ。IME のプロトコル（text-input-v3）が無い Wayland の画面で使う";
   };
   options.local.gui_packages = lib.mkOption {
     internal = true;

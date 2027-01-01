@@ -109,16 +109,19 @@ NixOS-WSL の activation は、ユーザーのアプリの一覧（`/etc/profile
 - NixOS-WSL が `hardware.graphics.enable` を有効にしているので、mesa のソフトウェア描画で kitty が表示され、Windows とのコピーと貼り付けは双方向に動く
 - Windows の IME では kitty に日本語を入力できない
 
-日本語は kitty に IME を入れず、Neovim の skkeleton で入力する。
-WSL に fcitx5-skk を入れる案は退けた。WSLg の Wayland では IME のプロトコルを設定できないので、kitty を X11 で動かして IBus 互換の経路で fcitx5 につなぐことになり、それが会社 PC で動くかを試しながら進めることになる。
-
-ng（GUI の Neovim）では、fcitx5 と Meltype で日本語を入力する（`japanese_input_wslg`）。
+日本語は、kitty、Hermes のデスクトップアプリ、ng（GUI の Neovim）のどれでも、fcitx5 と Meltype で入力する（`japanese_input_wslg`）。
 WSLg は Windows の IME を Linux のアプリに渡さない（[microsoft/wslg#9](https://github.com/microsoft/wslg/issues/9)）ので、WSL の中で fcitx5 を動かす。
-WSLg の Weston は text-input-v3 を持たないため、ng が使う SDL3 は Wayland でも D-Bus で fcitx5 につなぐ（SDL 3.4 の `Wayland_StartTextInput`・`SDL_IME_Init`）。kitty はこの経路を持たないので、引き続き skkeleton を使う。
+WSLg の Weston は、IME のプロトコルの text-input-v3 を持たない。そこで、アプリごとに別の経路で fcitx5 につなぐ。
+
+- ng が使う SDL3 は、Wayland のまま D-Bus でつなぐ（SDL 3.4 の `Wayland_StartTextInput`・`SDL_IME_Init`）。
+- kitty は、X11 で動かしたときだけ IBus 互換の D-Bus でつながる。`linux_display_server x11` と `GLFW_IM_MODULE=ibus` で動かす。
+- Hermes のデスクトップアプリなど、Wayland で動かすと宣言した Electron のアプリは、代わりに X11 で動かし、XIM でつなぐ（`local.gui_ime_on_x11`）。
+
+kitty と Electron は、2027-01-02 に `nixos-desktop` の Weston 16.0.0 の中で確かめた。Wayland ではローマ字のまま入り、X11 では変換できた。代償として、Windows の表示の拡大率によっては X11 の文字がぼやけることがある。
 fcitx5 は X11 だけで動かす。Wayland モジュールは WSLg で接続が切れて fcitx5 ごと落ちるという報告が多く、ng の経路にも要らないため、`Behavior/DisabledAddons` で読み込まない。
 Home Manager の `fcitx5-daemon` は `graphical-session.target` で起動するが WSL はこの target に到達しない（[microsoft/WSL#11945](https://github.com/microsoft/WSL/issues/11945)）。そこで同じユニットを `default.target` でも起動し、linger を有効にして、ターミナルを開く前から動かす。
 起動直後は XWayland がまだ無いことがあるので、`:0` につながるまで待ってから起動する。XWayland が再起動すると fcitx5 は終了コード 0 で終わるので `Restart=always` にする。fcitx5 は画面の構成を起動時にしか読まないので、モニターの構成が変わったら `fcitx5-screen-watch` が fcitx5 を再起動する。
-スタートメニューから起動したアプリは、シェルを経由しないので Home Manager の環境変数（`SDL_IM_MODULE` など）を受け取らない。ng は kitty から起動する。
+スタートメニューから起動したアプリは、シェルを経由しないので Home Manager の環境変数（`SDL_IM_MODULE` など）を受け取らない。kitty と Electron のアプリには、起動のラッパーで渡す。ng は kitty から起動する。
 
 kitty と端末のフォントだけを入れる機能を新しく作る案も退け、既存の `gui` を使った。
 代償として OBS、Chrome、LibreOffice、Zoom なども入り、ダウンロードと WSL のディスクが数 GB 単位で増える。どれも binary cache から取るので、会社 PC でのビルドは起きない。
@@ -157,4 +160,4 @@ nix-ld 2.0.6 は、外部のバイナリのために設定した `LD_LIBRARY_PAT
 - 社用の Claude や Codex のアカウントがある会社に移ったら、`local_ai_agents` を選び、社用のアカウントでログインする。その前に、自分用のプラグインやフックを会社の作業で使ってよいかを、その会社の規程で確かめる
 - `nixos-wsl` の input は、NixOS-WSL に `release-26.11` がまだ無いので `main` を使っている。`release-26.11` が出たら切り替える
 - NixOS のリリースを上げるときは、`nixos-wsl` の input も対応する `release-YY.MM` に上げる
-- Neovim の外でも日本語を打つ必要が出たら、kitty を X11 で動かして fcitx5-skk をつなぐ案を会社 PC で試す
+- WSLg の Weston が text-input-v3 を持ったら、kitty と Electron のアプリを Wayland に戻す
