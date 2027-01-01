@@ -10,7 +10,9 @@ google_clasp(m, u) <= {
 }
 onlyoffice(m, u) <= {
   gui_apps(m, u),
-  home.local.gui_apps.onlyoffice.pkg(m, u) = pkgs.onlyoffice-desktopeditors,
+  home.unsafe(m, u) ```nix
+    import ./onlyoffice.home.nix
+  ```,
   home.local.gui_apps.onlyoffice.gpu(m, u) = "main",
   home.local.gui_apps.onlyoffice.desktop(m, u) = "onlyoffice-desktopeditors.desktop",
   home.local.gui_apps.onlyoffice.mime(m, u) = [

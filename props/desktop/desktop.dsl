@@ -15,7 +15,10 @@ blueman_applet(m, u) <= {
   nixos.services.blueman.enable(m) = true
 }
 cosmic_files(m, u) <= {
-  gui_apps(m, u),
+  gui_apps(m, u), fonts(m, u),
+  home.unsafe(m, u) ```nix
+    import ./cosmic_files.home.nix
+  ```,
   # フォルダーを開く既定のアプリ（xdg-open、ハブの Files）にする。
   # ブラウザの「フォルダーを開く」は org.freedesktop.FileManager1 を探し、無ければ親フォルダーをこの既定のアプリで開く。
   # FileManager1 を持つ cosmic-files-applet はデスクトップアイコンも描くので登録しない（開いたファイルは選択されない）。

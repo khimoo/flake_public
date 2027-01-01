@@ -2,14 +2,23 @@
 
 ## Linux
 
-設定を反映してアプリを再起動する。[Fontconfig の除外対象](../../props/gui/fonts.nix)から日本語版が外れていることを「骨」で確認する。
+設定を反映してアプリを再起動する。「骨」の書体と、中国語の書体が無いことを確認する。
 
 ```sh
-fc-match 'sans-serif:lang=ja:charset=9aa8'
-fc-list -f '%{family[0]}\n' | sort -u | grep -E 'IBM Plex Sans |CJK '
+fc-match 'sans-serif:lang=ja:charset=9aa8'   # IBM Plex Sans JP
+fc-match 'serif:lang=ja:charset=9aa8'        # IPAex明朝
+fc-list -f '%{family[0]}\n' | sort -u | grep -E ' (SC|TC|HK)$| CJK '   # 何も出ない
 ```
 
-一覧には IBM Plex Sans と Noto CJK の JP が残り、SC・TC・HK は出ない。中国語固有の文字が欠ける場合は、必要な書体を `excludedFamilies` から外して再度反映する。
+中国語だけで使う漢字は、Fontconfig を使うアプリでは粗い Unifont で表示される。ONLYOFFICE には、この漢字とハングルの字形が無い。
+
+書体を変えるときは [gui.dsl](../../props/gui/gui.dsl) の並びと [fonts.nix](../../props/gui/fonts.nix) のパッケージを変える。ONLYOFFICE で使える日本語のフォントは [onlyoffice.home.nix](../../props/gui/onlyoffice.home.nix) に入れたものだけなので、ここにも足す。
+
+システムのビルドが `contains the following disallowed paths` で止まったら、中国語の書体を含むパッケージが依存に入っている。エラーに出たパスを参照しているものを調べ、そのパッケージを外すか差し替える。古い世代が参照しているものも一緒に出る。
+
+```sh
+nix-store --query --referrers /nix/store/エラーに出たパス
+```
 
 ## Wine
 
@@ -42,3 +51,14 @@ protontricks -c "$(command -v wine-ja-fonts)" APPID
 [初期設定](../../props/gui/wine-ja-fonts.py)は初回起動時に IPA フォントをコピーし、未設定の代替フォント名をレジストリに追加する。既存の prefix も対象になる。設定を元に戻したい場合に備えて、初回起動前に prefix をバックアップする。Nix の世代を戻しても prefix の変更は残る。
 
 設定が完了すると prefix 内の `drive_c/windows/Fonts/.wine-ja-fonts` が作られる。再設定するにはアプリを終了し、このファイルだけを削除して再起動する。独自のフォントを使うアプリではアプリ内の設定も確認する。
+
+## 設計
+
+中国語の書体は、Fontconfig の `rejectfont` で隠さず、ファイルごとインストールしない。フォントのファイルを直接読むアプリは `rejectfont` を無視するためである。
+
+- **COSMIC と Typst**: どちらも fontdb でフォントを読む。fontdb は [`rejectfont` に対応しない方針](https://github.com/RazrFalcon/fontdb/issues/70)である。さらに cosmic-text 0.19.0 はロケールの `ja-JP` を日本語と判定できず、漢字に `Noto Sans CJK SC` を選ぶ。[修正](https://github.com/pop-os/cosmic-text/pull/522)は 2026-10-27 に取り込まれたが、リリースされていない。
+- **ONLYOFFICE 10.0.0**: 文字ごとの代わりの書体に、ファイルの小さいもの、同じ大きさなら名前の順で早いものを選ぶ。全地域の Noto CJK では `Noto Sans Mono CJK HK` になる。
+
+`noto-fonts-cjk-sans` を日本語版だけに差し替える overlay は使わない。Poppler がビルド時のテストでこのパッケージを使うので、Krita や Inkscape などもビルドし直しになる。中国語固有の文字やハングルを普段から読むようになったら、Poppler だけを元のフォントに残す overlay に変える。
+
+[gui.dsl](../../props/gui/gui.dsl) の `system_fonts` は、中国語の書体のパッケージがシステムに入るとビルドを止める。ONLYOFFICE のように、ファイルをコピーして同梱するパッケージは見つけられない。

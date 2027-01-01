@@ -32,48 +32,22 @@ let
     "Fira Code"
     "Source Code Pro"
   ];
-  cjkFamilies = [
-    "Noto Sans CJK"
-    "Noto Sans Mono CJK"
-    "Noto Serif CJK"
-  ];
-  excludedFamilies = [
-    "IBM Plex Sans SC"
-    "IBM Plex Sans TC"
-  ]
-  ++ lib.concatMap (family: [
-    "${family} SC"
-    "${family} TC"
-    "${family} HK"
-  ]) cjkFamilies;
+  # 中国語の書体は、Fontconfig で隠さずにインストールしない（docs/howtouse/japanese-fonts.md）。
+  plexFamilies = lib.subtractLists [ "sans-sc" "sans-tc" ] (
+    builtins.attrNames (lib.filterAttrs (_: lib.isDerivation) pkgs.ibm-plex.passthru)
+  );
 in
 {
-  # Noto CJK は JP と他地域の書体が同じ TTC に入っている。
-  rejectFonts = ''
-    <?xml version="1.0"?>
-    <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-    <fontconfig>
-      <selectfont>
-        <rejectfont>
-          ${lib.concatMapStringsSep "\n" (family: ''
-            <pattern><patelt name="family"><string>${family}</string></patelt></pattern>
-          '') excludedFamilies}
-        </rejectfont>
-      </selectfont>
-    </fontconfig>
-  '';
   terminal_font = {
     package = pkgs.plemoljp-nf;
     name = builtins.head defaultFonts.monospace;
   };
   packages = [
-    pkgs.ibm-plex
+    (pkgs.ibm-plex.override { families = plexFamilies; })
     pkgs.plemoljp-nf
     pkgs.ipafont
     pkgs.ipaexfont
     pkgs.noto-fonts
-    pkgs.noto-fonts-cjk-sans
-    pkgs.noto-fonts-cjk-serif
     pkgs.noto-fonts-color-emoji
   ];
   # system-ui が weak だと、Fontconfig 付属の CJK 候補が日本語フォントより優先される。

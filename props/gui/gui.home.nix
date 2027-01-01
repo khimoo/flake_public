@@ -13,11 +13,6 @@ let
 in
 {
   home.packages = fonts.packages;
-  fonts.fontconfig.configFile.japanese-families = {
-    enable = true;
-    priority = 53;
-    text = fonts.rejectFonts;
-  };
   fonts.fontconfig.configFile.aliases = {
     enable = true;
     priority = 53;

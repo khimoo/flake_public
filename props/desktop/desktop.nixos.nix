@@ -18,7 +18,6 @@ in
   # NixOS の既定を変えないよう、desktop_system だけが system_fonts を要求する。
   fonts = {
     inherit (fonts) packages;
-    fontconfig.localConf = fonts.rejectFonts;
     fontconfig.aliases = fonts.aliases;
   };
 }
