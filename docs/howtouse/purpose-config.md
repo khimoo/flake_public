@@ -107,14 +107,59 @@ name: data_device: subvolume:
 
 ## 利用目的の根拠を調べる
 
-このリポジトリは調査用の CLI を持たない。上流の purposes フレークがする CLI が、DSL を読んで根拠グラフの JSON レポートを出す。
+[purposes](https://github.com/khimoo/purposes) の CLI を、このリポジトリのルートで実行します。`--props PATH` には、DSL ファイルか、DSL ファイルを置いたディレクトリを渡します。`why` と `remove` の結果を JSON で受け取るときは、`--json` を付けます。
+
+### 設定がある理由を調べる
+
+`why <ホスト> <option>` は、その option を要求する規則と、その規則を必要とする `select` の呼び出しを、全ホストから探して表示します。
+
+```sh
+nix run github:khimoo/purposes#default -- why nixos-oci services.postgresql.enable --props props --props hosts
+```
+
+Home Manager の option を調べるときは、`--user <ユーザー>` を付けます。`home-manager.users.<ユーザー>.<option>` と書いても同じです。
+
+```sh
+nix run github:khimoo/purposes#default -- why nixos-desktop programs.git.enable --user pomu --props props --props hosts
+```
+
+`unsafe` の Nix モジュールが設定する option も調べるときは、`--flake .` を付けます。CLI は `nixosConfigurations.<ホスト>` を評価し、option を定義した `unsafe` ブロックと、そのブロックを必要とする `select` の呼び出しを表示します。ホストの構成を評価するので、[評価に使うマシン](validation.md#変更範囲に応じた検証の選択)で実行します。
+
+```sh
+nix run github:khimoo/purposes#default -- why nixos-oci services.postgresql.ensureDatabases --props props --props hosts --flake .
+```
+
+規則の呼び出しや要求そのものを調べるときは、DSL の書き方で一つだけ渡します。
+
+```sh
+nix run github:khimoo/purposes#default -- why 'serve_xsaved(nixos-oci, pomu)' --props props --props hosts
+```
+
+### 利用目的を外したときの影響を調べる
+
+[hosts/purposes.dsl](../../hosts/purposes.dsl) の行を消す前に、その呼び出しを `remove` に渡します。`remove` は DSL ファイルを書き換えません。
+
+```sh
+nix run github:khimoo/purposes#default -- remove 'xsaved_backup(nixos-oci, pomu)' --props props --props hosts
+```
+
+- `removed calls`、`removed settings`、`removed unsafe blocks` には、構成から消える規則の呼び出し、要求、`unsafe` ブロックが出ます。
+- `kept calls`、`kept settings`、`kept unsafe blocks` には、ほかの利用目的も必要とするので残るものが出ます。残るものごとに、それを必要とする `select` の呼び出しが、ほかのホストの分も含めて付きます。
+
+この例では `serve_xsaved(nixos-oci, pomu)` が残り、それを必要とする呼び出しに `collect_xsaved(nixos-desktop, pomu)` などが出ます。ホストのファイルや `unsafe` の中で同じ option を設定していると、`removed settings` に出た設定も構成に残ることがあります。行を消した後に、[対象ホストの評価値](#テストと検証)を確認します。
+
+### 全体のレポートを調べる
+
+`why` も `remove` も付けずに実行すると、CLI は全ホストの選択をたどった結果を JSON で出力します。
 
 ```sh
 nix run github:khimoo/purposes#default -- --props props --props hosts
-nix run github:khimoo/purposes#default -- --props props --props hosts --candidate 'kitty("nixos-desktop", "pomu")'
+nix run github:khimoo/purposes#default -- --props props --props hosts --candidate 'serve_outbound_proxy(nixos-desktop, pomu)'
 ```
 
-`--props PATH` は 1 つのファイルまたはディレクトリ配下の全 .dsl を読む。`--candidate CALL` は選べずに呼びを分析に加える。レポートは select ブロックの選び（`roots`）、プロジェクト全体で根拠づいた呼び（`closure`）、矛盾（`conflicts`）を含む。調査だけでテストを省略しないでください。どのホストからも選ばれない規則は DSL を検索してください。
+`roots` は `select` の呼び出し、`conflicts` は要求どうしの矛盾です。`closure` は、選んだ利用目的の要求だけで条件がそろう呼び出しです。
+
+`--candidate` に渡した呼び出しは、選択に加えずに分析されます。その呼び出しが `closure` にあれば、`select` に足しても要求は増えません。レポートに出るのは、`select` か `--candidate` からたどれる呼び出しだけです。どこからも選ばれていない規則は、DSL を検索して探します。
 
 ## テストと検証
 
