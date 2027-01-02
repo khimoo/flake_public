@@ -34,11 +34,13 @@ xsaved_web_resident(m, u) <= {
 
 `xsaved_backup(nixos-oci, pomu)` を選択から外しても、`xsaved_web_resident(nixos-oci, pomu)` やクライアントの `use_xsaved` から `serve_xsaved(nixos-oci, pomu)` にたどり着けます。したがって、`serve_xsaved` が要求する PostgreSQL と rsync は残ります。逆に、どの目的からも必要とされなくなった設定は、この経路からは構成に入りません。すでに保存したデータを消してよいかは別の判断です。
 
+ある設定がなぜあるのか、目的を外すと何が消えて何が残るのかには、`purposes why` と `purposes remove` が規則から直接答えます（[利用目的の根拠を調べる](docs/howtouse/purpose-config.md#利用目的の根拠を調べる)）。
+
 ### 何を保証できるか
 
 「SSH が使えれば開発できる」と宣言する人も、エディタやコンパイラまで手元に必要な人もいます。どこまでそろえば目的を達成できるかは、定義を書く人が決めます。
 
-purposes は宣言された要求を集め、矛盾を検出します。たとえば `nixos.services.postgresql.enable(m) = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
+purposes は宣言された要求を集め、矛盾を検出します。たとえば `nixos.services.postgresql.enable(m) = true` と書けば、ほかのモジュールをマージした後もその値が成り立つかを assertion で検査します。成り立たなければ評価が止まり、どの規則の要求が破られたかをメッセージで示します。Nix と固定した入力は同じ構成を再現するための土台になります。それだけで PostgreSQL が実機で起動し、バックアップから復元できるとは言えません。
 
 `home.unsafe(m, u)` のコードブロックは、宣言だけでは扱えない処理を手書きの Nix に任せる箇所です。どの目的がそのモジュールを必要とするかは追えます。スクリプトの動作や、宣言していないオプションが既定値のままかどうかは、DSL の保証範囲に含まれません。
 
